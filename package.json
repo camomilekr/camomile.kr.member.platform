@@ -1,0 +1,35 @@
+{
+  "name": "member-platform",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24.14.0 <25",
+    "pnpm": ">=12.23.0 <13"
+  },
+  "scripts": {
+    "dev": "concurrently --kill-others --names fe,be \"pnpm dev:fe\" \"pnpm dev:be\"",
+    "dev:fe": "pnpm --filter @member-platform/fe dev",
+    "dev:be": "pnpm --filter @member-platform/be dev",
+    "dev:electron": "concurrently --kill-others --names fe,electron \"pnpm dev:fe\" \"pnpm --filter @member-platform/electron dev\"",
+    "build": "pnpm build:fe && pnpm build:be",
+    "build:fe": "pnpm --filter @member-platform/fe build",
+    "build:be": "pnpm --filter @member-platform/be build",
+    "lint": "pnpm -r lint && eslint eslint.config.mjs --max-warnings 0",
+    "typecheck": "pnpm -r typecheck",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "concurrently": "^9.2.1",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.0",
+    "globals": "^17.0.0",
+    "prettier": "^3.6.2",
+    "typescript": "5.9.3",
+    "typescript-eslint": "^8.75.0"
+  }
+}

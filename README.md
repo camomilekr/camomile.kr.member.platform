@@ -1,0 +1,237 @@
+# Member Platform
+
+회원가입·로그인·회원관리 애플리케이션을 개발하기 위한 pnpm Workspace 초기 환경입니다.
+이번 초기화에는 실행 확인용 FE 화면과 NestJS 기본 `GET /` 응답만 포함합니다.
+
+## 개발 환경
+
+- Node.js 24.14.0 이상, 24.x 계열
+- pnpm 12.23.0 (`packageManager`에 고정)
+- Electron 실행에는 데스크톱 GUI 환경이 필요합니다.
+
+TypeScript는 NestJS CLI·Jest·ESLint 도구와 함께 사용할 수 있는 5.9.3으로 통일했습니다.
+NestJS는 현재 Node 환경에서 CLI와 schematics까지 호환되는 11 계열을 사용합니다.
+패키지별 직접 의존성의 설치 버전은 아래 표에 기록했고, 전체 의존성은 `pnpm-lock.yaml`에 고정됩니다.
+
+## 설치
+
+프로젝트 루트에서 실행합니다.
+
+```bash
+pnpm install
+```
+
+잠금 파일을 그대로 사용하는 설치는 `pnpm install --frozen-lockfile`로 실행합니다.
+pnpm의 설치 스크립트 허용 목록은 `pnpm-workspace.yaml`의 `allowBuilds`에 있습니다.
+Electron 바이너리는 최초 실행 시 다운로드될 수 있으므로 네트워크 연결이 필요합니다.
+
+## 루트 명령어
+
+| 명령어              | 동작                                                                           |
+| ------------------- | ------------------------------------------------------------------------------ |
+| `pnpm dev`          | FE와 BE 개발 서버를 함께 실행합니다.                                           |
+| `pnpm dev:fe`       | FE를 `http://127.0.0.1:5173`에서 실행합니다.                                   |
+| `pnpm dev:be`       | BE를 기본 포트 3000에서 실행합니다.                                            |
+| `pnpm dev:electron` | FE를 실행하고 HTTP 준비 확인 후 Electron을 실행합니다. BE는 실행하지 않습니다. |
+| `pnpm build`        | FE와 BE를 순서대로 빌드합니다.                                                 |
+| `pnpm build:fe`     | FE를 `apps/fe/dist`에 빌드합니다.                                              |
+| `pnpm build:be`     | BE를 `apps/be/dist`에 빌드합니다.                                              |
+| `pnpm lint`         | 전체 앱 및 루트 ESLint 설정을 검사합니다. 파일을 수정하지 않습니다.            |
+| `pnpm typecheck`    | FE·BE·Electron의 TypeScript를 검사합니다.                                      |
+| `pnpm format`       | Prettier로 파일을 정렬합니다.                                                  |
+| `pnpm format:check` | 파일을 수정하지 않고 Prettier 형식을 검사합니다.                               |
+
+FE 포트는 `--strictPort`로 고정하므로 이미 사용 중이면 다른 포트로 이동하지 않고 실패합니다.
+Electron과 FE는 같은 `127.0.0.1:5173` 주소를 사용합니다. `localhost`는 시스템에 따라 IPv6로 연결될 수 있습니다.
+`pnpm dev`와 `pnpm dev:electron`은 각각 FE를 시작하므로 동시에 실행하지 마세요.
+개발 서버는 실행한 터미널에서 `Ctrl+C`로 종료합니다.
+
+BE 정상 실행 확인:
+
+```bash
+curl http://127.0.0.1:3000/
+# Hello World!
+```
+
+## 앱 개별 실행 및 빌드
+
+루트에서 `pnpm install`을 한 뒤 각 앱 디렉터리에서 실행할 수 있습니다.
+
+```bash
+# apps/fe 에서
+pnpm dev
+pnpm build
+
+# apps/be 에서
+pnpm dev
+pnpm build
+
+# apps/electron 에서 — 다른 터미널에서 FE가 실행 중이어야 합니다.
+pnpm dev
+pnpm build
+```
+
+각 앱에 `lint`, `typecheck` 명령어도 있습니다.
+Electron의 `build`는 Main/Preload TypeScript 컴파일만 수행합니다.
+Electron `dev`는 먼저 컴파일하고 FE가 준비될 때까지 최대 30초 기다립니다.
+FE 변경 사항은 Vite HMR로 반영되며, Main/Preload를 수정하면 Electron을 다시 실행해야 합니다.
+macOS에서는 창을 닫아도 앱이 남을 수 있으므로 개발 세션 종료에는 터미널의 `Ctrl+C`를 사용하세요.
+
+NestJS 기본 테스트는 다음과 같이 실행합니다.
+
+```bash
+pnpm --filter @member-platform/be test --runInBand
+pnpm --filter @member-platform/be test:e2e --runInBand
+```
+
+## 파일 구조
+
+```text
+.
+├── apps/
+│   ├── fe/
+│   │   ├── src/
+│   │   │   ├── utils/cn.ts
+│   │   │   ├── App.tsx
+│   │   │   ├── index.css
+│   │   │   └── main.tsx
+│   │   ├── components.json
+│   │   ├── index.html
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   ├── tsconfig.app.json
+│   │   ├── tsconfig.node.json
+│   │   └── vite.config.ts
+│   ├── be/
+│   │   ├── src/
+│   │   │   ├── app.controller.spec.ts
+│   │   │   ├── app.controller.ts
+│   │   │   ├── app.module.ts
+│   │   │   ├── app.service.ts
+│   │   │   └── main.ts
+│   │   ├── test/
+│   │   │   ├── app.e2e-spec.ts
+│   │   │   └── jest-e2e.json
+│   │   ├── README.md
+│   │   ├── nest-cli.json
+│   │   ├── package.json
+│   │   ├── tsconfig.json
+│   │   └── tsconfig.build.json
+│   └── electron/
+│       ├── src/
+│       │   ├── main.ts
+│       │   └── preload.ts
+│       ├── package.json
+│       └── tsconfig.json
+├── packages/.gitkeep
+├── infra/.gitkeep
+├── .gitignore
+├── .prettierignore
+├── .prettierrc
+├── eslint.config.mjs
+├── package.json
+├── pnpm-lock.yaml
+├── pnpm-workspace.yaml
+└── README.md
+```
+
+`packages`와 `infra`에는 디렉터리 보존용 `.gitkeep`만 있습니다.
+FE는 전통적인 역할 기반 디렉터리 구조를 사용할 수 있도록 필요한 `utils`만 생성했습니다.
+`@/*` 별칭은 `apps/fe/src/*`를 가리킵니다.
+
+Tailwind CSS는 Vite 플러그인으로 연결했습니다.
+shadcn/ui의 `components.json`, 테마 CSS, `cn` 유틸리티를 구성했고 예제 UI 컴포넌트는 포함하지 않았습니다.
+향후 필요한 컴포넌트만 `apps/fe`에서 `pnpm exec shadcn add <component>`로 추가할 수 있습니다.
+React Router, TanStack Query, Zustand는 설치만 했으며 Router·Provider·Query·Store는 구성하지 않았습니다.
+
+Electron은 기존 FE를 Renderer로 사용하고 별도 React 프로젝트를 두지 않습니다.
+`contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`이며, Preload에서 노출하는 API는 없습니다.
+외부 창 열기와 다른 주소로의 탐색은 차단했습니다.
+현재 Electron은 개발 서버 전용이며 정적 FE 로딩, 배포 빌드, 패키징 및 설치 프로그램은 구성하지 않았습니다.
+
+인증·회원관리·DB 연결/스키마·Repository·Guard·Docker·Kubernetes·Graceful Shutdown 등의 후속 기능은 구현하지 않았습니다.
+
+## 실행 검증
+
+2026-12-14, macOS arm64 / Node.js 24.14.0 / pnpm 12.23.0 환경에서 검증했습니다.
+
+| 항목                                               | 결과                                                         |
+| -------------------------------------------------- | ------------------------------------------------------------ |
+| `pnpm install` 및 `pnpm install --frozen-lockfile` | 성공                                                         |
+| `pnpm dev`                                         | FE 5173 / BE 3000 동시 실행 성공                             |
+| FE 브라우저 표시                                   | `Member Platform` 제목과 실행 확인 문구 표시, 콘솔 오류 없음 |
+| BE `GET /`                                         | HTTP 200 및 `Hello World!` 응답                              |
+| `pnpm dev:electron`                                | FE 준비 대기 후 Electron 실제 창에서 같은 화면 표시 확인     |
+| `pnpm build`                                       | FE·BE 빌드 성공                                              |
+| Electron 개별 `build`                              | Main/Preload 컴파일 성공                                     |
+| `pnpm lint`                                        | 전체 앱 검사 성공, 경고 없음                                 |
+| `pnpm typecheck`                                   | 전체 앱 검사 성공                                            |
+| `pnpm format:check`                                | 성공                                                         |
+| NestJS 기본 단위 테스트 / E2E                      | 각 1건 통과                                                  |
+
+다른 운영체제의 Electron 실행 및 패키징은 검증하지 않았습니다.
+
+## 설치된 직접 의존성 버전
+
+초기 설치 시점의 실제 버전입니다. 이후 설치 상태는 `pnpm list -r --depth 0`으로 확인할 수 있습니다.
+
+| 패키지 위치     | 라이브러리                  | 설치 버전 |
+| --------------- | --------------------------- | --------- |
+| member-platform | @eslint/js                  | 10.0.1    |
+| member-platform | concurrently                | 9.2.5     |
+| member-platform | eslint                      | 10.17.0   |
+| member-platform | eslint-config-prettier      | 10.2.0    |
+| member-platform | eslint-plugin-react-hooks   | 7.1.1     |
+| member-platform | eslint-plugin-react-refresh | 0.5.8     |
+| member-platform | globals                     | 17.15.0   |
+| member-platform | prettier                    | 3.10.2    |
+| member-platform | typescript                  | 5.9.3     |
+| member-platform | typescript-eslint           | 8.75.0    |
+| be              | @nestjs/common              | 11.2.12   |
+| be              | @nestjs/core                | 11.2.12   |
+| be              | @nestjs/platform-express    | 11.2.12   |
+| be              | reflect-metadata            | 0.2.2     |
+| be              | rxjs                        | 7.8.2     |
+| be              | @nestjs/cli                 | 11.0.24   |
+| be              | @nestjs/schematics          | 11.1.0    |
+| be              | @nestjs/testing             | 11.2.12   |
+| be              | @types/express              | 5.0.6     |
+| be              | @types/jest                 | 30.0.0    |
+| be              | @types/node                 | 24.19.5   |
+| be              | @types/supertest            | 7.2.1     |
+| be              | jest                        | 30.5.2    |
+| be              | source-map-support          | 0.5.21    |
+| be              | supertest                   | 7.3.2     |
+| be              | ts-jest                     | 29.4.15   |
+| be              | ts-loader                   | 9.6.2     |
+| be              | ts-node                     | 10.9.2    |
+| be              | tsconfig-paths              | 4.2.0     |
+| be              | typescript                  | 5.9.3     |
+| electron        | @types/node                 | 24.19.5   |
+| electron        | electron                    | 45.7.0    |
+| electron        | typescript                  | 5.9.3     |
+| electron        | wait-on                     | 9.5.1     |
+| fe              | @tanstack/react-query       | 5.108.7   |
+| fe              | class-variance-authority    | 0.7.1     |
+| fe              | cn                          | 0.5.2     |
+| fe              | lucide-react                | 1.91.0    |
+| fe              | react                       | 19.3.1    |
+| fe              | react-dom                   | 19.3.1    |
+| fe              | react-router                | 8.5.4     |
+| fe              | shadcn                      | 4.24.1    |
+| fe              | tailwindcss                 | 4.3.5     |
+| fe              | tw-animate-css              | 1.4.0     |
+| fe              | zustand                     | 5.1.0     |
+| fe              | @tailwindcss/vite           | 4.3.5     |
+| fe              | @types/node                 | 24.19.5   |
+| fe              | @types/react                | 19.3.3    |
+| fe              | @types/react-dom            | 19.3.0    |
+| fe              | @vitejs/plugin-react        | 6.3.1     |
+| fe              | typescript                  | 5.9.3     |
+| fe              | vite                        | 8.4.2     |
+
+## 설정 참고 문서
+
+- [shadcn/ui Vite 설정](https://ui.shadcn.com/docs/installation/vite)
+- [Electron Context Isolation](https://www.electronjs.org/docs/latest/tutorial/context-isolation/)
+- [NestJS First steps](https://docs.nestjs.com/first-steps)
