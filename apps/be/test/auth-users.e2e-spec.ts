@@ -1,3 +1,5 @@
+import { SessionRedisService } from '../src/session/session-redis.service';
+import { createSessionStoreStub } from './session-store.stub';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
 import { createHash } from 'node:crypto';
@@ -27,6 +29,8 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     db = await createTestDatabase().initialize();
     await db.runMigrations();
     const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(SessionRedisService)
+      .useValue(createSessionStoreStub())
       .overrideProvider(DataSource)
       .useValue(db)
       .compile();
