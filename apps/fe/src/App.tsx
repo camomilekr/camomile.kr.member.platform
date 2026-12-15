@@ -6,5 +6,5 @@ export default function App() {
         개발 환경이 정상적으로 실행되었습니다.
       </p>
     </main>
-  )
+  );
 }

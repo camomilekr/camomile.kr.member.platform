@@ -1,11 +1,20 @@
 import { NestFactory } from '@nestjs/core';
+import { ConfigService } from '@nestjs/config';
 import { Logger, LoggerErrorInterceptor } from 'nestjs-pino';
 import { AppModule } from './app.module';
+import type { EnvironmentVariables } from './config/environment';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create(AppModule, {
+    bufferLogs: true,
+    // Let active HTTP requests finish before TypeORM closes its connection pool.
+    forceCloseConnections: false,
+  });
   app.useLogger(app.get(Logger));
   app.useGlobalInterceptors(new LoggerErrorInterceptor());
-  await app.listen(process.env.PORT ?? 3000);
+  const config =
+    app.get<ConfigService<EnvironmentVariables, true>>(ConfigService);
+  app.enableShutdownHooks(['SIGINT', 'SIGTERM']);
+  await app.listen(config.get('PORT', { infer: true }));
 }
 void bootstrap();

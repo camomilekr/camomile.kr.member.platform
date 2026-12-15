@@ -103,7 +103,26 @@ pnpm --filter @member-platform/be test:e2e --runInBand
 │   │   ├── tsconfig.node.json
 │   │   └── vite.config.ts
 │   ├── be/
+│   │   ├── certs/supabase-root.crt
+│   │   ├── .env.example
+│   │   ├── .env.dev.example
+│   │   ├── .env.production.example
 │   │   ├── src/
+│   │   │   ├── database/
+│   │   │   │   ├── database.module.ts
+│   │   │   │   ├── database.options.ts
+│   │   │   │   └── database.options.spec.ts
+│   │   │   ├── config/
+│   │   │   │   ├── environment.ts
+│   │   │   │   └── environment.spec.ts
+│   │   │   ├── health/
+│   │   │   │   ├── health.controller.ts
+│   │   │   │   ├── health.module.ts
+│   │   │   │   └── health.service.ts
+│   │   │   ├── logger/
+│   │   │   │   ├── logger.config.ts
+│   │   │   │   ├── logger.module.ts
+│   │   │   │   └── response-body.middleware.ts
 │   │   │   ├── app.controller.spec.ts
 │   │   │   ├── app.controller.ts
 │   │   │   ├── app.module.ts
@@ -111,7 +130,13 @@ pnpm --filter @member-platform/be test:e2e --runInBand
 │   │   │   └── main.ts
 │   │   ├── test/
 │   │   │   ├── app.e2e-spec.ts
-│   │   │   └── jest-e2e.json
+│   │   │   ├── database-shutdown.e2e-spec.ts
+│   │   │   ├── health.e2e-spec.ts
+│   │   │   ├── logger-config.e2e-spec.ts
+│   │   │   ├── logger.e2e-spec.ts
+│   │   │   ├── jest-e2e.json
+│   │   │   ├── setup-env.ts
+│   │   │   └── verify-db-shutdown.cjs
 │   │   ├── README.md
 │   │   ├── nest-cli.json
 │   │   ├── package.json
@@ -149,7 +174,18 @@ Electron은 기존 FE를 Renderer로 사용하고 별도 React 프로젝트를 �
 외부 창 열기와 다른 주소로의 탐색은 차단했습니다.
 현재 Electron은 개발 서버 전용이며 정적 FE 로딩, 배포 빌드, 패키징 및 설치 프로그램은 구성하지 않았습니다.
 
-인증·회원관리·DB 연결/스키마·Repository·Guard·Docker·Kubernetes·Graceful Shutdown 등의 후속 기능은 구현하지 않았습니다.
+인증·회원관리·DB 스키마·Repository·Guard·Docker·Kubernetes 배포 설정 등의 후속 기능은 구현하지 않았습니다.
+BE는 TypeORM으로 Supabase PostgreSQL에 연결합니다. 엔티티와 스키마 변경은 포함하지 않으며 자동 동기화도 비활성화했습니다.
+접속 문자열, TLS 인증서와 연결 풀 설정은 [BE README](apps/be/README.md)의 DB 설정을 참고하세요.
+
+BE에는 `/health/live`, `/health/ready` 및 SIGINT·SIGTERM 종료 훅을 추가했습니다.
+현재 Readiness는 애플리케이션의 시작·종료 상태만 확인합니다.
+동작과 Kubernetes probe 설정 예시는 [BE README](apps/be/README.md)를 참고하세요.
+BE 환경 변수는 전역 `ConfigModule`과 `ConfigService`로 관리합니다.
+개발 명령은 `apps/be/.env.dev`, 프로덕션 빌드·실행 명령은 `apps/be/.env.production`을 사용합니다.
+환경별 `.env.*.example`을 복사해 설정하며 실제 환경 파일은 Git에서 제외됩니다.
+프로세스 환경 변수가 환경 파일보다 우선하고 `PORT`의 기본값은 3000입니다.
+빌드 결과에 환경 변수를 포함하지 않으므로 프로덕션 실행 시에도 환경 파일이나 프로세스 환경 변수가 필요합니다.
 
 ## 실행 검증
 
@@ -188,8 +224,15 @@ Electron은 기존 FE를 Renderer로 사용하고 별도 React 프로젝트를 �
 | member-platform | typescript                  | 5.9.3     |
 | member-platform | typescript-eslint           | 8.75.0    |
 | be              | @nestjs/common              | 11.2.12   |
+| be              | @nestjs/config              | 4.0.4     |
 | be              | @nestjs/core                | 11.2.12   |
 | be              | @nestjs/platform-express    | 11.2.12   |
+| be              | @nestjs/typeorm             | 11.0.3    |
+| be              | typeorm                     | 0.3.31    |
+| be              | pg                          | 8.23.1    |
+| be              | nestjs-pino                 | 5.3.2     |
+| be              | pino                        | 10.4.0    |
+| be              | pino-http                   | 11.0.0    |
 | be              | reflect-metadata            | 0.2.2     |
 | be              | rxjs                        | 7.8.2     |
 | be              | @nestjs/cli                 | 11.0.24   |
