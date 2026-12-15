@@ -5,6 +5,7 @@ import { AppService } from './app.service';
 import { LoggerModule } from './logger/logger.module';
 import { HealthModule } from './health/health.module';
 import { DatabaseModule } from './database/database.module';
+import { SessionModule } from './session/session.module';
 import {
   getEnvironmentFilePath,
   validateEnvironment,
@@ -19,6 +20,7 @@ import {
     }),
     LoggerModule,
     DatabaseModule,
+    SessionModule,
     HealthModule,
   ],
   controllers: [AppController],

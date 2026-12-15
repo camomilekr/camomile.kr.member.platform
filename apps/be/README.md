@@ -253,3 +253,83 @@ Kubernetes 클러스터에서의 Pod 종료·트래픽 제외는 검증하지 �
 
 참고: [Kubernetes Probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/),
 [NestJS Lifecycle events](https://docs.nestjs.com/v11/fundamentals/lifecycle-events)
+
+## Redis 세션 / 자동 로그인 연동 기반
+
+`SessionModule`이 `express-session`과 `connect-redis`를 사용해 세션을 Redis에 저장합니다.
+쿠키에는 서명된 세션 ID만 담으며 회원 ID·만료 시각은 서버에 보관합니다.
+로그인 API와 회원 검증은 아직 구현하지 않았으며, 인증 없이 세션을 발급하는 공개 API도 없습니다.
+
+프로젝트 루트에서 로컬 Redis를 실행할 수 있습니다(Docker 필요).
+
+```bash
+docker compose -f infra/compose.redis.yaml up -d
+```
+
+Redis는 로컬 6379 포트에 바인딩하고 AOF와 named volume을 사용합니다.
+`docker compose -f infra/compose.redis.yaml down`은 볼륨을 보존합니다.
+세션이 일반 캐시 제거 정책에 의해 사라지지 않도록 `noeviction`을 사용합니다.
+운영에서는 용량을 모니터링하고 세션 전용 Redis, 인증 및 TLS(`rediss://`)를 구성하세요.
+AOF `everysec`은 장애 시 최근 약 1초의 쓰기가 유실될 수 있습니다.
+
+환경별 `.env`에 다음 값을 추가하세요. 기존 파일은 자동 변경하지 않습니다.
+
+```dotenv
+REDIS_URL=redis://127.0.0.1:6379
+SESSION_SECRET=<openssl rand -hex 32로 생성한 비밀값>
+SESSION_TTL_SECONDS=86400
+SESSION_REMEMBER_TTL_SECONDS=2592000
+TRUST_PROXY_HOPS=0
+```
+
+- `SESSION_SECRET`은 최소 32바이트이며 모든 BE 인스턴스·재시작에서 동일한 값을 사용해야 기존 쿠키를 검증할 수 있습니다. 예제에는 실제 비밀값이 없습니다.
+- 일반 로그인은 브라우저 세션 쿠키와 기본 1일의 Redis TTL을 사용합니다. 브라우저의 세션 복원 기능은 세션 쿠키를 복구할 수도 있습니다.
+- 자동 로그인을 선택하면 기본 30일의 영속 쿠키와 Redis TTL을 사용합니다. 브라우저를 다시 열어도 유효한 쿠키가 전송되면 세션을 복구할 수 있습니다.
+- 두 만료 시간은 로그인 시점 기준으로 고정되며 조회나 사용만으로 연장하지 않습니다. TTL은 1~31536000초 범위입니다.
+- 쿠키 이름은 `member.sid`이며 `HttpOnly`, `SameSite=Lax`, `Path=/`를 사용합니다. 프로덕션에서는 `Secure`를 강제하므로 HTTPS가 필요합니다.
+- HTTPS를 종료하는 신뢰할 수 있는 프록시 뒤에서는 실제 구성에 맞춰 `TRUST_PROXY_HOPS`를 지정하세요(기본 0). 외부에서 프록시를 우회해 BE에 접근하지 못하도록 구성해야 합니다.
+- Redis 키는 `member-platform:<NODE_ENV>:session:<sessionId>`입니다. 같은 환경의 여러 배포가 Redis를 공유한다면 별도 Redis DB/인스턴스로 분리하세요.
+- 익명 요청은 세션을 생성하지 않습니다. 세션 저장·조회·삭제 장애는 503으로 처리하며 메모리 저장소로 대체하지 않습니다.
+- Redis 초기 접속은 5초 제한이며 실패하면 서버 기동이 실패합니다. 실행 중 연결이 끊기면 재연결을 시도하고, 오프라인 명령 대기는 비활성화했습니다. 명령 제한 시간은 5초입니다.
+- HTTP 요청이 종료된 후 Redis 연결을 닫습니다. `/health/*`는 세션 조회를 거치지 않으며 Readiness가 Redis 상태를 검사하지는 않습니다.
+
+추후 인증 모듈에서 `SessionModule`을 import하고, **비밀번호 등 자격 증명 검증을 마친 후** 다음 서비스를 호출하세요.
+
+```ts
+// 로그인 성공: verifiedUser.id는 서버가 검증한 회원 ID입니다.
+await sessions.establish(req, verifiedUser.id, rememberMe);
+
+// 이후 요청: 유효한 세션의 회원 ID 또는 undefined를 반환합니다.
+const userId = sessions.getUserId(req);
+
+// 로그아웃: Redis 세션 삭제와 쿠키 제거를 기다립니다.
+await sessions.destroy(req, res);
+```
+
+`sessions`는 주입받은 `SessionService`이며 `req`·`res`는 Express Request/Response입니다.
+`establish()`는 기존 세션 ID를 교체하고 Redis 저장 완료를 기다립니다.
+보호할 API에는 `@UseGuards(SessionAuthGuard)`를 적용하면 미인증·만료 세션을 401로 거부합니다.
+회원 탈퇴·정지 상태는 향후 회원 조회 시 함께 검증해야 합니다.
+로그인·로그아웃 등 상태를 바꾸는 API를 구현할 때 CSRF 방어도 함께 연결해야 합니다.
+FE는 쿠키가 전달되도록 같은 출처의 API 프록시 또는 명시적인 credentials/CORS 구성이 필요합니다.
+현재 FE와 Electron 화면은 변경하지 않았습니다.
+
+검증 명령:
+
+```bash
+# Redis 없이 실행하는 서비스/HTTP 테스트 (저장소를 명시적으로 대체)
+pnpm --filter @member-platform/be test --runInBand
+pnpm --filter @member-platform/be test:e2e --runInBand
+
+# 전용 테스트 Redis에서 실제 저장·TTL·재시작 복구·삭제·연결 종료 확인
+SESSION_TEST_REDIS_URL=redis://127.0.0.1:6379/15 pnpm --filter @member-platform/be test:e2e --runInBand session.e2e-spec.ts
+```
+
+실제 Redis 테스트는 테스트 회원 세션을 생성·삭제하므로 전용 테스트 Redis를 사용하세요.
+환경 변수가 없으면 해당 통합 테스트 1건만 건너뛰고 HTTP 테스트는 모두 실행합니다.
+`test:shutdown`도 이제 개발 DB 외에 위 Redis 설정과 유효한 `SESSION_SECRET`이 필요합니다.
+
+참고: [NestJS 세션](https://docs.nestjs.com/techniques/session),
+[Express session](https://expressjs.com/en/resources/middleware/session/),
+[connect-redis](https://github.com/tj/connect-redis).
+CommonJS Jest 및 기존 TypeORM의 Redis peer 범위와 호환되도록 `connect-redis` 9.0.0, `redis` 5.12.5를 사용합니다.

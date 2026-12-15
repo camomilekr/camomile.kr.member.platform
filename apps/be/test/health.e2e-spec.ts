@@ -1,3 +1,5 @@
+import { SessionRedisService } from '../src/session/session-redis.service';
+import { createSessionStoreStub } from './session-store.stub';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
@@ -9,6 +11,8 @@ describe('Health endpoints (e2e)', () => {
     const module = await Test.createTestingModule({
       imports: [AppModule],
     })
+      .overrideProvider(SessionRedisService)
+      .useValue(createSessionStoreStub())
       .overrideProvider(DataSource)
       .useValue({ isInitialized: false, manager: {} })
       .compile();
@@ -53,6 +57,8 @@ describe('Health endpoints (e2e)', () => {
         },
       ],
     })
+      .overrideProvider(SessionRedisService)
+      .useValue(createSessionStoreStub())
       .overrideProvider(DataSource)
       .useValue({ isInitialized: false, manager: {} })
       .compile();

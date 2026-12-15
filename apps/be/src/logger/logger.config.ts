@@ -14,6 +14,8 @@ const sensitiveKeys = new Set([
   'cookie',
   'setcookie',
   'secret',
+  'sessionid',
+  'sessionsecret',
   'clientsecret',
   'apikey',
 ]);
