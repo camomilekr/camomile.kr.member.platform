@@ -1,3 +1,4 @@
+import { LinkRedisSessions1797330000000 } from '../../src/database/migrations/1797330000000-LinkRedisSessions';
 import { AddSessionIdentifier1797321600000 } from '../../src/database/migrations/1797321600000-AddSessionIdentifier';
 import { AddEntityLifecycleColumns1797318000000 } from '../../src/database/migrations/1797318000000-AddEntityLifecycleColumns';
 import { EventEmitter } from 'node:events';
@@ -52,6 +53,7 @@ export function createTestDatabase() {
       CreateUsers1797292800000,
       AddEntityLifecycleColumns1797318000000,
       AddSessionIdentifier1797321600000,
+      LinkRedisSessions1797330000000,
     ],
     synchronize: false,
     installExtensions: false,

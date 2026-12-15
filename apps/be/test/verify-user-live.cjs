@@ -8,6 +8,11 @@ const assert = require('node:assert/strict');
 const { createHash, randomUUID } = require('node:crypto');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { resolve } = require('node:path');
+const { promisify } = require('node:util');
+const execFile = promisify(require('node:child_process').execFile);
+const {
+  SessionRedisService,
+} = require('../dist/session/session-redis.service');
 const { NestFactory } = require('@nestjs/core');
 const { DataSource } = require('typeorm');
 const { JwtService } = require('@nestjs/jwt');
@@ -637,17 +642,35 @@ async function main() {
     });
     a = (await login({ loginId: a.loginId, password: newPassword })).body.data;
     const sessionCookie = sessionCookies.get(a.loginId);
-    await test('auth/me / 200 / validates server refresh session without accessToken', () =>
-      expectHttp(
+    async function refreshMe(authorization) {
+      const previous = a.accessToken;
+      const response = await expectHttp(
         '/api/auth/me',
         undefined,
         200,
         undefined,
-        undefined,
+        authorization,
         'GET',
         false,
         sessionCookie,
-      ));
+      );
+      const next = response.body.data;
+      const claims = await jwt.verifyAsync(next.accessToken, {
+        secret: config.getOrThrow('JWT_SECRET'),
+        algorithms: ['HS256'],
+        issuer: 'member-platform',
+        audience: 'member-platform',
+      });
+      assert.equal(claims.exp - claims.iat, 86400);
+      assert.ok(Math.abs(claims.iat - Math.floor(Date.now() / 1000)) < 5);
+      assert.notEqual(next.accessToken, previous);
+      assert.equal(next.refreshToken, a.refreshToken);
+      assert.equal((await snapshot(a.userId)).access_token, next.accessToken);
+      a = next;
+      return response;
+    }
+    await test('auth/me / 200 / renews accessToken for one day using the Redis session', () =>
+      refreshMe());
     await test('auth/me / 401 / session cookie missing', () =>
       expectHttp(
         '/api/auth/me',
@@ -666,7 +689,7 @@ async function main() {
         undefined,
         'GET',
         false,
-        'member_session=' + 'a'.repeat(64),
+        'member.sid=' + 'a'.repeat(64),
       ));
     await test('users list / 200 / MEMBER may query all profiles without credentials', async () => {
       const r = await expectHttp(
@@ -735,6 +758,79 @@ async function main() {
         bearer(a),
         'GET',
       ));
+    const redis = app.get(SessionRedisService);
+    const sessionId = decodeURIComponent(sessionCookie.split('=')[1])
+      .slice(2)
+      .split('.')[0];
+    const redisKey = `member-platform:development:session:${sessionId}`;
+    const redisData = JSON.parse(await redis.client.get(redisKey));
+    await test('Redis session / stores the refreshToken server-side with bounded TTL', async () => {
+      assert.equal(redisData.auth.refreshToken, a.refreshToken);
+      assert.equal(redisData.auth.userId, String(a.userId));
+      const ttl = await redis.client.ttl(redisKey);
+      assert.ok(ttl > 0 && ttl <= 2592000);
+    });
+    await test('auth/me / 200 / ignores invalid Authorization when the Redis cookie is valid', () =>
+      refreshMe('Bearer invalid'));
+    await test('auth/me / 200 / ignores another users Authorization identity', () =>
+      refreshMe(bearer(b)));
+    await test('auth/me / 401 / missing Redis session cannot fall back to valid Authorization', () =>
+      expectHttp(
+        '/api/auth/me',
+        undefined,
+        401,
+        messages.unauthorized,
+        bearer(a),
+        'GET',
+      ));
+    await test('auth/me / 401 / Redis refresh JWT expiry is enforced', async () => {
+      const invalid = {
+        ...redisData,
+        auth: {
+          ...redisData.auth,
+          refreshToken: await sign(a.userId, 'refresh', {}, { expiresIn: -1 }),
+        },
+      };
+      await redis.client.set(redisKey, JSON.stringify(invalid), {
+        KEEPTTL: true,
+      });
+      try {
+        return await expectHttp(
+          '/api/auth/me',
+          undefined,
+          401,
+          messages.unauthorized,
+          bearer(a),
+          'GET',
+          false,
+          sessionCookie,
+        );
+      } finally {
+        await redis.client.set(redisKey, JSON.stringify(redisData), {
+          KEEPTTL: true,
+        });
+      }
+    });
+    if (process.argv.includes('--verify-redis-restart')) {
+      await test('Redis session / survives Docker Compose Redis restart', async () => {
+        await execFile(
+          'docker',
+          [
+            'compose',
+            '-f',
+            resolve(__dirname, '../../../infra/compose.redis.yaml'),
+            'restart',
+            'redis',
+          ],
+          { timeout: 30000 },
+        );
+        const deadline = Date.now() + 15000;
+        while (!redis.client.isReady && Date.now() < deadline)
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        assert.ok(redis.client.isReady, 'Redis must reconnect after restart');
+        return await refreshMe();
+      });
+    }
     await test('lifecycle / timestamps are present and creation time is preserved', async () => {
       assert.equal(typeof a.createdAt, 'string');
       assert.equal(typeof a.updatedAt, 'string');
@@ -876,6 +972,19 @@ async function main() {
     console.log(`LIVE_TEST_FATAL ${error.name}`);
   } finally {
     try {
+      const fixtureSessions = await db.query(
+        'SELECT s.redis_session_id FROM user_refresh_sessions s JOIN users u ON u.user_id=s.user_id WHERE u.login_id=ANY($1::varchar[])',
+        [[...emails]],
+      );
+      for (const record of fixtureSessions)
+        if (record.redis_session_id)
+          await new Promise((resolve, reject) =>
+            app
+              .get(SessionRedisService)
+              .store.destroy(record.redis_session_id, (error) =>
+                error ? reject(error) : resolve(),
+              ),
+          );
       const deleted = await db.query(
         'WITH deleted AS (DELETE FROM users WHERE login_id = ANY($1::varchar[]) RETURNING user_id) SELECT user_id FROM deleted',
         [[...emails]],

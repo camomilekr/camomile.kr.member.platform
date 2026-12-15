@@ -6,6 +6,7 @@ declare module 'express-session' {
       userId: string;
       expiresAt: number;
       rememberMe: boolean;
+      refreshToken?: string;
     };
   }
 }

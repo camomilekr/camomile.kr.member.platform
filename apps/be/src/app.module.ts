@@ -10,6 +10,7 @@ import { LoggerModule } from './logger/logger.module';
 import { HealthModule } from './health/health.module';
 import { DatabaseModule } from './database/database.module';
 import { SessionModule } from './session/session.module';
+import { MailModule } from './mail/mail.module';
 import {
   getEnvironmentFilePath,
   validateEnvironment,
@@ -25,6 +26,7 @@ import {
     LoggerModule,
     DatabaseModule,
     SessionModule,
+    MailModule,
     HealthModule,
     AuthModule,
     UserModule,

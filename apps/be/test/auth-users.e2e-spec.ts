@@ -1,3 +1,4 @@
+import { Store, type SessionData } from 'express-session';
 import { SessionRedisService } from '../src/session/session-redis.service';
 import { createSessionStoreStub } from './session-store.stub';
 import { Test } from '@nestjs/testing';
@@ -13,6 +14,8 @@ import { UserRefreshSession } from '../src/auth/auth-session.entity';
 import { createTestDatabase } from './helpers/test-database';
 
 process.env.LOG_LEVEL = 'silent';
+if (process.env.AUTH_TEST_REDIS_URL)
+  process.env.REDIS_URL = process.env.AUTH_TEST_REDIS_URL;
 const password = createHash('sha256').update('password').digest('hex');
 const body = {
   loginId: 'auth@example.com',
@@ -25,31 +28,71 @@ const body = {
 describe('Separated auth/users APIs and refresh sessions', () => {
   let app: INestApplication;
   let db: DataSource;
+  let store: Store;
+  const sessionIds = new Set<string>();
+  const sessionIdOf = (cookie: string) =>
+    decodeURIComponent(cookie.split('=')[1]).slice(2).split('.')[0];
+  const readSession = (id: string) =>
+    new Promise<SessionData | null | undefined>((resolve, reject) =>
+      store.get(id, (error: unknown, data) =>
+        error ? reject(error) : resolve(data),
+      ),
+    );
+  const writeSession = (id: string, data: SessionData) =>
+    new Promise<void>((resolve, reject) =>
+      store.set(id, data, (error?: unknown) =>
+        error ? reject(error) : resolve(),
+      ),
+    );
+  const removeSession = (id: string) =>
+    new Promise<void>((resolve, reject) =>
+      store.destroy(id, (error?: unknown) =>
+        error ? reject(error) : resolve(),
+      ),
+    );
+  async function cleanSessions() {
+    for (const row of await db.query(
+      'SELECT redis_session_id FROM user_refresh_sessions WHERE redis_session_id IS NOT NULL',
+    ))
+      sessionIds.add(row.redis_session_id);
+    for (const id of sessionIds) await removeSession(id);
+    sessionIds.clear();
+  }
   beforeAll(async () => {
     db = await createTestDatabase().initialize();
     await db.runMigrations();
-    const module = await Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(SessionRedisService)
-      .useValue(createSessionStoreStub())
+    const builder = Test.createTestingModule({ imports: [AppModule] });
+    if (!process.env.AUTH_TEST_REDIS_URL)
+      builder
+        .overrideProvider(SessionRedisService)
+        .useValue(createSessionStoreStub());
+    const module = await builder
       .overrideProvider(DataSource)
       .useValue(db)
       .compile();
     app = module.createNestApplication();
     await app.init();
+    store = app.get(SessionRedisService).store;
   }, 30000);
   beforeEach(async () => {
+    await cleanSessions();
     await db.query('TRUNCATE users RESTART IDENTITY CASCADE');
   });
   afterAll(async () => {
-    if (app) await app.close();
-    else if (db?.isInitialized) await db.destroy();
+    if (app) {
+      await cleanSessions();
+      await app.close();
+    } else if (db?.isInitialized) await db.destroy();
   });
   const register = (loginId = body.loginId) =>
     request(app.getHttpServer())
       .post('/api/auth/register')
       .send({ ...body, loginId });
-  const cookieOf = (response: { headers: Record<string, unknown> }) =>
-    (response.headers['set-cookie'] as string[])[0].split(';')[0];
+  const cookieOf = (response: { headers: Record<string, unknown> }) => {
+    const value = (response.headers['set-cookie'] as string[])[0].split(';')[0];
+    sessionIds.add(sessionIdOf(value));
+    return value;
+  };
   const me = (cookie?: string) => {
     const req = request(app.getHttpServer()).get('/api/auth/me');
     return cookie ? req.set('Cookie', cookie) : req;
@@ -59,23 +102,26 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     return token ? req.set('Authorization', `Bearer ${token}`) : req;
   };
 
-  it('issues an opaque HttpOnly cookie, stores only its hash and returns me from the session', async () => {
+  it('issues a signed HttpOnly Redis session cookie, persists refreshToken in the session and returns me', async () => {
     const response = await register().expect(200);
     const cookie = cookieOf(response);
-    expect(cookie).toMatch(/^member_session=[a-f0-9]{64}$/);
+    expect(cookie).toMatch(/^member\.sid=s%3A/);
     const setCookie = (
       response.headers['set-cookie'] as unknown as string[]
     )[0];
     expect(setCookie).toContain('HttpOnly');
     expect(setCookie).toContain('SameSite=Lax');
-    expect(setCookie).toContain('Path=/api/auth');
+    expect(setCookie).toContain('Path=/');
     const session = await db.manager.findOneByOrFail(UserRefreshSession, {
       userId: response.body.data.userId,
     });
     expect(session.sessionIdHash).toBe(
-      createHash('sha256').update(cookie.split('=')[1]).digest('hex'),
+      createHash('sha256').update(sessionIdOf(cookie)).digest('hex'),
     );
-    expect(session.sessionIdHash).not.toBe(cookie.split('=')[1]);
+    expect(session.redisSessionId).toBe(sessionIdOf(cookie));
+    expect((await readSession(sessionIdOf(cookie)))?.auth?.refreshToken).toBe(
+      response.body.data.refreshToken,
+    );
     const result = await me(cookie).expect(200);
     expect(result.body).toMatchObject({
       status: 200,
@@ -100,14 +146,42 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     await db.manager.update(User, response.body.data.userId, {
       accessToken: expired,
     });
-    await me(cookieOf(response)).expect(200);
+    const cookie = cookieOf(response);
+    const sessionBefore = await readSession(sessionIdOf(cookie));
+    const refreshed = (await me(cookie).expect(200)).body.data;
+    const jwt = app.get(JwtService);
+    const claims = await jwt.verifyAsync(refreshed.accessToken, {
+      secret: process.env.JWT_SECRET,
+      issuer: 'member-platform',
+      audience: 'member-platform',
+      algorithms: ['HS256'],
+    });
+    expect(claims.exp - claims.iat).toBe(86400);
+    expect(Math.abs(claims.iat - Math.floor(Date.now() / 1000))).toBeLessThan(
+      5,
+    );
+    expect(claims).toMatchObject({ userId: refreshed.userId, type: 'access' });
+    expect(refreshed.accessToken).not.toBe(expired);
+    expect(refreshed.refreshToken).toBe(response.body.data.refreshToken);
+    expect((await readSession(sessionIdOf(cookie)))?.auth).toEqual(
+      sessionBefore?.auth,
+    );
+    expect(
+      (await db.manager.findOneByOrFail(User, { userId: refreshed.userId }))
+        .accessToken,
+    ).toBe(refreshed.accessToken);
+    await users('', refreshed.accessToken).expect(200);
     await users('', expired).expect(401);
+    const next = (await me(cookie).expect(200)).body.data;
+    expect(next.accessToken).not.toBe(refreshed.accessToken);
+    await users('', refreshed.accessToken).expect(401);
+    await users('', next.accessToken).expect(200);
   });
 
   it.each([
     undefined,
-    'member_session=invalid',
-    'member_session=' + 'a'.repeat(64),
+    'member.sid=invalid',
+    'member.sid=' + 'a'.repeat(64),
     'other=value',
   ])('me rejects absent or invalid session cookie %p', async (cookie) => {
     const result = await me(cookie).expect(401);
@@ -125,6 +199,79 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       .expect(401);
   });
 
+  it('me ignores another user or invalid Authorization header when the Redis session is valid', async () => {
+    const first = await register();
+    const second = await register('other-session@example.com');
+    for (const header of [
+      'Bearer invalid',
+      'Bearer ' + second.body.data.accessToken,
+    ]) {
+      expect(
+        (await me(cookieOf(first)).set('Authorization', header).expect(200))
+          .body.data.userId,
+      ).toBe(first.body.data.userId);
+    }
+  });
+
+  it('me rejects a deleted Redis key even with a valid accessToken and DB refresh record', async () => {
+    const response = await register();
+    const cookie = cookieOf(response);
+    await removeSession(sessionIdOf(cookie));
+    await me(cookie)
+      .set('Authorization', 'Bearer ' + response.body.data.accessToken)
+      .expect(401);
+  });
+
+  it('me rejects a Redis session without refreshToken instead of falling back to Authorization', async () => {
+    const response = await register();
+    const cookie = cookieOf(response);
+    const data = (await readSession(sessionIdOf(cookie)))!;
+    delete data.auth!.refreshToken;
+    await writeSession(sessionIdOf(cookie), data);
+    await me(cookie)
+      .set('Authorization', 'Bearer ' + response.body.data.accessToken)
+      .expect(401);
+  });
+
+  it('returns 503 for Redis read failure even with valid Authorization, then recovers', async () => {
+    const response = await register();
+    const cookie = cookieOf(response);
+    const spy = jest
+      .spyOn(store, 'get')
+      .mockImplementationOnce((_id, callback) =>
+        callback(new Error('injected Redis read failure')),
+      );
+    try {
+      expect(
+        (
+          await me(cookie)
+            .set('Authorization', 'Bearer ' + response.body.data.accessToken)
+            .expect(503)
+        ).body.error.code,
+      ).toBe('SERVICE_UNAVAILABLE');
+    } finally {
+      spy.mockRestore();
+    }
+    await me(cookie).expect(200);
+  });
+
+  it('rolls back database registration when Redis session persistence fails', async () => {
+    const spy = jest
+      .spyOn(store, 'set')
+      .mockImplementationOnce((_id, _data, callback) => {
+        callback?.(new Error('injected Redis write failure'));
+      });
+    try {
+      expect((await register().expect(503)).body.error.code).toBe(
+        'SERVICE_UNAVAILABLE',
+      );
+      expect(await db.manager.count(User)).toBe(0);
+      expect(await db.manager.count(UserRefreshSession)).toBe(0);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('login rotates the opaque cookie and invalidates previous browser sessions', async () => {
     const first = await register();
     const second = await request(app.getHttpServer())
@@ -132,6 +279,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       .send({ loginId: body.loginId, password })
       .expect(200);
     expect(cookieOf(second)).not.toBe(cookieOf(first));
+    expect(await readSession(sessionIdOf(cookieOf(first)))).toBeFalsy();
     await me(cookieOf(first)).expect(401);
     await me(cookieOf(second)).expect(200);
   });
@@ -147,14 +295,15 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   ])('me rejects %s', async (mode) => {
     const response = await register();
     const id = response.body.data.userId;
+    const cookie = cookieOf(response);
+    const redisData = (await readSession(sessionIdOf(cookie)))!;
     const session = await db.manager.findOneByOrFail(UserRefreshSession, {
       userId: id,
     });
-    if (mode === 'expired-session')
-      await db.manager.update(UserRefreshSession, id, {
-        expiresAt: new Date(0),
-      });
-    else if (mode === 'missing-session')
+    if (mode === 'expired-session') {
+      redisData.auth!.expiresAt = 0;
+      await writeSession(sessionIdOf(cookie), redisData);
+    } else if (mode === 'missing-session')
       await db.manager.delete(UserRefreshSession, id);
     else if (mode === 'token-mismatch')
       await db.manager.update(User, id, { refreshToken: null });
@@ -174,6 +323,8 @@ describe('Separated auth/users APIs and refresh sessions', () => {
                 expiresIn: mode === 'expired-jwt' ? -1 : '30d',
               },
             );
+      redisData.auth!.refreshToken = token;
+      await writeSession(sessionIdOf(cookie), redisData);
       await db.manager.update(User, id, { refreshToken: token });
       await db.manager.update(UserRefreshSession, id, {
         refreshToken: token,
@@ -204,8 +355,20 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       .expect(200);
     expect(
       (loggedOut.headers['set-cookie'] as unknown as string[])[0],
-    ).toContain('member_session=;');
+    ).toContain('member.sid=;');
+    expect(await readSession(sessionIdOf(cookieOf(response)))).toBeFalsy();
     await me(cookieOf(response)).expect(401);
+  });
+
+  it('self deletion removes its Redis session and me cannot reuse the cookie', async () => {
+    const response = await register();
+    const cookie = cookieOf(response);
+    await request(app.getHttpServer())
+      .delete(`/api/users/${response.body.data.userId}`)
+      .set('Authorization', 'Bearer ' + response.body.data.accessToken)
+      .expect(200);
+    expect(await readSession(sessionIdOf(cookie))).toBeFalsy();
+    await me(cookie).expect(401);
   });
 
   it('soft-deleted users cannot use me even if an old refresh session remains', async () => {

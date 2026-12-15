@@ -1,3 +1,4 @@
+import { SessionService } from '../session/session.service';
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 import { User } from './user.entity';
@@ -5,7 +6,10 @@ import { UserRefreshSession } from '../auth/auth-session.entity';
 
 @Injectable()
 export class UserRepository {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly sessions: SessionService,
+  ) {}
   transaction<T>(work: (manager: EntityManager) => Promise<T>): Promise<T> {
     return this.dataSource.transaction(work);
   }
@@ -30,13 +34,25 @@ export class UserRepository {
   }
   async save(manager: EntityManager, user: User, expiresAt?: Date) {
     const saved = await manager.save(User, user);
+    const previousSession = await manager.findOneBy(UserRefreshSession, {
+      userId: saved.userId,
+    });
     if (saved.refreshToken && expiresAt) {
+      if (previousSession?.redisSessionId)
+        await this.sessions.updateRefresh(
+          previousSession.redisSessionId,
+          saved.userId,
+          saved.refreshToken,
+          expiresAt,
+        );
       await manager.save(UserRefreshSession, {
         userId: saved.userId,
         refreshToken: saved.refreshToken,
         expiresAt,
       });
     } else if (!saved.refreshToken) {
+      if (previousSession?.redisSessionId)
+        await this.sessions.revoke(previousSession.redisSessionId);
       await manager.delete(UserRefreshSession, { userId: saved.userId });
     }
     return saved;

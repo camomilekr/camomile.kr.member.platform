@@ -1,3 +1,4 @@
+import { LinkRedisSessions1797330000000 } from './migrations/1797330000000-LinkRedisSessions';
 import { AddSessionIdentifier1797321600000 } from './migrations/1797321600000-AddSessionIdentifier';
 import { AddEntityLifecycleColumns1797318000000 } from './migrations/1797318000000-AddEntityLifecycleColumns';
 import { User } from '../user/user.entity';
@@ -66,6 +67,7 @@ export function createDatabaseOptions(config: ConfigService) {
       CreateUsers1797292800000,
       AddEntityLifecycleColumns1797318000000,
       AddSessionIdentifier1797321600000,
+      LinkRedisSessions1797330000000,
     ],
     synchronize: false,
     dropSchema: false,

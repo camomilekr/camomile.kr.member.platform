@@ -261,16 +261,16 @@ Kubernetes 클러스터에서의 Pod 종료·트래픽 제외는 검증하지 �
 공통 인증 검증은 `IdentityModule`, 영속성은 `UserDataModule`로 공유하여 순환 의존성을 만들지 않습니다.
 기존 `/api/user/*` 경로는 제공하지 않습니다.
 
-| 메서드 | 경로                         | 인증                | 설명                                               |
-| ------ | ---------------------------- | ------------------- | -------------------------------------------------- |
-| POST   | `/api/auth/register`         | 없음                | MEMBER 회원가입, 토큰과 세션 쿠키 발급             |
-| POST   | `/api/auth/login`            | 없음                | 로그인, accessToken 및 세션 쿠키 교체              |
-| PUT    | `/api/auth/logout`           | Bearer accessToken  | 비밀번호 검증 후 토큰·세션 폐기 및 쿠키 삭제       |
-| GET    | `/api/auth/me`               | member_session 쿠키 | 서버 세션의 refreshToken 검증 후 본인 정보 반환    |
-| GET    | `/api/users?page=1&limit=20` | Bearer accessToken  | 로그인한 모든 사용자가 목록 조회 가능              |
-| GET    | `/api/users/:userId`         | Bearer accessToken  | 로그인한 모든 사용자가 단건 조회 가능              |
-| PUT    | `/api/users/:userId`         | Bearer accessToken  | MEMBER 본인 수정, ADMIN 다른 사용자·role 수정 가능 |
-| DELETE | `/api/users/:userId`         | Bearer accessToken  | MEMBER 본인 삭제, ADMIN 다른 사용자 삭제 가능      |
+| 메서드 | 경로                         | 인증               | 설명                                               |
+| ------ | ---------------------------- | ------------------ | -------------------------------------------------- |
+| POST   | `/api/auth/register`         | 없음               | MEMBER 회원가입, 토큰과 세션 쿠키 발급             |
+| POST   | `/api/auth/login`            | 없음               | 로그인, accessToken 및 세션 쿠키 교체              |
+| PUT    | `/api/auth/logout`           | Bearer accessToken | 비밀번호 검증 후 토큰·세션 폐기 및 쿠키 삭제       |
+| GET    | `/api/auth/me`               | member.sid 쿠키    | 서버 세션의 refreshToken 검증 후 본인 정보 반환    |
+| GET    | `/api/users?page=1&limit=20` | Bearer accessToken | 로그인한 모든 사용자가 목록 조회 가능              |
+| GET    | `/api/users/:userId`         | Bearer accessToken | 로그인한 모든 사용자가 단건 조회 가능              |
+| PUT    | `/api/users/:userId`         | Bearer accessToken | MEMBER 본인 수정, ADMIN 다른 사용자·role 수정 가능 |
+| DELETE | `/api/users/:userId`         | Bearer accessToken | MEMBER 본인 삭제, ADMIN 다른 사용자 삭제 가능      |
 
 정상 응답은 `{ status: 200, data: ..., error: null }`, 오류 응답은
 `{ status: HTTP상태, data: null, error: { code, message } }`입니다.
@@ -292,25 +292,83 @@ JWT는 HS256 서명, issuer/audience, 종류, 만료를 검증하고 DB의 현�
 마지막 발급 accessToken만 유효하며 로그아웃·삭제·토큰 교체는 즉시 반영됩니다.
 refreshToken으로 accessToken을 재발급하는 별도 API는 제공하지 않습니다.
 
-### `/api/auth/me`와 브라우저 세션
+### Brevo 메일 발송
 
-사용자별 refresh 세션을 `user_refresh_sessions` 테이블에 저장합니다.
-회원가입·로그인 시 32바이트 난수의 `member_session` 쿠키를 발급하며, DB에는 식별자의 SHA-256 해시만 저장합니다.
-쿠키는 `HttpOnly`, `SameSite=Lax`, `Path=/api/auth`이며 production에서는 `Secure`입니다.
-쿠키 만료는 세션 refreshToken의 만료와 일치합니다. 개발에서는 HTTP로 검증할 수 있습니다.
-브라우저의 API 호출에는 `credentials: 'include'`, Postman에서는 Cookie Jar를 사용하세요.
-서로 다른 origin에서 FE를 연결할 때는 별도 CORS 허용 설정이 필요합니다. 현재 CORS 허용을 추가하지 않았습니다.
+`MailModule`은 Brevo HTTP API를 호출하는 `MailService`를 export합니다. 사용하는 모듈의
+`imports`에 `MailModule`을 추가하고 `MailService`를 주입합니다. 별도 SMTP 서버나 SDK는 필요하지 않습니다.
+발신 이메일은 Brevo에서 사전 인증해야 하며 트랜잭션 메일 발송이 활성화되어 있어야 합니다.
 
-`GET /api/auth/me`는 accessToken을 요구하지 않습니다. 쿠키로 DB 세션을 찾은 뒤
-세션 만료, refresh JWT 서명·만료·종류·userId, 사용자 레코드의 현재 refreshToken과의 일치,
-사용자 soft delete 상태를 모두 검증합니다. accessToken이 만료되어도 유효한 refresh 세션이면 본인 정보를 반환합니다.
-유효하지 않은 쿠키·세션·refreshToken·삭제 사용자이면 401입니다. 새 토큰을 발급하는 동작은 수행하지 않습니다.
-사용자 목록·단건·수정·삭제에는 여전히 Bearer accessToken이 필요합니다.
+Git에서 제외된 `.env.dev` 또는 배포 환경에 다음 세 변수를 모두 설정하세요.
 
-재로그인 시 새 세션 식별자를 발급하여 이전 쿠키를 무효화합니다.
-사용자 수정으로 refreshToken을 교체할 때는 기존 쿠키의 세션에 새 refreshToken을 저장합니다.
-로그아웃·사용자 삭제는 DB 세션을 폐기합니다. 이미 발급된 쿠키를 재사용해도 `/me`에서 거부됩니다.
-`AddSessionIdentifier1797321600000` 마이그레이션을 적용한 기존 세션은 재로그인해야 쿠키를 받을 수 있습니다.
+```dotenv
+BREVO_API_KEY=YOUR_API_KEY
+MAIL_FROM_EMAIL=verified-sender@example.com
+MAIL_FROM_NAME=회원 서비스
+```
+
+HTTP API 키를 사용하며 SMTP 키와 구분합니다. 키는 FE에 전달하거나 저장소·로그에 기록하지 않습니다.
+세 변수가 모두 없으면 메일 없이 앱을 시작할 수 있습니다. 일부만 설정하거나 발신 주소가 잘못되면
+환경 검증에 실패합니다. 미설정 상태에서 발송을 호출하면 503입니다.
+
+```typescript
+await this.mail.send({
+  to: recipientEmail,
+  subject: '이메일 인증',
+  text: `인증번호는 ${code}입니다. 5분 이내에 입력해 주세요.`,
+});
+```
+
+`html`을 선택적으로 함께 전달할 수 있으며 HTML에 사용자 입력을 넣을 때는 호출자가 escape해야 합니다.
+성공 시 `{ messageId }`를 반환합니다. 이는 Brevo의 접수 결과이며 수신함 도착을 보장하지 않습니다.
+발송 시간 제한은 10초이며 제공자 오류·잘못된 응답·통신 실패는 제공자 상세 내용을 노출하지 않고 503으로 처리합니다.
+중복 발송을 막기 위해 자동 재시도하지 않습니다. 공개 메일 발송 API는 제공하지 않습니다.
+회원가입·비밀번호 변경 인증번호의 생성, Redis 만료·시도 제한, 검증 및 기존 API 연결은 별도 인증 흐름에서 구현해야 합니다.
+단위 테스트에서는 HTTP 호출을 mock하므로 실제 이메일은 발송하지 않습니다.
+
+### `/api/auth/me`와 Redis 세션
+
+`SessionModule`의 express-session + RedisStore를 인증 흐름에서 직접 사용합니다.
+회원가입·로그인 시 세션 ID를 재생성하고 Redis 세션 `auth`에 `userId`, `refreshToken`, `expiresAt`을 저장합니다.
+서명된 `member.sid` 쿠키는 `HttpOnly`, `SameSite=Lax`, `Path=/`이며 production에서는 `Secure`입니다.
+쿠키/Redis TTL은 refreshToken 만료와 `SESSION_REMEMBER_TTL_SECONDS` 중 더 짧은 범위로 제한합니다.
+브라우저 API 호출에는 `credentials: 'include'`, Postman에서는 Cookie Jar를 사용하세요.
+서로 다른 origin의 FE 연결에는 별도 CORS 허용 설정이 필요합니다. 현재 CORS 허용은 추가하지 않았습니다.
+
+`GET /api/auth/me`는 **Authorization 헤더를 읽지 않습니다**.
+서명된 쿠키로 Redis에서 로드한 `request.session.auth.refreshToken`의 JWT 서명·종류·만료·userId와
+Redis 세션 만료를 검사한 후 해당 활성 사용자 및 현재 DB 토큰·세션 연결을 확인합니다.
+유효한 Redis 세션이면 accessToken 없이, 또는 만료·위조된 Authorization 헤더를 보내도 세션 사용자를 반환합니다.
+Redis 세션이 없거나 refreshToken이 누락·위조·만료되면 유효한 accessToken을 보내도 401입니다.
+Redis 읽기·저장 장애는 503으로 거부하며 DB-only 또는 메모리 인증으로 우회하지 않습니다.
+`/me`는 인증 성공 시 호출 시점부터 1일간 유효한 accessToken을 새로 발급하여 DB에 저장하고 응답에 반환합니다.
+이전 accessToken은 즉시 사용할 수 없으며 클라이언트는 응답의 새 accessToken으로 교체해야 합니다.
+refreshToken, 세션 쿠키 및 Redis 세션 만료 시점은 유지합니다.
+사용자 목록·단건·수정·삭제는 계속 Bearer accessToken을 사용합니다.
+
+DB `user_refresh_sessions`는 현재 refreshToken 및 Redis 세션 연결을 보관하여 재로그인·로그아웃·삭제 시
+이전 Redis 키를 제거하고 토큰 교체 시 Redis refreshToken을 갱신합니다.
+`redis_session_id`는 서버 내부에서 Redis 키를 갱신·폐기하는 용도이며 API로 반환하지 않습니다.
+쿠키 서명은 `SESSION_SECRET`으로 검증합니다. 이전의 별도 `member_session` 쿠키 인증은 제거했습니다.
+`LinkRedisSessions1797330000000` 마이그레이션을 적용한 뒤 다시 로그인해야 합니다.
+DB 트랜잭션과 Redis는 분산 트랜잭션이 아니며, 실패로 두 저장소의 토큰이 불일치하면 인증을 거부합니다.
+
+개발 Redis 실행 및 실제 Redis 기반 검증:
+
+```bash
+# 저장소 루트에서 Docker Desktop을 실행한 다음
+# AOF와 named volume을 사용하는 로컬 Redis를 시작합니다.
+docker compose -f infra/compose.redis.yaml up -d
+docker compose -f infra/compose.redis.yaml exec -T redis redis-cli ping
+
+# MemoryStore 대체 없이 실제 Redis에서 인증·세션 테스트를 실행합니다.
+AUTH_TEST_REDIS_URL=redis://127.0.0.1:6379/14 SESSION_TEST_REDIS_URL=redis://127.0.0.1:6379/15 pnpm --filter @member-platform/be test:e2e --runInBand
+
+# apps/be에서: 실제 개발 PostgreSQL + Redis + HTTP 및 Redis 컨테이너 재시작 검증
+pnpm test:live --verify-redis-restart
+```
+
+실제 Redis 테스트는 별도 DB 번호의 테스트 세션만 정리하며 flushall/flushdb를 실행하지 않습니다.
+`--verify-redis-restart`는 해당 Compose의 Redis를 실제로 재시작하므로 개발 검증에 사용합니다.
 
 ### 환경 설정 및 마이그레이션
 
@@ -400,7 +458,7 @@ DB 연결을 중단하거나 다른 서버 프로세스에 실패를 주입하�
 5. `04 선택 - 기존 ADMIN 계정 필요`는 `adminLoginId` / `adminPasswordPlain`을 설정한 경우에만 실행합니다.
    해당 ADMIN 로그인은 그 계정의 이전 accessToken을 교체합니다.
 
-컬렉션에는 정상·오류 요청 71개가 있고 각 요청의 **Test Results**에서 예상 상태와 공통 응답 형식을 확인할 수 있습니다.
+컬렉션에는 정상·오류 요청 73개가 있고 각 요청의 **Test Results**에서 예상 상태와 공통 응답 형식을 확인할 수 있습니다.
 ADMIN 4개는 기본값에서 건너뜁니다. 500 및 서명된 만료 토큰은 `pnpm test:live`에서 별도로 검증합니다.
 컬렉션은 테스트 사용자 2명을 생성합니다. `06 Soft delete` 폴더는 본인 계정을 논리 삭제하며 두 번째 계정은 그대로 남습니다. 논리 삭제된 행과 이메일은 DB에 보존됩니다.
 실제 비밀번호나 실행 후 저장된 토큰이 포함된 컬렉션은 외부에 공유하지 마세요.
@@ -439,9 +497,9 @@ MEMBER는 본인만, ADMIN은 본인과 다른 사용자를 삭제할 수 있습
 
 `SessionModule`이 `express-session`과 `connect-redis`를 사용해 세션을 Redis에 저장합니다.
 쿠키에는 서명된 세션 ID만 담으며 회원 ID·만료 시각은 서버에 보관합니다.
-Redis SessionModule의 `member.sid`는 범용 세션 인프라입니다.
-현재 AuthModule은 별도의 `member_session` 쿠키와 DB의 refresh 세션을 사용하며 `SessionService.establish()`를 호출하지 않습니다.
-두 쿠키는 서로 인증 근거를 대체하지 않습니다. Redis 인프라는 보존하며 앱 시작 시 Redis 연결이 필요합니다.
+Redis SessionModule의 `member.sid`는 인증에 사용하는 서명 세션 쿠키입니다.
+AuthModule은 `SessionService.establishRefresh()`를 호출하여 이 Redis 세션에 refreshToken을 저장합니다.
+`/api/auth/me`는 해당 세션으로만 인증합니다. 앱 시작 시 Redis 연결이 필요합니다.
 
 프로젝트 루트에서 로컬 Redis를 실행할 수 있습니다(Docker 필요).
 
@@ -476,7 +534,7 @@ TRUST_PROXY_HOPS=0
 - Redis 초기 접속은 5초 제한이며 실패하면 서버 기동이 실패합니다. 실행 중 연결이 끊기면 재연결을 시도하고, 오프라인 명령 대기는 비활성화했습니다. 명령 제한 시간은 5초입니다.
 - HTTP 요청이 종료된 후 Redis 연결을 닫습니다. `/health/*`는 세션 조회를 거치지 않으며 Readiness가 Redis 상태를 검사하지는 않습니다.
 
-Redis SessionService를 별도 흐름에 연결할 때는 `SessionModule`을 import하고, **비밀번호 등 자격 증명 검증을 마친 후** 다음 서비스를 호출하세요.
+범용 Redis SessionService를 별도 흐름에 연결할 때는 `SessionModule`을 import하고, **비밀번호 등 자격 증명 검증을 마친 후** 다음 서비스를 호출하세요.
 
 ```ts
 // 로그인 성공: verifiedUser.id는 서버가 검증한 회원 ID입니다.

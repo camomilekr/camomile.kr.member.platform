@@ -10,6 +10,13 @@ export class UserRefreshSession extends BaseEntity {
   @JoinColumn({ name: 'user_id', referencedColumnName: 'userId' })
   user!: User;
   @Column({
+    name: 'redis_session_id',
+    type: 'varchar',
+    length: 128,
+    nullable: true,
+  })
+  redisSessionId!: string | null;
+  @Column({
     name: 'session_id_hash',
     type: 'varchar',
     length: 64,
