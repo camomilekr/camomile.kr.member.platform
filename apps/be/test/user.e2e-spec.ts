@@ -530,6 +530,13 @@ describe('User API with PostgreSQL (e2e)', () => {
   it('reverts and reapplies the migrations', async () => {
     await register().expect(200);
     await db.undoLastMigration();
+    const redisColumns = await db.query(
+      "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='user_refresh_sessions'",
+    );
+    expect(
+      redisColumns.map((row: { column_name: string }) => row.column_name),
+    ).not.toContain('redis_session_id');
+    await db.undoLastMigration();
     const sessionColumns = await db.query(
       "SELECT column_name FROM information_schema.columns WHERE table_schema='public' AND table_name='user_refresh_sessions'",
     );
@@ -554,6 +561,7 @@ describe('User API with PostgreSQL (e2e)', () => {
         deletedAt: null,
       },
     );
+    await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();

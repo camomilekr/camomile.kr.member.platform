@@ -1,6 +1,39 @@
 import { getEnvironmentFilePath, validateEnvironment } from './environment';
 
 describe('Environment validation', () => {
+  const mail = {
+    BREVO_API_KEY: 'test-key',
+    MAIL_FROM_EMAIL: 'sender@example.com',
+    MAIL_FROM_NAME: '회원 서비스',
+  };
+
+  it('accepts complete mail settings and blank optional example settings', () => {
+    expect(validateEnvironment(mail)).toMatchObject(mail);
+    expect(() =>
+      validateEnvironment({
+        BREVO_API_KEY: '',
+        MAIL_FROM_EMAIL: '',
+        MAIL_FROM_NAME: '',
+      }),
+    ).not.toThrow();
+  });
+
+  it.each(['BREVO_API_KEY', 'MAIL_FROM_EMAIL', 'MAIL_FROM_NAME'])(
+    'rejects missing or multiline mail setting %s without exposing its value',
+    (key) => {
+      for (const value of [undefined, '', ' ', 'private\nvalue'])
+        expect(() => validateEnvironment({ ...mail, [key]: value })).toThrow(
+          `${key} must be a non-empty single-line string`,
+        );
+    },
+  );
+
+  it('rejects invalid sender addresses', () => {
+    expect(() =>
+      validateEnvironment({ ...mail, MAIL_FROM_EMAIL: 'invalid' }),
+    ).toThrow('MAIL_FROM_EMAIL must be a valid email address');
+  });
+
   it('uses the default port when PORT is absent', () => {
     expect(validateEnvironment({}).PORT).toBe(3000);
   });

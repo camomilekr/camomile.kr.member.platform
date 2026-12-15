@@ -11,6 +11,9 @@ export interface EnvironmentVariables {
   PORT: number;
   ENCRYPTION_KEY: string;
   JWT_SECRET: string;
+  BREVO_API_KEY?: string;
+  MAIL_FROM_EMAIL?: string;
+  MAIL_FROM_NAME?: string;
 }
 
 export function getEnvironmentFilePath(
@@ -43,6 +46,20 @@ export function validateEnvironment(config: Record<string, unknown>) {
     port > 65535
   ) {
     throw new Error('PORT must be an integer between 1 and 65535');
+  }
+
+  const mailKeys = ['BREVO_API_KEY', 'MAIL_FROM_EMAIL', 'MAIL_FROM_NAME'];
+  const mailConfigured = mailKeys.some(
+    (key) => config[key] !== undefined && config[key] !== '',
+  );
+  if (mailConfigured) {
+    for (const key of mailKeys) {
+      const value = config[key];
+      if (typeof value !== 'string' || !value.trim() || /[\r\n]/.test(value))
+        throw new Error(`${key} must be a non-empty single-line string`);
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(config.MAIL_FROM_EMAIL)))
+      throw new Error('MAIL_FROM_EMAIL must be a valid email address');
   }
 
   return { ...config, NODE_ENV: environment, PORT: port };

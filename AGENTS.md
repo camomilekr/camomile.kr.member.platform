@@ -24,6 +24,9 @@
 - 사용자 경로는 `/api/users`이며 목록·단건 조회·수정·삭제는 UserModule에 둡니다.
 - 목록·단건 조회는 로그인한 모든 사용자가 가능합니다. 조회 응답에서 password/accessToken/refreshToken을 제외합니다.
 - 수정·삭제는 MEMBER 본인 또는 ADMIN만 허용하며 role 수정은 ADMIN만 가능합니다.
-- `/api/auth/me`는 `member_session` HttpOnly 쿠키로 서버 세션을 식별하고 서버에 저장된 refreshToken을 검증합니다. Bearer accessToken으로 대체하지 않습니다.
-- 세션 쿠키 원문은 DB에 저장하지 않고 SHA-256 식별자 해시만 저장합니다. 로그인 시 식별자를 교체하고 로그아웃·사용자 삭제 시 세션을 폐기합니다.
-- 사용자 수정 시 기존 세션 식별자는 유지하고 refreshToken을 갱신합니다. 인증 로직을 UserService에 복사하지 말고 IdentityModule을 공유합니다.
+- `/api/auth/me`는 `member.sid` HttpOnly 서명 쿠키로 식별한 Redis `express-session`의 `auth.refreshToken`만 인증 근거로 사용합니다. Authorization 헤더는 읽지 않으며 fallback도 금지합니다.
+- 로그인·회원가입 시 세션 ID를 재생성하고 Redis에 userId·refreshToken·만료를 저장합니다. 세션 식별자 해시와 내부 Redis 세션 ID를 DB refresh 세션에 연결합니다. 서명된 쿠키 원문은 DB에 저장하지 않습니다.
+- `/me`는 Redis 세션/refreshToken 만료 및 JWT 서명·종류·userId를 검증한 뒤 활성 사용자·현재 DB 토큰·세션 연결을 확인합니다. 만료된 accessToken 또는 잘못된 Authorization은 유효한 Redis 세션에 영향을 주지 않습니다.
+- 사용자 수정 시 Redis refreshToken도 갱신하며, 재로그인·로그아웃·사용자 삭제 시 이전 Redis 세션을 제거합니다. Redis 장애는 503으로 거부하며 메모리/DB-only 인증으로 우회하지 않습니다.
+
+- `/api/auth/me` 인증 성공 시 accessToken을 매번 새로 발급(1일)하여 DB에 저장하고 반환합니다. refreshToken 및 세션 만료는 연장하지 않습니다. 이전 accessToken은 교체 즉시 무효이며 클라이언트는 반환 토큰을 사용해야 합니다.

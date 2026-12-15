@@ -1,7 +1,7 @@
 {
-  "runId": "live-1797317788609-49cc2788",
-  "completedAt": "2026-12-15T06:56:51.284Z",
-  "origin": "http://127.0.0.1:3001",
+  "runId": "live-1797320638205-3ee34ce7",
+  "completedAt": "2026-12-15T07:44:24.408Z",
+  "origin": "http://127.0.0.1:3002",
   "database": "configured development PostgreSQL (real connection)",
   "failure500Method": "Temporary repository.save failure injection in this process only; restored after each case",
   "metadata": {
@@ -14,6 +14,9 @@
       },
       {
         "name": "AddSessionIdentifier1797321600000"
+      },
+      {
+        "name": "LinkRedisSessions1797330000000"
       }
     ],
     "tables": [
@@ -27,8 +30,8 @@
       }
     ]
   },
-  "total": 145,
-  "passed": 145,
+  "total": 150,
+  "passed": 150,
   "failed": 0,
   "fatal": null,
   "cleanup": {
@@ -45,18 +48,18 @@
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:29.630Z",
-            "updatedAt": "2026-12-15T06:56:29.630Z",
+            "createdAt": "2026-12-15T07:43:59.270Z",
+            "updatedAt": "2026-12-15T07:43:59.270Z",
             "deletedAt": null,
-            "userId": 24,
-            "loginId": "live-1797317788609-49cc2788-member-a@example.com",
+            "userId": 45,
+            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
             "name": "실제 API 검증",
             "phone": "01012345678",
             "role": "MEMBER",
             "accessToken": "[Redacted]",
             "refreshToken": "[Redacted]",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:29.696Z"
+            "lastLoginAt": "2026-12-15T07:43:59.313Z"
           },
           "error": null
         }
@@ -70,18 +73,18 @@
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:30.240Z",
-            "updatedAt": "2026-12-15T06:56:30.240Z",
+            "createdAt": "2026-12-15T07:44:00.070Z",
+            "updatedAt": "2026-12-15T07:44:00.070Z",
             "deletedAt": null,
-            "userId": 25,
-            "loginId": "live-1797317788609-49cc2788-member-b@example.com",
+            "userId": 46,
+            "loginId": "live-1797320638205-3ee34ce7-member-b@example.com",
             "name": "실제 API 검증",
             "phone": "01012345678",
             "role": "MEMBER",
             "accessToken": "[Redacted]",
             "refreshToken": "[Redacted]",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:30.301Z"
+            "lastLoginAt": "2026-12-15T07:44:00.089Z"
           },
           "error": null
         }
@@ -95,18 +98,18 @@
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:30.825Z",
-            "updatedAt": "2026-12-15T06:56:30.825Z",
+            "createdAt": "2026-12-15T07:44:00.780Z",
+            "updatedAt": "2026-12-15T07:44:00.780Z",
             "deletedAt": null,
-            "userId": 26,
-            "loginId": "live-1797317788609-49cc2788-admin@example.com",
+            "userId": 47,
+            "loginId": "live-1797320638205-3ee34ce7-admin@example.com",
             "name": "실제 API 검증",
             "phone": "01012345678",
             "role": "MEMBER",
             "accessToken": "[Redacted]",
             "refreshToken": "[Redacted]",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:30.886Z"
+            "lastLoginAt": "2026-12-15T07:44:00.804Z"
           },
           "error": null
         }
@@ -713,18 +716,18 @@
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:29.630Z",
-            "updatedAt": "2026-12-15T06:56:32.890Z",
+            "createdAt": "2026-12-15T07:43:59.270Z",
+            "updatedAt": "2026-12-15T07:44:03.221Z",
             "deletedAt": null,
-            "userId": 24,
-            "loginId": "live-1797317788609-49cc2788-member-a@example.com",
+            "userId": 45,
+            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
             "name": "실제 API 검증",
             "phone": "01012345678",
             "role": "MEMBER",
             "accessToken": "[Redacted]",
             "refreshToken": "[Redacted]",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:32.947Z"
+            "lastLoginAt": "2026-12-15T07:44:03.250Z"
           },
           "error": null
         }
@@ -753,18 +756,18 @@
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:29.630Z",
-            "updatedAt": "2026-12-15T06:56:33.620Z",
+            "createdAt": "2026-12-15T07:43:59.270Z",
+            "updatedAt": "2026-12-15T07:44:04.086Z",
             "deletedAt": null,
-            "userId": 24,
-            "loginId": "live-1797317788609-49cc2788-member-a@example.com",
+            "userId": 45,
+            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
             "name": "실제 API 검증",
             "phone": "01012345678",
             "role": "MEMBER",
             "accessToken": "[Redacted]",
             "refreshToken": "[Redacted]",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:33.679Z"
+            "lastLoginAt": "2026-12-15T07:44:04.115Z"
           },
           "error": null
         }
@@ -778,18 +781,18 @@
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:29.630Z",
-            "updatedAt": "2026-12-15T06:56:34.245Z",
+            "createdAt": "2026-12-15T07:43:59.270Z",
+            "updatedAt": "2026-12-15T07:44:04.841Z",
             "deletedAt": null,
-            "userId": 24,
-            "loginId": "live-1797317788609-49cc2788-member-a@example.com",
+            "userId": 45,
+            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
             "name": "실제 API 검증",
             "phone": "01012345678",
             "role": "MEMBER",
             "accessToken": "[Redacted]",
             "refreshToken": "[Redacted]",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:34.306Z"
+            "lastLoginAt": "2026-12-15T07:44:04.865Z"
           },
           "error": null
         }
@@ -803,18 +806,18 @@
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:29.630Z",
-            "updatedAt": "2026-12-15T06:56:34.850Z",
+            "createdAt": "2026-12-15T07:43:59.270Z",
+            "updatedAt": "2026-12-15T07:44:05.576Z",
             "deletedAt": null,
-            "userId": 24,
-            "loginId": "live-1797317788609-49cc2788-member-a@example.com",
+            "userId": 45,
+            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
             "name": "실제 API 검증",
             "phone": "01012345678",
             "role": "MEMBER",
             "accessToken": "[Redacted]",
             "refreshToken": "[Redacted]",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:34.912Z"
+            "lastLoginAt": "2026-12-15T07:44:05.603Z"
           },
           "error": null
         }
@@ -828,18 +831,18 @@
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:29.630Z",
-            "updatedAt": "2026-12-15T06:56:35.420Z",
+            "createdAt": "2026-12-15T07:43:59.270Z",
+            "updatedAt": "2026-12-15T07:44:06.281Z",
             "deletedAt": null,
-            "userId": 24,
-            "loginId": "live-1797317788609-49cc2788-member-a@example.com",
+            "userId": 45,
+            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
             "name": "실제 API 검증",
             "phone": "01012345678",
             "role": "MEMBER",
             "accessToken": "[Redacted]",
             "refreshToken": "[Redacted]",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:35.474Z"
+            "lastLoginAt": "2026-12-15T07:44:06.301Z"
           },
           "error": null
         }
@@ -1798,18 +1801,18 @@
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:29.630Z",
-            "updatedAt": "2026-12-15T06:56:42.505Z",
+            "createdAt": "2026-12-15T07:43:59.270Z",
+            "updatedAt": "2026-12-15T07:44:13.836Z",
             "deletedAt": null,
-            "userId": 24,
-            "loginId": "live-1797317788609-49cc2788-member-a@example.com",
+            "userId": 45,
+            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
             "name": "정보 수정 완료",
             "phone": "01098765432",
             "role": "MEMBER",
             "accessToken": "[Redacted]",
             "refreshToken": "[Redacted]",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:35.474Z"
+            "lastLoginAt": "2026-12-15T07:44:06.301Z"
           },
           "error": null
         }
@@ -1853,18 +1856,18 @@
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:29.630Z",
-            "updatedAt": "2026-12-15T06:56:43.425Z",
+            "createdAt": "2026-12-15T07:43:59.270Z",
+            "updatedAt": "2026-12-15T07:44:14.816Z",
             "deletedAt": null,
-            "userId": 24,
-            "loginId": "live-1797317788609-49cc2788-member-a@example.com",
+            "userId": 45,
+            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
             "name": "정보 수정 완료",
             "phone": "01098765432",
             "role": "MEMBER",
             "accessToken": "[Redacted]",
             "refreshToken": "[Redacted]",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:43.494Z"
+            "lastLoginAt": "2026-12-15T07:44:14.846Z"
           },
           "error": null
         }
@@ -1878,18 +1881,18 @@
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:30.240Z",
-            "updatedAt": "2026-12-15T06:56:43.945Z",
+            "createdAt": "2026-12-15T07:44:00.070Z",
+            "updatedAt": "2026-12-15T07:44:15.486Z",
             "deletedAt": null,
-            "userId": 25,
-            "loginId": "live-1797317788609-49cc2788-member-b@example.com",
+            "userId": 46,
+            "loginId": "live-1797320638205-3ee34ce7-member-b@example.com",
             "name": "관리자 수정",
             "phone": "01012345678",
             "role": "ADMIN",
             "accessToken": "[Redacted]",
             "refreshToken": "[Redacted]",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:30.301Z"
+            "lastLoginAt": "2026-12-15T07:44:00.089Z"
           },
           "error": null
         }
@@ -1975,43 +1978,43 @@
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:29.630Z",
-            "updatedAt": "2026-12-15T06:56:45.866Z",
+            "createdAt": "2026-12-15T07:43:59.270Z",
+            "updatedAt": "2026-12-15T07:44:17.611Z",
             "deletedAt": null,
-            "userId": 24,
-            "loginId": "live-1797317788609-49cc2788-member-a@example.com",
+            "userId": 45,
+            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
             "name": "정보 수정 완료",
             "phone": "01098765432",
             "role": "MEMBER",
             "accessToken": "[Redacted]",
             "refreshToken": "[Redacted]",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:45.923Z"
+            "lastLoginAt": "2026-12-15T07:44:17.629Z"
           },
           "error": null
         }
       }
     },
     {
-      "name": "auth/me / 200 / validates server refresh session without accessToken",
+      "name": "auth/me / 200 / renews accessToken for one day using the Redis session",
       "passed": true,
       "response": {
         "status": 200,
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:29.630Z",
-            "updatedAt": "2026-12-15T06:56:46.350Z",
+            "createdAt": "2026-12-15T07:43:59.270Z",
+            "updatedAt": "2026-12-15T07:44:18.896Z",
             "deletedAt": null,
-            "userId": 24,
-            "loginId": "live-1797317788609-49cc2788-member-a@example.com",
+            "userId": 45,
+            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
             "name": "정보 수정 완료",
             "phone": "01098765432",
             "role": "MEMBER",
             "accessToken": "[Redacted]",
             "refreshToken": "[Redacted]",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:46.413Z"
+            "lastLoginAt": "2026-12-15T07:44:18.280Z"
           },
           "error": null
         }
@@ -2057,43 +2060,43 @@
           "data": {
             "items": [
               {
-                "createdAt": "2026-12-15T06:56:29.630Z",
-                "updatedAt": "2026-12-15T06:56:46.350Z",
+                "createdAt": "2026-12-15T07:43:59.270Z",
+                "updatedAt": "2026-12-15T07:44:18.896Z",
                 "deletedAt": null,
-                "userId": 24,
-                "loginId": "live-1797317788609-49cc2788-member-a@example.com",
+                "userId": 45,
+                "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
                 "name": "정보 수정 완료",
                 "phone": "01098765432",
                 "role": "MEMBER",
                 "passwordChangedAt": "[Redacted]",
-                "lastLoginAt": "2026-12-15T06:56:46.413Z"
+                "lastLoginAt": "2026-12-15T07:44:18.280Z"
               },
               {
-                "createdAt": "2026-12-15T06:56:30.240Z",
-                "updatedAt": "2026-12-15T06:56:43.945Z",
+                "createdAt": "2026-12-15T07:44:00.070Z",
+                "updatedAt": "2026-12-15T07:44:15.486Z",
                 "deletedAt": null,
-                "userId": 25,
-                "loginId": "live-1797317788609-49cc2788-member-b@example.com",
+                "userId": 46,
+                "loginId": "live-1797320638205-3ee34ce7-member-b@example.com",
                 "name": "관리자 수정",
                 "phone": "01012345678",
                 "role": "ADMIN",
                 "passwordChangedAt": "[Redacted]",
-                "lastLoginAt": "2026-12-15T06:56:30.301Z"
+                "lastLoginAt": "2026-12-15T07:44:00.089Z"
               },
               {
-                "createdAt": "2026-12-15T06:56:30.825Z",
-                "updatedAt": "2026-12-15T06:56:44.670Z",
+                "createdAt": "2026-12-15T07:44:00.780Z",
+                "updatedAt": "2026-12-15T07:44:16.296Z",
                 "deletedAt": null,
-                "userId": 26,
-                "loginId": "live-1797317788609-49cc2788-admin@example.com",
+                "userId": 47,
+                "loginId": "live-1797320638205-3ee34ce7-admin@example.com",
                 "name": "실제 API 검증",
                 "phone": "01012345678",
                 "role": "MEMBER",
                 "passwordChangedAt": "[Redacted]",
-                "lastLoginAt": "2026-12-15T06:56:30.886Z"
+                "lastLoginAt": "2026-12-15T07:44:00.804Z"
               }
             ],
-            "total": 4,
+            "total": 5,
             "page": 1,
             "limit": 100
           },
@@ -2109,16 +2112,16 @@
         "body": {
           "status": 200,
           "data": {
-            "createdAt": "2026-12-15T06:56:30.240Z",
-            "updatedAt": "2026-12-15T06:56:43.945Z",
+            "createdAt": "2026-12-15T07:44:00.070Z",
+            "updatedAt": "2026-12-15T07:44:15.486Z",
             "deletedAt": null,
-            "userId": 25,
-            "loginId": "live-1797317788609-49cc2788-member-b@example.com",
+            "userId": 46,
+            "loginId": "live-1797320638205-3ee34ce7-member-b@example.com",
             "name": "관리자 수정",
             "phone": "01012345678",
             "role": "ADMIN",
             "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T06:56:30.301Z"
+            "lastLoginAt": "2026-12-15T07:44:00.089Z"
           },
           "error": null
         }
@@ -2165,6 +2168,90 @@
           "error": {
             "code": "BAD_REQUEST",
             "message": "입력한 정보가 잘못되었습니다."
+          }
+        }
+      }
+    },
+    {
+      "name": "Redis session / stores the refreshToken server-side with bounded TTL",
+      "passed": true
+    },
+    {
+      "name": "auth/me / 200 / ignores invalid Authorization when the Redis cookie is valid",
+      "passed": true,
+      "response": {
+        "status": 200,
+        "body": {
+          "status": 200,
+          "data": {
+            "createdAt": "2026-12-15T07:43:59.270Z",
+            "updatedAt": "2026-12-15T07:44:20.321Z",
+            "deletedAt": null,
+            "userId": 45,
+            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
+            "name": "정보 수정 완료",
+            "phone": "01098765432",
+            "role": "MEMBER",
+            "accessToken": "[Redacted]",
+            "refreshToken": "[Redacted]",
+            "passwordChangedAt": "[Redacted]",
+            "lastLoginAt": "2026-12-15T07:44:18.280Z"
+          },
+          "error": null
+        }
+      }
+    },
+    {
+      "name": "auth/me / 200 / ignores another users Authorization identity",
+      "passed": true,
+      "response": {
+        "status": 200,
+        "body": {
+          "status": 200,
+          "data": {
+            "createdAt": "2026-12-15T07:43:59.270Z",
+            "updatedAt": "2026-12-15T07:44:20.836Z",
+            "deletedAt": null,
+            "userId": 45,
+            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
+            "name": "정보 수정 완료",
+            "phone": "01098765432",
+            "role": "MEMBER",
+            "accessToken": "[Redacted]",
+            "refreshToken": "[Redacted]",
+            "passwordChangedAt": "[Redacted]",
+            "lastLoginAt": "2026-12-15T07:44:18.280Z"
+          },
+          "error": null
+        }
+      }
+    },
+    {
+      "name": "auth/me / 401 / missing Redis session cannot fall back to valid Authorization",
+      "passed": true,
+      "response": {
+        "status": 401,
+        "body": {
+          "status": 401,
+          "data": null,
+          "error": {
+            "code": "UNAUTHORIZED",
+            "message": "권한이 없습니다."
+          }
+        }
+      }
+    },
+    {
+      "name": "auth/me / 401 / Redis refresh JWT expiry is enforced",
+      "passed": true,
+      "response": {
+        "status": 401,
+        "body": {
+          "status": 401,
+          "data": null,
+          "error": {
+            "code": "UNAUTHORIZED",
+            "message": "권한이 없습니다."
           }
         }
       }
