@@ -1,0 +1,182 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  type INestApplication,
+  Post,
+} from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import {
+  LoggerErrorInterceptor,
+  PARAMS_PROVIDER_TOKEN,
+  type Params,
+} from 'nestjs-pino';
+import request from 'supertest';
+import type { App } from 'supertest/types';
+import { loggerOptions } from '../src/logger/logger.config';
+import { LoggerModule } from '../src/logger/logger.module';
+
+@Controller('logger-test')
+class LoggerTestController {
+  @Post()
+  echo(@Body() body: unknown) {
+    return body;
+  }
+
+  @Get('text')
+  text() {
+    return 'Hello World!';
+  }
+
+  @Post('empty')
+  @HttpCode(204)
+  empty() {
+    return { ignored: true };
+  }
+
+  @Post('bad-request')
+  badRequest() {
+    throw new BadRequestException('Invalid input');
+  }
+
+  @Get('error')
+  error() {
+    throw new Error('Test failure');
+  }
+}
+
+interface HttpLog {
+  level: number;
+  reqId: number;
+  req: { body?: unknown; headers: Record<string, unknown> };
+  res: { body?: unknown; statusCode: number };
+  err?: { message: string };
+  responseTime: number;
+}
+
+describe('HTTP body logging (e2e)', () => {
+  let app: INestApplication<App>;
+  const lines: string[] = [];
+  const lastLog = () => JSON.parse(lines.at(-1)!) as HttpLog;
+
+  beforeAll(async () => {
+    const params: Params = {
+      pinoHttp: [
+        { ...loggerOptions, level: 'info' },
+        { write: (line: string) => lines.push(line) },
+      ],
+    };
+    const module = await Test.createTestingModule({
+      imports: [LoggerModule],
+      controllers: [LoggerTestController],
+    })
+      .overrideProvider(PARAMS_PROVIDER_TOKEN)
+      .useValue(params)
+      .compile();
+
+    app = module.createNestApplication({ logger: false });
+    app.useGlobalInterceptors(new LoggerErrorInterceptor());
+    await app.init();
+  });
+
+  beforeEach(() => {
+    lines.length = 0;
+  });
+
+  afterAll(async () => {
+    await app.close();
+  });
+
+  it('logs JSON request/response bodies once without changing the response', async () => {
+    const body = { name: 'member', items: [1, 2], active: true };
+    await request(app.getHttpServer())
+      .post('/logger-test')
+      .send(body)
+      .expect(201, body);
+
+    expect(lines).toHaveLength(1);
+    expect(lastLog()).toMatchObject({
+      level: 30,
+      req: { body },
+      res: { body, statusCode: 201 },
+      responseTime: expect.any(Number),
+      reqId: expect.any(Number),
+    });
+  });
+
+  it('masks nested credentials and headers without mutating the payload', async () => {
+    const body = {
+      password: 'private-password',
+      users: [{ access_token: 'private-token', name: 'member' }],
+      nested: { clientSecret: 'private-secret' },
+    };
+    await request(app.getHttpServer())
+      .post('/logger-test')
+      .set('Authorization', 'Bearer private-authorization')
+      .set('Cookie', 'session=private-cookie')
+      .send(body)
+      .expect(201, body);
+
+    const masked = {
+      password: '[Redacted]',
+      users: [{ access_token: '[Redacted]', name: 'member' }],
+      nested: { clientSecret: '[Redacted]' },
+    };
+    expect(lastLog()).toMatchObject({
+      req: {
+        body: masked,
+        headers: { authorization: '[Redacted]', cookie: '[Redacted]' },
+      },
+      res: { body: masked },
+    });
+    expect(lines.join('')).not.toContain('private-');
+  });
+
+  it('logs plain text responses', async () => {
+    await request(app.getHttpServer())
+      .get('/logger-test/text')
+      .expect(200, 'Hello World!');
+    expect(lastLog().res.body).toBe('Hello World!');
+  });
+
+  it('omits bodies for responses with no content', async () => {
+    await request(app.getHttpServer()).post('/logger-test/empty').expect(204);
+    expect(lastLog().res).not.toHaveProperty('body');
+  });
+
+  it('logs request and exception response bodies for 400 errors', async () => {
+    const body = { name: 'invalid' };
+    const response = await request(app.getHttpServer())
+      .post('/logger-test/bad-request')
+      .send(body)
+      .expect(400);
+    expect(lastLog()).toMatchObject({
+      level: 40,
+      req: { body },
+      res: { statusCode: 400, body: response.body },
+    });
+  });
+
+  it('logs unhandled errors and their final response bodies', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/logger-test/error')
+      .expect(500);
+    expect(lastLog()).toMatchObject({
+      level: 50,
+      err: { message: 'Test failure' },
+      res: { statusCode: 500, body: response.body },
+    });
+  });
+
+  it('logs 404 responses outside controller routes', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/missing')
+      .expect(404);
+    expect(lastLog()).toMatchObject({
+      level: 40,
+      res: { statusCode: 404, body: response.body },
+    });
+  });
+});
