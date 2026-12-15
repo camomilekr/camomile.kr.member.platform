@@ -1,3 +1,5 @@
+import { SessionRedisService } from '../src/session/session-redis.service';
+import { createSessionStoreStub } from './session-store.stub';
 import { Test } from '@nestjs/testing';
 import type { Request, Response } from 'express';
 import request from 'supertest';
@@ -42,6 +44,8 @@ describe('Database shutdown (e2e)', () => {
       }),
     };
     const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(SessionRedisService)
+      .useValue(createSessionStoreStub())
       .overrideProvider(DataSource)
       .useValue(database)
       .compile();
@@ -94,6 +98,8 @@ describe('Database shutdown (e2e)', () => {
   it('does not destroy an already closed DataSource again', async () => {
     const database = { isInitialized: false, manager: {}, destroy: jest.fn() };
     const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(SessionRedisService)
+      .useValue(createSessionStoreStub())
       .overrideProvider(DataSource)
       .useValue(database)
       .compile();
