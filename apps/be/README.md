@@ -21,7 +21,17 @@ pnpm test:e2e --runInBand
 ## 로깅
 
 `src/logger/logger.module.ts`에서 Pino 로거를 구성하며 NestJS 내부 로그도
-같은 로거를 사용합니다. 로그는 표준 출력에 JSON 형식으로 기록됩니다.
+같은 로거를 사용합니다. 로그는 표준 출력에 다음 형식으로 기록됩니다.
+
+```text
+[2026-12-15 14:30:05:007] INFO : request completed : {"reqId":1,"res":{"statusCode":200,"body":"Hello World!"},"responseTime":3}
+```
+
+시간은 서버의 로컬 시간이며 마지막 세 자리는 밀리초입니다. 시간은 청록색,
+레벨은 TRACE 회색·DEBUG 파란색·INFO 초록색·WARN 노란색·ERROR 빨간색·FATAL 자홍색으로 표시합니다.
+`message` 뒤에는 요청·응답, 에러, NestJS context 등 부가 필드를 한 줄 JSON으로 출력하며,
+부가 필드가 없으면 `{}`로 표시합니다. `NO_COLOR=1`을 설정하면 색상을 끌 수 있습니다.
+
 `LOG_LEVEL` 환경 변수로 최소 출력 레벨을 지정할 수 있습니다(기본값: `info`).
 로거는 ConfigService를 통해 환경 파일 로딩 후 초기화되므로 `.env.dev`·`.env.production`의 `LOG_LEVEL`도 적용됩니다.
 

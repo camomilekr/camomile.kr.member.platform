@@ -12,7 +12,7 @@ describe('Logger configuration (e2e)', () => {
 
     try {
       expect(module.get(PARAMS_PROVIDER_TOKEN)).toMatchObject({
-        pinoHttp: { level: 'warn' },
+        pinoHttp: [{ level: 'warn' }, { write: expect.any(Function) }],
       });
     } finally {
       await module.close();
