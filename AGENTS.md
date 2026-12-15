@@ -1,0 +1,29 @@
+# 작업 규칙
+
+- 사용자에게는 존댓말로 답변합니다.
+
+## DB 엔티티 및 삭제 정책
+
+- 앞으로 만드는 모든 TypeORM 엔티티는 `apps/be/src/common/entities/base.entity.ts`의 `BaseEntity`를 반드시 상속합니다.
+- 공통 필드는 `createdAt`(생성일), `updatedAt`(최종 수정일), `deletedAt`(삭제일)입니다.
+  DB 컬럼은 `created_at`, `updated_at`, `deleted_at`이며 모두 `timestamp with time zone`을 사용합니다.
+- `createdAt`, `updatedAt`은 NOT NULL이며 생성 시 자동 기록합니다. `updatedAt`은 TypeORM 저장·수정·soft delete 시 자동 갱신합니다.
+  직접 SQL로 데이터를 수정할 때는 `updated_at = CURRENT_TIMESTAMP`도 명시해야 합니다.
+- `deletedAt`은 기본 NULL입니다. 도메인 데이터 삭제는 `softDelete` 또는 `softRemove`를 사용하고 행을 물리 삭제하지 않습니다.
+- 일반 조회·인증·권한 확인에서는 삭제된 행을 제외합니다. `withDeleted: true`는 중복 확인, 관리·감사 등 명시적인 목적에만 사용합니다.
+- 사용자 삭제는 같은 트랜잭션에서 accessToken/refreshToken을 NULL로 만들고 refresh 세션을 폐기한 뒤 soft delete합니다.
+- 인증 세션은 재사용 방지를 위한 임시 자격 증명 기록이므로 로그아웃·회원 삭제 시 물리 삭제합니다. 세션 엔티티에도 공통 날짜 컬럼은 반드시 포함합니다.
+- 삭제된 사용자의 loginId도 기존 UNIQUE 제약으로 계속 예약합니다. 삭제 계정 재가입·복구 정책을 임의로 바꾸지 않습니다.
+- 자동화 검증의 정리 단계에서는 해당 실행이 생성한 고유 픽스처만 물리 삭제할 수 있습니다. 기존 사용자·데이터는 정리 대상에 포함하지 않습니다.
+- 이미 적용한 마이그레이션은 수정하지 않고 새 마이그레이션을 추가합니다. DB 자동 동기화는 활성화하지 않습니다.
+- 새 엔티티의 마이그레이션에도 공통 세 컬럼을 포함하고, 생성·수정 시각 및 soft delete 후 조회 제외를 검증합니다.
+
+## API 모듈 및 인증 정책
+
+- 인증 경로는 `/api/auth`이며 register/login/logout/me는 AuthModule에 둡니다.
+- 사용자 경로는 `/api/users`이며 목록·단건 조회·수정·삭제는 UserModule에 둡니다.
+- 목록·단건 조회는 로그인한 모든 사용자가 가능합니다. 조회 응답에서 password/accessToken/refreshToken을 제외합니다.
+- 수정·삭제는 MEMBER 본인 또는 ADMIN만 허용하며 role 수정은 ADMIN만 가능합니다.
+- `/api/auth/me`는 `member_session` HttpOnly 쿠키로 서버 세션을 식별하고 서버에 저장된 refreshToken을 검증합니다. Bearer accessToken으로 대체하지 않습니다.
+- 세션 쿠키 원문은 DB에 저장하지 않고 SHA-256 식별자 해시만 저장합니다. 로그인 시 식별자를 교체하고 로그아웃·사용자 삭제 시 세션을 폐기합니다.
+- 사용자 수정 시 기존 세션 식별자는 유지하고 refreshToken을 갱신합니다. 인증 로직을 UserService에 복사하지 말고 IdentityModule을 공유합니다.

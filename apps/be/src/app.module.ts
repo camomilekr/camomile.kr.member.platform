@@ -1,3 +1,7 @@
+import { APP_FILTER } from '@nestjs/core';
+import { ApiResponseFilter } from './common/api-response.filter';
+import { AuthModule } from './auth/auth.module';
+import { UserModule } from './user/user.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller';
@@ -22,8 +26,10 @@ import {
     DatabaseModule,
     SessionModule,
     HealthModule,
+    AuthModule,
+    UserModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [AppService, { provide: APP_FILTER, useClass: ApiResponseFilter }],
 })
 export class AppModule {}

@@ -174,11 +174,15 @@ Electron은 기존 FE를 Renderer로 사용하고 별도 React 프로젝트를 �
 외부 창 열기와 다른 주소로의 탐색은 차단했습니다.
 현재 Electron은 개발 서버 전용이며 정적 FE 로딩, 배포 빌드, 패키징 및 설치 프로그램은 구성하지 않았습니다.
 
-로그인·회원관리·DB 스키마·Repository·애플리케이션 Docker/Kubernetes 배포 설정 등의 후속 기능은 구현하지 않았습니다.
+BE에 `/api/auth` 인증·세션 조회와 `/api/users` 목록·단건 조회·수정·soft delete API, 엔티티, Repository 및 마이그레이션을 구현했습니다.
+TypeORM으로 Supabase PostgreSQL에 연결하며 스키마 자동 동기화는 비활성화했습니다.
+실행 전 암호화·JWT 환경 변수 설정 및 명시적인 마이그레이션 적용이 필요합니다. [사용자 API 안내](apps/be/README.md#인증-및-사용자-api)를 참고하세요.
+Docker·Kubernetes 배포 설정은 구현하지 않았습니다.
+
 Redis 세션 저장소와 로그인 연동용 SessionService·SessionAuthGuard를 추가했습니다.
 일반 세션은 기본 1일, 자동 로그인용 영속 세션은 기본 30일로 만료됩니다.
 실행 시 Redis와 SESSION_SECRET 설정이 필요하며, 설정과 로그인 연동 방법은 [BE README의 Redis 세션](apps/be/README.md#redis-세션--자동-로그인-연동-기반)을 참고하세요.
-BE는 TypeORM으로 Supabase PostgreSQL에 연결합니다. 엔티티와 스키마 변경은 포함하지 않으며 자동 동기화도 비활성화했습니다.
+
 접속 문자열, TLS 인증서와 연결 풀 설정은 [BE README](apps/be/README.md)의 DB 설정을 참고하세요.
 
 BE에는 `/health/live`, `/health/ready` 및 SIGINT·SIGTERM 종료 훅을 추가했습니다.

@@ -9,6 +9,8 @@ const environmentFiles = {
 export interface EnvironmentVariables {
   NODE_ENV: keyof typeof environmentFiles;
   PORT: number;
+  ENCRYPTION_KEY: string;
+  JWT_SECRET: string;
 }
 
 export function getEnvironmentFilePath(
