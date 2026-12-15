@@ -1,0 +1,70 @@
+import type { Request } from 'express';
+import { type Options, stdSerializers } from 'pino-http';
+import { type LoggedResponse, responseBody } from './response-body.middleware';
+
+const sensitiveKeys = new Set([
+  'password',
+  'passwordconfirmation',
+  'currentpassword',
+  'newpassword',
+  'token',
+  'accesstoken',
+  'refreshtoken',
+  'authorization',
+  'cookie',
+  'setcookie',
+  'secret',
+  'clientsecret',
+  'apikey',
+]);
+
+function maskSensitiveValues(value: unknown): unknown {
+  if (Buffer.isBuffer(value)) return '[Binary body omitted]';
+  if (Array.isArray(value)) return value.map(maskSensitiveValues);
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        sensitiveKeys.has(key.replace(/[-_]/g, '').toLowerCase())
+          ? '[Redacted]'
+          : maskSensitiveValues(item),
+      ]),
+    );
+  }
+  return value;
+}
+
+export const loggerOptions: Options = {
+  level: process.env.LOG_LEVEL ?? 'info',
+  // Serialize the request at completion, when its parsed body is available.
+  quietReqLogger: true,
+  quietResLogger: true,
+  wrapSerializers: false,
+  serializers: {
+    req: (req: Request) => ({
+      ...stdSerializers.req(req),
+      headers: maskSensitiveValues(req.headers),
+      body: maskSensitiveValues(req.body),
+    }),
+    res: (res: LoggedResponse) => ({
+      ...stdSerializers.res(res),
+      headers: maskSensitiveValues(res.getHeaders()),
+      body: maskSensitiveValues(res[responseBody]),
+    }),
+    err: stdSerializers.err,
+  },
+  customSuccessObject: (req, _res, value: Record<string, unknown>) => ({
+    ...value,
+    req,
+  }),
+  customErrorObject: (req, _res, _error, value: Record<string, unknown>) => ({
+    ...value,
+    req,
+  }),
+  customLogLevel: (_req, res, error) => {
+    if (res.statusCode >= 500) return 'error';
+    if (res.statusCode >= 400) return 'warn';
+    if (error) return 'error';
+    return 'info';
+  },
+};
