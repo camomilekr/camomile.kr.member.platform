@@ -122,7 +122,7 @@ constructor(private readonly config: ConfigService) {}
 ```
 
 환경 변수를 추가할 때 환경별 `.env.*.example`과 `src/config/environment.ts`의 타입·검증을 함께 갱신하세요.
-DB 관련 환경 변수는 아래 설정을 사용합니다. 인증 기능은 구현하지 않았습니다.
+DB 관련 환경 변수는 아래 설정을 사용합니다. 사용자 인증 설정은 아래 사용자 API 절을 참고하세요.
 
 참고: [NestJS Configuration](https://docs.nestjs.com/v11/techniques/configuration)
 
@@ -158,8 +158,8 @@ SHA-256 fingerprint: `80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0
 인증서가 갱신되면 Supabase 대시보드 Database Settings의 인증서를 확인해 교체하세요.
 
 `synchronize`, `dropSchema`, `migrationsRun`, `installExtensions`는 모두 false입니다.
-엔티티·Repository·마이그레이션·테이블·DB 스키마는 생성하지 않았습니다.
-향후 엔티티는 해당 기능 모듈의 `TypeOrmModule.forFeature()`로 등록할 수 있습니다.
+`User` 및 `UserRefreshSession` 엔티티와 초기 마이그레이션을 명시적으로 등록합니다.
+스키마는 서버 시작 시 변경하지 않으며 아래 마이그레이션 명령으로 적용합니다.
 기본 SQL 로깅은 비활성화했습니다. 애플리케이션 종료 시 TypeORM 연결 풀이 종료됩니다.
 
 현재 Readiness는 애플리케이션 생명주기만 확인합니다. 시작 시 DB 연결 실패는 서버 기동을 막지만,
@@ -253,3 +253,184 @@ Kubernetes 클러스터에서의 Pod 종료·트래픽 제외는 검증하지 �
 
 참고: [Kubernetes Probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/),
 [NestJS Lifecycle events](https://docs.nestjs.com/v11/fundamentals/lifecycle-events)
+
+## 인증 및 사용자 API
+
+`AuthModule`은 `src/auth/`의 회원가입·로그인·로그아웃·세션 조회를 담당합니다.
+`UserModule`은 `src/user/`의 사용자 목록·단건 조회·수정·삭제를 담당합니다.
+공통 인증 검증은 `IdentityModule`, 영속성은 `UserDataModule`로 공유하여 순환 의존성을 만들지 않습니다.
+기존 `/api/user/*` 경로는 제공하지 않습니다.
+
+| 메서드 | 경로                         | 인증                | 설명                                               |
+| ------ | ---------------------------- | ------------------- | -------------------------------------------------- |
+| POST   | `/api/auth/register`         | 없음                | MEMBER 회원가입, 토큰과 세션 쿠키 발급             |
+| POST   | `/api/auth/login`            | 없음                | 로그인, accessToken 및 세션 쿠키 교체              |
+| PUT    | `/api/auth/logout`           | Bearer accessToken  | 비밀번호 검증 후 토큰·세션 폐기 및 쿠키 삭제       |
+| GET    | `/api/auth/me`               | member_session 쿠키 | 서버 세션의 refreshToken 검증 후 본인 정보 반환    |
+| GET    | `/api/users?page=1&limit=20` | Bearer accessToken  | 로그인한 모든 사용자가 목록 조회 가능              |
+| GET    | `/api/users/:userId`         | Bearer accessToken  | 로그인한 모든 사용자가 단건 조회 가능              |
+| PUT    | `/api/users/:userId`         | Bearer accessToken  | MEMBER 본인 수정, ADMIN 다른 사용자·role 수정 가능 |
+| DELETE | `/api/users/:userId`         | Bearer accessToken  | MEMBER 본인 삭제, ADMIN 다른 사용자 삭제 가능      |
+
+정상 응답은 `{ status: 200, data: ..., error: null }`, 오류 응답은
+`{ status: HTTP상태, data: null, error: { code, message } }`입니다.
+비밀번호는 모든 응답에서 제외합니다. 사용자 목록·단건 응답에서는 accessToken과 refreshToken도 제외합니다.
+공개 회원가입은 `role: "MEMBER"`만 허용합니다. 최초 ADMIN은 신뢰할 수 있는 DB 관리 절차로 지정합니다.
+모든 비밀번호 입력은 클라이언트에서 생성한 64자리 16진수 SHA-256 해시여야 합니다.
+서버는 무작위 IV의 AES-256-CBC로 `ivHex:ciphertextHex`를 저장하고 복호화 후 해시를 상수 시간으로 비교합니다.
+날짜는 ISO 8601 UTC 문자열로 반환합니다. 비밀번호 해시 전달에도 HTTPS를 사용해야 합니다.
+
+사용자 목록의 `data`는 `{ items: [...], total, page, limit }`입니다.
+기본 page=1, limit=20이며 limit은 최대 100입니다. userId 오름차순으로 조회하고 soft delete된 사용자는 제외합니다.
+잘못된 ID·페이지·limit·알 수 없는 query는 400, 인증 실패는 401, 단건 대상이 없거나 삭제되었으면 404입니다.
+허용하지 않은 본문 필드, 빈 값, 잘못된 이메일·전화번호·role도 400으로 거부합니다.
+
+JWT는 HS256 서명, issuer/audience, 종류, 만료를 검증하고 DB의 현재 accessToken과 대조합니다.
+권한은 DB의 현재 role을 사용합니다. accessToken은 1일, refreshToken은 30일입니다.
+로그인은 유효한 기존 refreshToken을 유지하고 누락·만료·검증 실패 시 교체합니다.
+사용자 수정 시 대상 사용자의 두 토큰을 교체하며 비밀번호 수정 시 `passwordChangedAt`도 갱신합니다.
+마지막 발급 accessToken만 유효하며 로그아웃·삭제·토큰 교체는 즉시 반영됩니다.
+refreshToken으로 accessToken을 재발급하는 별도 API는 제공하지 않습니다.
+
+### `/api/auth/me`와 브라우저 세션
+
+사용자별 refresh 세션을 `user_refresh_sessions` 테이블에 저장합니다.
+회원가입·로그인 시 32바이트 난수의 `member_session` 쿠키를 발급하며, DB에는 식별자의 SHA-256 해시만 저장합니다.
+쿠키는 `HttpOnly`, `SameSite=Lax`, `Path=/api/auth`이며 production에서는 `Secure`입니다.
+쿠키 만료는 세션 refreshToken의 만료와 일치합니다. 개발에서는 HTTP로 검증할 수 있습니다.
+브라우저의 API 호출에는 `credentials: 'include'`, Postman에서는 Cookie Jar를 사용하세요.
+서로 다른 origin에서 FE를 연결할 때는 별도 CORS 허용 설정이 필요합니다. 현재 CORS 허용을 추가하지 않았습니다.
+
+`GET /api/auth/me`는 accessToken을 요구하지 않습니다. 쿠키로 DB 세션을 찾은 뒤
+세션 만료, refresh JWT 서명·만료·종류·userId, 사용자 레코드의 현재 refreshToken과의 일치,
+사용자 soft delete 상태를 모두 검증합니다. accessToken이 만료되어도 유효한 refresh 세션이면 본인 정보를 반환합니다.
+유효하지 않은 쿠키·세션·refreshToken·삭제 사용자이면 401입니다. 새 토큰을 발급하는 동작은 수행하지 않습니다.
+사용자 목록·단건·수정·삭제에는 여전히 Bearer accessToken이 필요합니다.
+
+재로그인 시 새 세션 식별자를 발급하여 이전 쿠키를 무효화합니다.
+사용자 수정으로 refreshToken을 교체할 때는 기존 쿠키의 세션에 새 refreshToken을 저장합니다.
+로그아웃·사용자 삭제는 DB 세션을 폐기합니다. 이미 발급된 쿠키를 재사용해도 `/me`에서 거부됩니다.
+`AddSessionIdentifier1797321600000` 마이그레이션을 적용한 기존 세션은 재로그인해야 쿠키를 받을 수 있습니다.
+
+### 환경 설정 및 마이그레이션
+
+기존 `.env.dev` / `.env.production`에 다음 두 값을 각각 설정하세요.
+예제 파일의 빈 값은 의도적이며, 누락되거나 형식이 맞지 않으면 앱 시작이 실패합니다.
+테스트에서는 테스트 전용 값을 주입합니다. 실제 환경 파일은 수정하지 않았습니다.
+
+```dotenv
+# openssl rand -hex 32 로 생성한 64자리 16진수
+ENCRYPTION_KEY=
+# 암호화 키와 별개로 생성한 32바이트 이상의 비밀값
+JWT_SECRET=
+```
+
+암호화 키를 바꾸면 기존 비밀번호를 복호화할 수 없습니다. JWT 비밀값을 바꾸면 기존 토큰은 무효화됩니다.
+다음 명령은 `apps/be`에서 실행합니다. 기본값은 development의 `.env.dev`입니다.
+
+```bash
+pnpm migration:show
+pnpm migration:run
+# production은 명시적으로 환경을 선택합니다.
+NODE_ENV=production pnpm migration:run
+# 가장 최근 마이그레이션을 되돌립니다. 사용자 테이블 및 데이터가 삭제됩니다.
+pnpm migration:revert
+```
+
+운영 빌드 산출물만 배포한 경우, 환경 변수를 주입하고
+`NODE_ENV=production pnpm exec typeorm migration:run -d dist/database/data-source.js`를 사용합니다.
+DB 접속 설정과 TLS 정책은 앱과 CLI가 동일한 함수를 사용합니다.
+마이그레이션은 users의 고유 loginId, role enum, 전화번호 제약, timestamptz 및 세션 FK를 생성합니다.
+두 테이블에 RLS를 활성화하고 공개 접근 정책을 만들지 않아 Supabase Data API의 일반 역할에서
+직접 조회할 수 없습니다. BE의 DB 연결 역할은 테이블 소유자 또는 BYPASSRLS 권한이 있는 전용 서버 역할이어야 합니다.
+2026-12-15 개발 DB에 `CreateUsers1797292800000` 마이그레이션을 적용했습니다. 운영 DB에는 적용하지 않았습니다.
+
+### 동작 테스트
+
+```bash
+pnpm test --runInBand
+pnpm test:e2e --runInBand
+```
+
+`test/user.e2e-spec.ts`는 PGlite의 PostgreSQL 엔진과 TypeORM Repository를 사용합니다.
+테스트용 pg 전송 어댑터만 교체하며 실제 마이그레이션과 트랜잭션 SQL을 실행합니다.
+Jest에서 PGlite를 로드하기 위해 E2E 스크립트에 `--experimental-vm-modules`를 지정했습니다.
+회원가입, 입력 검증, 중복, 로그인 실패, 토큰 수명·만료·위조·폐기, 권한,
+비밀번호 변경, refresh 세션, DB 제약과 RLS, 실패 시 rollback 및 migration up/down을 검사합니다.
+실제 Supabase 연결과 네트워크·연결 풀의 동시성 검증을 대체하지는 않습니다.
+
+참고: [NestJS 11 JWT 인증](https://docs.nestjs.com/v11/techniques/authentication),
+[TypeORM 마이그레이션](https://typeorm.io/docs/migrations/setup/),
+[Supabase RLS](https://supabase.com/docs/guides/database/postgres/row-level-security).
+
+### 실제 개발 DB 및 HTTP 검증
+
+```bash
+# apps/be에서 실행합니다. 먼저 build 및 migration:run을 완료해야 합니다.
+pnpm test:live
+# 검증 완료 후 같은 Nest 서버를 127.0.0.1:3001에서 유지하려면
+pnpm test:live --keep-running
+# 포트를 변경하려면
+LIVE_TEST_PORT=3002 pnpm test:live
+```
+
+`test/verify-user-live.cjs`는 개발 환경의 실제 `AppModule`·PostgreSQL을 사용해
+서버를 올리고 HTTP 요청으로 정상 응답과 명세의 모든 오류 상태를 검증합니다.
+현재 생성된 보고서는 `test/reports/user-live.latest.json`이며, 비밀번호와 토큰은 마스킹합니다.
+실행별 고유 이메일의 테스트 사용자만 생성·변경·삭제하며 기존 사용자는 수정하지 않습니다.
+ADMIN 시나리오는 해당 실행에서 만든 사용자 한 명만 DB에서 승격해 검사합니다.
+중복 가입 동시 요청은 하나의 성공과 하나의 409, DB에 하나의 사용자만 존재하는지 검사합니다.
+500은 네 API 각각에서 테스트 프로세스의 Repository 저장 메서드에 일회성 실패를
+주입하여 실제 HTTP 공통 오류 응답과 DB 트랜잭션 rollback을 확인하고 메서드를 복구합니다.
+DB 연결을 중단하거나 다른 서버 프로세스에 실패를 주입하지 않습니다.
+종료 시 테스트 사용자와 연결된 refresh 세션이 모두 삭제되었는지도 조회합니다.
+
+### Postman 컬렉션
+
+[User API 컬렉션](postman/user-api.postman_collection.json)을 Postman의 **Import**로 가져오세요.
+별도 Environment 파일은 필요하지 않습니다. 컬렉션의 **Variables**에서 `baseUrl`을 확인하세요.
+기본 주소는 `http://127.0.0.1:3001`입니다.
+
+1. `01 정상 흐름` → `02 오류 응답 검증` → `03 로그아웃·폐기 토큰 검증` → `05 인증 세션·사용자 조회` → `06 Soft delete` 순서로 실행하거나 컬렉션 전체를 Run 하세요.
+2. `passwordPlain` / `newPasswordPlain`에 입력한 평문은 pre-request script에서 Web Crypto SHA-256으로 변환합니다.
+3. 회원가입·로그인·수정 성공 시 `userId`, `accessToken`, `refreshToken`을 자동 저장합니다.
+   비밀번호 변경 후 로그인·로그아웃은 변경한 비밀번호를 자동 사용합니다.
+4. 첫 회원가입을 다시 실행하면 기본값에서 새 이메일을 생성합니다. 고정 이메일은
+   `autoGenerateLoginId=false`와 `loginId`를 설정하세요.
+5. `04 선택 - 기존 ADMIN 계정 필요`는 `adminLoginId` / `adminPasswordPlain`을 설정한 경우에만 실행합니다.
+   해당 ADMIN 로그인은 그 계정의 이전 accessToken을 교체합니다.
+
+컬렉션에는 정상·오류 요청 71개가 있고 각 요청의 **Test Results**에서 예상 상태와 공통 응답 형식을 확인할 수 있습니다.
+ADMIN 4개는 기본값에서 건너뜁니다. 500 및 서명된 만료 토큰은 `pnpm test:live`에서 별도로 검증합니다.
+컬렉션은 테스트 사용자 2명을 생성합니다. `06 Soft delete` 폴더는 본인 계정을 논리 삭제하며 두 번째 계정은 그대로 남습니다. 논리 삭제된 행과 이메일은 DB에 보존됩니다.
+실제 비밀번호나 실행 후 저장된 토큰이 포함된 컬렉션은 외부에 공유하지 마세요.
+
+### 공통 날짜 컬럼 및 soft delete
+
+모든 엔티티는 `src/common/entities/base.entity.ts`의 `BaseEntity`를 상속합니다.
+향후 작업 규칙은 저장소 루트 [AGENTS.md](../../AGENTS.md)에 기록했습니다.
+`User`, `UserRefreshSession`에도 공통 컬럼을 적용했습니다. 세션 엔티티는 `src/auth/auth-session.entity.ts`에 있습니다.
+
+| API 필드  | DB 컬럼    | 의미                                                                           |
+| --------- | ---------- | ------------------------------------------------------------------------------ |
+| createdAt | created_at | 생성일. timestamptz, NOT NULL, 생성 시 자동 기록                               |
+| updatedAt | updated_at | 최종 수정일. timestamptz, NOT NULL, TypeORM 저장·수정·soft delete 시 자동 갱신 |
+| deletedAt | deleted_at | 삭제일. timestamptz, 활성 상태에서는 NULL                                      |
+
+직접 SQL로 수정하는 경우 `updated_at = CURRENT_TIMESTAMP`를 함께 지정해야 합니다.
+`AddEntityLifecycleColumns1797318000000` 마이그레이션은 기존 테이블을 보존하고 컬럼을 추가합니다.
+기존 행의 정확한 생성·수정 이력은 알 수 없으므로 두 시각을 마이그레이션 적용 시각으로 초기화합니다.
+이미 적용한 초기 마이그레이션은 수정하지 않았습니다.
+
+`DELETE /api/users/:userId`는 본문 없이 `Authorization: Bearer <accessToken>`으로 호출합니다.
+MEMBER는 본인만, ADMIN은 본인과 다른 사용자를 삭제할 수 있습니다.
+성공 응답은 `{ status: 200, data: {}, error: null }`입니다.
+잘못된 userId는 400, 토큰·권한 실패는 401, ADMIN의 삭제 대상 부재·기삭제는 404,
+예상하지 못한 서버 오류는 500으로 공통 오류 응답을 반환합니다.
+
+삭제는 같은 트랜잭션에서 토큰 두 개를 NULL로 만들고 refresh 세션을 폐기한 뒤 `deletedAt`을 기록합니다.
+사용자 행은 남고 일반 TypeORM 조회에서는 자동 제외됩니다.
+삭제된 사용자는 로그인 404, 기존 토큰 인증 401이며 ADMIN 수정·삭제 대상에서도 404입니다.
+삭제된 이메일도 UNIQUE 제약을 유지하므로 재가입은 409입니다. 복구 API는 제공하지 않습니다.
+세션은 임시 자격 증명 기록이므로 로그아웃·회원 삭제 시 물리 삭제합니다.
+사용자 도메인 행의 soft delete와 세션의 자격 증명 폐기 정책은 구분합니다.

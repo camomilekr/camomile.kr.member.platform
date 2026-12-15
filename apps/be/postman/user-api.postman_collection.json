@@ -1,0 +1,3932 @@
+{
+  "info": {
+    "name": "Member Platform · Auth & Users API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "로컬 회원 API 수동·Runner 검증용 Postman Collection v2.1입니다.\n\n1. Import 후 Collection > Variables에서 baseUrl을 확인하세요(기본 http://127.0.0.1:3001).\n2. 별도 Environment 없이 01 → 02 → 03 → 05 → 06 폴더 순서로 실행하거나 컬렉션 전체를 Run 하세요.\n3. 01 폴더의 첫 회원가입을 다시 보내면 기본값에서 새 테스트 이메일을 생성합니다.\n4. 비밀번호는 passwordPlain/newPasswordPlain에 평문으로 입력하며 pre-request script가 Web Crypto SHA-256으로 변환합니다.\n5. 정상 응답의 userId/accessToken/refreshToken은 자동 저장됩니다. 수정 후 토큰도 교체됩니다.\n6. 오류 요청에는 예상 HTTP 상태, data=null, error.code/message 검증이 포함됩니다.\n7. 04 ADMIN 폴더는 adminLoginId/adminPasswordPlain 설정 시에만 실행합니다. 기존 관리자 로그인은 그 계정의 이전 accessToken을 교체합니다.\n8. 이 컬렉션은 테스트 회원 2명을 생성합니다. 06 폴더는 본인 계정을 soft delete하며 두 번째 계정은 그대로 남습니다. 삭제된 행과 이메일은 보존됩니다.\n9. 500과 서명된 만료 JWT는 정상 공개 API만으로 의도적으로 만들 수 없어 컬렉션에서 제외합니다. test:live 스크립트에서 별도 검증합니다.\n10. 저장된 비밀번호·토큰이 포함된 실행 후 컬렉션/환경 파일을 외부 공유하지 마세요.\n\n공식 형식: https://schema.postman.com/json/collection/v2.1.0/collection.json\n스크립트 API: https://learning.postman.com/docs/tests-and-scripts/write-scripts/postman-sandbox-reference/pm-require/\n\n\n인증 경로: /api/auth/register, /api/auth/login, /api/auth/logout, GET /api/auth/me.\n사용자 경로: GET /api/users, GET/PUT/DELETE /api/users/:userId.\n05 폴더에서 세션 및 목록·단건 조회를, 06 폴더에서 soft delete를 검증합니다.\n\n사용자 단건/수정/삭제 URL은 /api/users/:userId이며 Path Variables에는 숫자 PK만 사용합니다. 환경 변수의 동명 userId가 이메일이어도 해당 값을 사용하지 않고 컬렉션에 저장된 PK를 직접 바인딩합니다. 숫자 ID가 없으면 전송 전에 오류로 알려줍니다.\n"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3001",
+      "type": "string",
+      "description": "실행 중인 개발 서버 주소입니다. 3000번으로 실행했다면 변경하세요."
+    },
+    {
+      "key": "autoGenerateLoginId",
+      "value": "true",
+      "type": "string",
+      "description": "true: 첫 회원가입마다 새 이메일. false: loginId 변수 사용."
+    },
+    {
+      "key": "loginId",
+      "value": "postman-user@example.com",
+      "type": "string",
+      "description": "autoGenerateLoginId=false일 때 사용하는 이메일"
+    },
+    {
+      "key": "passwordPlain",
+      "value": "PostmanTest123!",
+      "type": "string",
+      "description": "테스트 계정 초기 평문 비밀번호. 요청 시 자동 SHA-256 처리."
+    },
+    {
+      "key": "newPasswordPlain",
+      "value": "PostmanChanged456!",
+      "type": "string",
+      "description": "비밀번호 변경용 평문. 변경 성공 후 로그인·로그아웃에 자동 적용."
+    },
+    {
+      "key": "otherLoginIdOverride",
+      "value": "",
+      "type": "string",
+      "description": "비어 있으면 오류 검증용 두 번째 이메일 자동 생성."
+    },
+    {
+      "key": "adminLoginId",
+      "value": "",
+      "type": "string",
+      "description": "선택: 기존 ADMIN 계정 이메일. 비어 있으면 04 폴더 건너뜀."
+    },
+    {
+      "key": "adminPasswordPlain",
+      "value": "",
+      "type": "string",
+      "description": "선택: 기존 ADMIN 비밀번호. 로컬 값으로만 입력하세요."
+    },
+    {
+      "key": "activeLoginId",
+      "value": "",
+      "type": "string",
+      "description": "자동 저장: 현재 테스트 이메일"
+    },
+    {
+      "key": "userId",
+      "value": "",
+      "type": "string",
+      "description": "숫자 사용자 PK입니다(예: 1). 이메일을 넣지 마세요. 회원가입·로그인 응답의 data.userId에서 자동 저장합니다."
+    },
+    {
+      "key": "accessToken",
+      "value": "",
+      "type": "string",
+      "description": "자동 저장: 현재 accessToken"
+    },
+    {
+      "key": "refreshToken",
+      "value": "",
+      "type": "string",
+      "description": "자동 저장: 현재 refreshToken"
+    },
+    {
+      "key": "otherLoginId",
+      "value": "",
+      "type": "string",
+      "description": "자동 저장: 두 번째 사용자 이메일"
+    },
+    {
+      "key": "otherUserId",
+      "value": "",
+      "type": "string",
+      "description": "숫자 사용자 PK입니다(예: 1). 이메일을 넣지 마세요. 회원가입·로그인 응답의 data.userId에서 자동 저장합니다."
+    },
+    {
+      "key": "missingLoginId",
+      "value": "",
+      "type": "string",
+      "description": "자동 생성: 존재하지 않는 사용자 이메일"
+    },
+    {
+      "key": "currentPasswordPlain",
+      "value": "",
+      "type": "string",
+      "description": "자동 저장: 현재 테스트 비밀번호"
+    },
+    {
+      "key": "revokedAccessToken",
+      "value": "",
+      "type": "string",
+      "description": "자동 저장: 로그아웃 재사용 거부 검증용"
+    },
+    {
+      "key": "adminAccessToken",
+      "value": "",
+      "type": "string",
+      "description": "자동 저장: ADMIN accessToken"
+    },
+    {
+      "key": "sessionCookie",
+      "value": "",
+      "type": "string",
+      "description": "로그인·회원가입 시 자동 저장하는 member_session 쿠키. 외부에 공유하지 마세요."
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "(async () => {",
+          "// 입력 변수는 Collection > Variables에서 변경하세요. SHA-256은 Web Crypto로 생성합니다.",
+          "if (pm.info.requestName === '01 회원가입') {",
+          "  const tag = Date.now() + '-' + Math.random().toString(16).slice(2, 10);",
+          "  const automatic = String(pm.variables.get('autoGenerateLoginId')) !== 'false';",
+          "  pm.collectionVariables.set('activeLoginId', automatic ? 'postman-' + tag + '@example.com' : pm.variables.get('loginId'));",
+          "  pm.collectionVariables.set('otherLoginId', pm.variables.get('otherLoginIdOverride') || 'postman-other-' + tag + '@example.com');",
+          "  pm.collectionVariables.set('missingLoginId', 'postman-missing-' + tag + '@example.com');",
+          "  pm.collectionVariables.set('currentPasswordPlain', pm.variables.get('passwordPlain'));",
+          "  for (const key of ['userId','accessToken','refreshToken','otherUserId','revokedAccessToken','adminAccessToken']) pm.collectionVariables.unset(key);",
+          "}",
+          "async function hash(value) {",
+          "  // Newman 6의 구형 sandbox용 fallback. 최신 Postman은 Web Crypto를 사용합니다.",
+          "  if (typeof crypto === 'undefined' || !crypto.subtle) return require('crypto-js').SHA256(String(value)).toString();",
+          "  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(value)));",
+          "  return Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('');",
+          "}",
+          "pm.variables.set('passwordHash', await hash(pm.collectionVariables.get('currentPasswordPlain') || pm.variables.get('passwordPlain')));",
+          "pm.variables.set('newPasswordHash', await hash(pm.variables.get('newPasswordPlain')));",
+          "pm.variables.set('wrongPasswordHash', await hash('incorrect-' + (pm.collectionVariables.get('currentPasswordPlain') || pm.variables.get('passwordPlain'))));",
+          "if (pm.variables.get('adminPasswordPlain')) pm.variables.set('adminPasswordHash', await hash(pm.variables.get('adminPasswordPlain')));",
+          "})().catch(error => { throw error; });"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 정상 흐름 - 회원가입·로그인·수정",
+      "item": [
+        {
+          "name": "01 회원가입",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\",\n  \"name\": \"홍길동\",\n  \"phone\": \"01012345678\",\n  \"role\": \"MEMBER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "여기부터 순서대로 실행하세요. 기본값은 매번 새 이메일로 회원가입합니다. autoGenerateLoginId=false이면 loginId 변수의 이메일을 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "for (const key of ['userId', 'accessToken', 'refreshToken']) pm.collectionVariables.set(key, response.data[key]);",
+                  "}",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 로그인",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "for (const key of ['userId', 'accessToken', 'refreshToken']) pm.collectionVariables.set(key, response.data[key]);",
+                  "}",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 본인 이름·전화번호 수정",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"홍길딩\",\n  \"phone\": \"01098765432\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "for (const key of ['userId', 'accessToken', 'refreshToken']) pm.collectionVariables.set(key, response.data[key]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 본인 비밀번호 수정",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{newPasswordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "성공하면 이후 로그인·로그아웃에서 새 비밀번호를 자동으로 사용합니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "for (const key of ['userId', 'accessToken', 'refreshToken']) pm.collectionVariables.set(key, response.data[key]);",
+                  "pm.collectionVariables.set(\"currentPasswordPlain\", pm.variables.get(\"newPasswordPlain\"));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 변경한 비밀번호로 로그인",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "for (const key of ['userId', 'accessToken', 'refreshToken']) pm.collectionVariables.set(key, response.data[key]);",
+                  "}",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 오류 검증용 두 번째 MEMBER 가입",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{otherLoginId}}\",\n  \"password\": \"{{passwordHash}}\",\n  \"name\": \"홍길동\",\n  \"phone\": \"01012345678\",\n  \"role\": \"MEMBER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "다른 회원 수정·로그아웃 거부를 검증하기 위한 별도 계정입니다. 본인 토큰 변수는 덮어쓰지 않습니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "pm.collectionVariables.set(\"otherUserId\", response.data.userId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 오류 응답 검증",
+      "item": [
+        {
+          "name": "register 400 - loginId 누락",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{passwordHash}}\",\n  \"name\": \"홍길동\",\n  \"phone\": \"01012345678\",\n  \"role\": \"MEMBER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "register 400 - password 누락",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"name\": \"홍길동\",\n  \"phone\": \"01012345678\",\n  \"role\": \"MEMBER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "register 400 - name 누락",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\",\n  \"phone\": \"01012345678\",\n  \"role\": \"MEMBER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "register 400 - phone 누락",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\",\n  \"name\": \"홍길동\",\n  \"role\": \"MEMBER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "register 400 - role 누락",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\",\n  \"name\": \"홍길동\",\n  \"phone\": \"01012345678\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "register 400 - 이메일 형식",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"not-an-email\",\n  \"password\": \"{{passwordHash}}\",\n  \"name\": \"홍길동\",\n  \"phone\": \"01012345678\",\n  \"role\": \"MEMBER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "register 400 - 평문 비밀번호",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"12345\",\n  \"name\": \"홍길동\",\n  \"phone\": \"01012345678\",\n  \"role\": \"MEMBER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "register 400 - 전화번호 하이픈",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\",\n  \"name\": \"홍길동\",\n  \"phone\": \"010-1234-5678\",\n  \"role\": \"MEMBER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "register 400 - 알 수 없는 role",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\",\n  \"name\": \"홍길동\",\n  \"phone\": \"01012345678\",\n  \"role\": \"UNKNOWN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "register 400 - 공개 ADMIN 가입 거부",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\",\n  \"name\": \"홍길동\",\n  \"phone\": \"01012345678\",\n  \"role\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "register 409 - 이메일 중복",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/register",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\",\n  \"name\": \"홍길동\",\n  \"phone\": \"01012345678\",\n  \"role\": \"MEMBER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(409));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 409, \"data\": null, \"error\": {\"code\": \"CONFLICT\", \"message\": \"이미 존재하는 회원입니다.\"}}));",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "login 400 - loginId 누락",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "login 400 - password 누락",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "login 400 - 잘못된 JSON",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "login 401 - 비밀번호 불일치",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{wrongPasswordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"비밀번호가 잘못되었습니다.\"}}));",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "login 404 - 사용자 없음",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{missingLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(404));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 404, \"data\": null, \"error\": {\"code\": \"NOT_FOUND\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "logout 400 - loginId 누락",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "logout 400 - password 누락",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "logout 401 - Authorization 없음",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "logout 401 - 비밀번호 불일치",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{wrongPasswordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "logout 401 - 다른 사용자",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{otherLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "logout 404 - 사용자 없음",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{missingLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(404));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 404, \"data\": null, \"error\": {\"code\": \"NOT_FOUND\", \"message\": \"사용자가 존재하지 않습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update 400 - 빈 본문",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update 400 - userId 수정 금지",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": 1,\n  \"name\": \"수정\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update 400 - loginId 수정 금지",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"changed@example.com\",\n  \"name\": \"수정\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update 400 - name null",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update 400 - 전화번호 형식",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"phone\": \"010-1234-5678\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update 400 - 평문 비밀번호",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update 400 - role 형식",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"UNKNOWN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update 400 - userId 형식",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/not-a-number",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"수정\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update 401 - Authorization 없음",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"수정\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update 401 - 다른 MEMBER 수정",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{otherUserId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. otherUserId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"수정\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 otherUserId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('otherUserId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('otherUserId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update 401 - MEMBER 역할 변경",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"ADMIN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "logout 401 - 손상된 토큰",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid-token"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update 401 - 손상된 토큰",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer invalid-token"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"수정\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "logout 401 - refreshToken을 accessToken으로 사용",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{refreshToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "update 401 - refreshToken을 accessToken으로 사용",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{refreshToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"수정\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 로그아웃·폐기 토큰 검증",
+      "item": [
+        {
+          "name": "01 로그아웃",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "pm.test(\"빈 data\", () => pm.expect(response.data).to.deep.eql({}));",
+                  "pm.collectionVariables.set(\"revokedAccessToken\", pm.collectionVariables.get(\"accessToken\"));",
+                  "pm.collectionVariables.unset(\"accessToken\");",
+                  "pm.collectionVariables.unset(\"refreshToken\");",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 로그아웃한 토큰으로 정보 수정 - 401",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{revokedAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"거부\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 로그아웃한 토큰 재사용 - 401",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{revokedAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 로그아웃 후 다시 로그인",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "for (const key of ['userId', 'accessToken', 'refreshToken']) pm.collectionVariables.set(key, response.data[key]);",
+                  "}",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 최종 로그아웃",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "pm.collectionVariables.unset(\"accessToken\");",
+                  "pm.collectionVariables.unset(\"refreshToken\");",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 선택 - 기존 ADMIN 계정 필요",
+      "description": "adminLoginId/adminPasswordPlain이 비어 있으면 모든 요청을 건너뜁니다.",
+      "item": [
+        {
+          "name": "01 기존 ADMIN 로그인 (설정 시에만 실행)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{adminLoginId}}\",\n  \"password\": \"{{adminPasswordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "이미 존재하는 ADMIN의 adminLoginId/adminPasswordPlain을 설정해야 실행합니다. 이 로그인은 해당 ADMIN의 이전 accessToken을 교체합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('adminLoginId') || !pm.variables.get('adminPasswordPlain')) { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "pm.collectionVariables.set(\"adminAccessToken\", response.data.accessToken);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 ADMIN이 테스트 회원 이름 수정",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"관리자가 수정한 이름\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "앞에서 생성한 테스트 회원만 수정합니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get('adminLoginId') && pm.variables.get('adminPasswordPlain')) {",
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('adminLoginId') || !pm.variables.get('adminPasswordPlain')) { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 ADMIN이 테스트 회원 role 변경",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"MEMBER\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.variables.get('adminLoginId') && pm.variables.get('adminPasswordPlain')) {",
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('adminLoginId') || !pm.variables.get('adminPasswordPlain')) { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 ADMIN 수정 대상 없음 - 404",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/2147483647",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"없음\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('adminLoginId') || !pm.variables.get('adminPasswordPlain')) { pm.execution.skipRequest(); }"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(404));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 404, \"data\": null, \"error\": {\"code\": \"NOT_FOUND\", \"message\": \"사용자가 존재하지 않습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 인증 세션·사용자 조회",
+      "description": "조회는 모든 로그인 사용자에게 허용됩니다. 기본 목록 크기는 20, 최대 100입니다.",
+      "item": [
+        {
+          "name": "01 조회 검증 준비 - 다시 로그인",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "for (const key of ['userId', 'accessToken', 'refreshToken']) pm.collectionVariables.set(key, response.data[key]);",
+                  "}",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 세션 refreshToken으로 내 정보 조회",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/me",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "accessToken 대신 로그인 시 자동 저장한 HttpOnly 세션 쿠키를 전송합니다. 쿠키 원문은 공유하지 마세요."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "03 세션 쿠키 없음 - 401",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/me",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "04 잘못된 세션 쿠키 - 401",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/me",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "member_session=invalid"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        },
+        {
+          "name": "05 사용자 목록 - 로그인한 MEMBER도 허용",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/users?page=1&limit=20",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const profiles = response.data.items;",
+                  "  pm.test(\"조회 결과에서 비밀번호·인증 토큰 제외\", () => {",
+                  "    for (const item of profiles) for (const field of [\"password\", \"accessToken\", \"refreshToken\"]) pm.expect(item).not.to.have.property(field);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 다른 사용자 단건 조회 - MEMBER도 허용",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{otherUserId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. otherUserId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 otherUserId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('otherUserId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('otherUserId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const profiles = [response.data];",
+                  "  pm.test(\"조회 결과에서 비밀번호·인증 토큰 제외\", () => {",
+                  "    for (const item of profiles) for (const field of [\"password\", \"accessToken\", \"refreshToken\"]) pm.expect(item).not.to.have.property(field);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 본인 단건 조회",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "  const profiles = [response.data];",
+                  "  pm.test(\"조회 결과에서 비밀번호·인증 토큰 제외\", () => {",
+                  "    for (const item of profiles) for (const field of [\"password\", \"accessToken\", \"refreshToken\"]) pm.expect(item).not.to.have.property(field);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 목록 Authorization 없음 - 401",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/users",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 단건 사용자 없음 - 404",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/users/2147483647",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(404));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 404, \"data\": null, \"error\": {\"code\": \"NOT_FOUND\", \"message\": \"사용자가 존재하지 않습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 목록 페이지 크기 오류 - 400",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/users?limit=101",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Soft delete - 테스트 본인 계정 삭제",
+      "description": "본인이 생성한 테스트 계정을 soft delete합니다. loginId는 예약되어 재가입할 수 없습니다. 첫 회원가입 요청은 기본값에서 새 이메일을 생성합니다.",
+      "item": [
+        {
+          "name": "01 삭제 검증 준비 - 다시 로그인",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "for (const key of ['userId', 'accessToken', 'refreshToken']) pm.collectionVariables.set(key, response.data[key]);",
+                  "}",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 DELETE userId 형식 오류 - 400",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users/invalid",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "삭제일을 기록하고 토큰과 refresh 세션을 폐기합니다. 사용자 행은 보존됩니다."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 MEMBER가 다른 사용자 삭제 - 401",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{otherUserId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. otherUserId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "삭제일을 기록하고 토큰과 refresh 세션을 폐기합니다. 사용자 행은 보존됩니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 otherUserId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('otherUserId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('otherUserId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 Authorization 없이 삭제 - 401",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "삭제일을 기록하고 토큰과 refresh 세션을 폐기합니다. 사용자 행은 보존됩니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 본인 soft delete - 200",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "삭제일을 기록하고 토큰과 refresh 세션을 폐기합니다. 사용자 행은 보존됩니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
+                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(response.data).to.be.an('object');",
+                  "  pm.expect(response.data).not.to.have.property('password');",
+                  "  if (response.data.userId) {",
+                  "    pm.expect(response.data.createdAt).to.be.a('string');",
+                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
+                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  }",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "pm.test(\"빈 data\", () => pm.expect(response.data).to.deep.eql({}));",
+                  "pm.collectionVariables.set(\"revokedAccessToken\", pm.collectionVariables.get(\"accessToken\"));",
+                  "pm.collectionVariables.unset(\"accessToken\");",
+                  "pm.collectionVariables.unset(\"refreshToken\");",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 삭제된 계정 로그인 - 404",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{activeLoginId}}\",\n  \"password\": \"{{passwordHash}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(404));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 404, \"data\": null, \"error\": {\"code\": \"NOT_FOUND\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));",
+                  "if (pm.response.code === 200) {",
+                  "  const header = pm.response.headers.get(\"Set-Cookie\");",
+                  "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 삭제된 사용자 토큰 재사용 - 401",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{revokedAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "삭제일을 기록하고 토큰과 refresh 세션을 폐기합니다. 사용자 행은 보존됩니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 삭제된 사용자 정보 수정 - 401",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{revokedAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:userId",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
+              "variable": [
+                {
+                  "key": "userId",
+                  "value": "{{userId}}",
+                  "description": "사용자의 숫자 PK입니다. 이메일(loginId)이 아닙니다. userId 컬렉션 변수에서 자동 설정합니다."
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"수정\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const targetUserId = pm.collectionVariables.get('userId');",
+                  "if (!/^[1-9][0-9]*$/.test(String(targetUserId)) || Number(targetUserId) > 2147483647) {",
+                  "  throw new Error('userId에는 이메일이 아닌 숫자 PK가 필요합니다. 회원가입 또는 로그인 요청을 먼저 실행하거나 컬렉션 Variables에 숫자 userId를 설정하세요.');",
+                  "}",
+                  "pm.request.url.variables.upsert({ key: 'userId', value: String(targetUserId) });"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 삭제된 사용자 세션 - 401",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/auth/me",
+            "header": [
+              {
+                "key": "Cookie",
+                "value": "{{sessionCookie}}"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "description": ""
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const response = pm.response.json();",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                ]
+              }
+            }
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
+        }
+      ]
+    }
+  ]
+}

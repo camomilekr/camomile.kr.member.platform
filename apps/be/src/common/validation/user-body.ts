@@ -1,0 +1,45 @@
+import { BadRequestException } from '@nestjs/common';
+import { UserRole } from '../../user/user.entity';
+
+export function validateUserBody(
+  value: unknown,
+  kind: 'login' | 'register' | 'update',
+): Record<string, string> {
+  const message =
+    kind === 'login'
+      ? '로그인 정보가 잘못되었습니다.'
+      : '입력한 정보가 잘못되었습니다.';
+  const fail = (): never => {
+    throw new BadRequestException(message);
+  };
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    return fail();
+  const body = value as Record<string, unknown>;
+  const allowed =
+    kind === 'update'
+      ? ['name', 'phone', 'password', 'role']
+      : kind === 'login'
+        ? ['loginId', 'password']
+        : ['loginId', 'password', 'name', 'phone', 'role'];
+  if (Object.keys(body).some((key) => !allowed.includes(key))) return fail();
+  if (
+    kind === 'update'
+      ? Object.keys(body).length === 0
+      : allowed.some((key) => !Object.hasOwn(body, key))
+  )
+    return fail();
+  for (const [key, item] of Object.entries(body)) {
+    if (typeof item !== 'string' || !item.trim()) return fail();
+    if (
+      key === 'loginId' &&
+      (item.length > 500 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item))
+    )
+      return fail();
+    if (key === 'password' && !/^[a-fA-F0-9]{64}$/.test(item)) return fail();
+    if (key === 'name' && item.length > 200) return fail();
+    if (key === 'phone' && !/^[0-9]{1,12}$/.test(item)) return fail();
+    if (key === 'role' && !Object.values(UserRole).includes(item as UserRole))
+      return fail();
+  }
+  return body as Record<string, string>;
+}

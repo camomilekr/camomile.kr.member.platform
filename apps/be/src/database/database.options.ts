@@ -1,3 +1,8 @@
+import { AddSessionIdentifier1797321600000 } from './migrations/1797321600000-AddSessionIdentifier';
+import { AddEntityLifecycleColumns1797318000000 } from './migrations/1797318000000-AddEntityLifecycleColumns';
+import { User } from '../user/user.entity';
+import { UserRefreshSession } from '../auth/auth-session.entity';
+import { CreateUsers1797292800000 } from './migrations/1797292800000-CreateUsers';
 import { ConfigService } from '@nestjs/config';
 import type { TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { readFileSync } from 'node:fs';
@@ -56,6 +61,12 @@ export function createDatabaseOptions(config: ConfigService) {
     connectTimeoutMS: 5000,
     extra: { idleTimeoutMillis: 30000 },
     autoLoadEntities: true,
+    entities: [User, UserRefreshSession],
+    migrations: [
+      CreateUsers1797292800000,
+      AddEntityLifecycleColumns1797318000000,
+      AddSessionIdentifier1797321600000,
+    ],
     synchronize: false,
     dropSchema: false,
     migrationsRun: false,
