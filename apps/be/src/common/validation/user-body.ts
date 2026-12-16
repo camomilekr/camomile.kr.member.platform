@@ -29,13 +29,22 @@ export function validateUserBody(
   )
     return fail();
   for (const [key, item] of Object.entries(body)) {
-    if (typeof item !== 'string' || !item.trim()) return fail();
+    if (typeof item !== 'string' || (key !== 'password' && !item.trim()))
+      return fail();
     if (
       key === 'loginId' &&
       (item.length > 500 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item))
     )
       return fail();
-    if (key === 'password' && !/^[a-fA-F0-9]{64}$/.test(item)) return fail();
+    if (key === 'password') {
+      const length = Array.from(item).length;
+      if (
+        length < (kind === 'login' ? 1 : 15) ||
+        length > 128 ||
+        /\p{Surrogate}/u.test(item)
+      )
+        return fail();
+    }
     if (key === 'name' && item.length > 200) return fail();
     if (key === 'phone' && !/^[0-9]{1,12}$/.test(item)) return fail();
     if (key === 'role' && !Object.values(UserRole).includes(item as UserRole))

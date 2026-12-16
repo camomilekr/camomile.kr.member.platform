@@ -9,7 +9,6 @@ const environmentFiles = {
 export interface EnvironmentVariables {
   NODE_ENV: keyof typeof environmentFiles;
   PORT: number;
-  ENCRYPTION_KEY: string;
   JWT_SECRET: string;
   BREVO_API_KEY?: string;
   MAIL_FROM_EMAIL?: string;

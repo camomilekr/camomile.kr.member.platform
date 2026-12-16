@@ -33,6 +33,7 @@
     "@nestjs/jwt": "^11.0.2",
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/typeorm": "11.0.3",
+    "argon2": "0.45.3",
     "connect-redis": "9.0.0",
     "dotenv": "^18.0.10",
     "express-session": "^1.19.0",

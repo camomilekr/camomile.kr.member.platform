@@ -55,7 +55,7 @@ export class UserService {
       if (body.phone !== undefined) user.phone = body.phone;
       if (body.role !== undefined) user.role = body.role;
       if (body.password !== undefined) {
-        user.password = this.crypto.encrypt(body.password);
+        user.password = await this.crypto.hash(body.password);
         user.passwordChangedAt = new Date();
       }
       await this.identity.rotateTokens(user, true);

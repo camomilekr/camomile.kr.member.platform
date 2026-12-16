@@ -176,7 +176,9 @@ Electron은 기존 FE를 Renderer로 사용하고 별도 React 프로젝트를 �
 
 BE에 `/api/auth` 인증·세션 조회와 `/api/users` 목록·단건 조회·수정·soft delete API, 엔티티, Repository 및 마이그레이션을 구현했습니다.
 TypeORM으로 Supabase PostgreSQL에 연결하며 스키마 자동 동기화는 비활성화했습니다.
-실행 전 암호화·JWT 환경 변수 설정 및 명시적인 마이그레이션 적용이 필요합니다. [사용자 API 안내](apps/be/README.md#인증-및-사용자-api)를 참고하세요.
+비밀번호는 HTTPS로 원문을 전송하고 BE에서 Argon2id로 해시합니다. 가입·변경 시 공백을 포함한 15~128자를 허용합니다.
+기존 암호문으로는 로그인할 수 없습니다. [개발 데이터 초기화 안내](apps/be/README.md#개발용-회원과-세션-초기화)를 확인하세요.
+실행 전 JWT·세션 환경 변수 설정 및 명시적인 마이그레이션 적용이 필요합니다. [사용자 API 안내](apps/be/README.md#인증-및-사용자-api)를 참고하세요.
 Docker·Kubernetes 배포 설정은 구현하지 않았습니다.
 
 Redis 세션 저장소와 로그인 연동용 SessionService·SessionAuthGuard를 추가했습니다.

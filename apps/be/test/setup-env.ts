@@ -4,8 +4,9 @@ process.env.DB_SSL = 'false';
 process.env.DB_POOL_SIZE = '1';
 delete process.env.DB_SSL_CA_PATH;
 
-process.env.ENCRYPTION_KEY = '11'.repeat(32);
 process.env.JWT_SECRET = 'test-only-jwt-secret-at-least-32-bytes';
-process.env.REDIS_URL = 'redis://127.0.0.1:6379';
+// ConfigModule snapshots the environment while importing AppModule.
+process.env.REDIS_URL =
+  process.env.AUTH_TEST_REDIS_URL ?? 'redis://127.0.0.1:6379';
 process.env.SESSION_SECRET = 'test-only-session-secret-at-least-32-bytes';
 process.env.TRUST_PROXY_HOPS = '0';

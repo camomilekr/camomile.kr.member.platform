@@ -276,9 +276,29 @@ Kubernetes 클러스터에서의 Pod 종료·트래픽 제외는 검증하지 �
 `{ status: HTTP상태, data: null, error: { code, message } }`입니다.
 비밀번호는 모든 응답에서 제외합니다. 사용자 목록·단건 응답에서는 accessToken과 refreshToken도 제외합니다.
 공개 회원가입은 `role: "MEMBER"`만 허용합니다. 최초 ADMIN은 신뢰할 수 있는 DB 관리 절차로 지정합니다.
-모든 비밀번호 입력은 클라이언트에서 생성한 64자리 16진수 SHA-256 해시여야 합니다.
-서버는 무작위 IV의 AES-256-CBC로 `ivHex:ciphertextHex`를 저장하고 복호화 후 해시를 상수 시간으로 비교합니다.
-날짜는 ISO 8601 UTC 문자열로 반환합니다. 비밀번호 해시 전달에도 HTTPS를 사용해야 합니다.
+
+### 비밀번호 입력과 저장
+
+회원가입·로그인·로그아웃·비밀번호 변경 요청의 `password`에는 사용자가 입력한 원문을 넣습니다.
+로컬 루프백 테스트 외에는 HTTPS를 사용합니다. JSON 본문으로만 보내고 URL이나 로그에는 넣지 마세요.
+클라이언트가 미리 해시한 값도 그대로 비밀번호로 처리되므로 기존 SHA-256 전처리를 제거하세요.
+
+| 요청                    | JSON 본문 예시                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| POST /api/auth/register | `{"loginId":"demo@example.com","password":"  Example 한글 pass  ","name":"테스트","phone":"01012345678","role":"MEMBER"}` |
+| POST /api/auth/login    | `{"loginId":"demo@example.com","password":"  Example 한글 pass  "}`                                                       |
+| PUT /api/auth/logout    | 로그인과 같은 본문과 현재 Bearer 토큰                                                                                     |
+| PUT /api/users/1        | `{"password":"새로운 비밀번호 example 2026"}`과 현재 Bearer 토큰                                                          |
+
+가입과 변경은 유니코드 코드 포인트 15~128자입니다. 로그인과 현재 로그아웃의 검증 입력은 1~128자입니다.
+공백과 유니코드를 허용합니다. 앞뒤 공백 제거, 대소문자 변환, 정규화, 잘라내기, 문자 조합 강제를 하지 않습니다.
+빈 값, 잘못된 유니코드, 허용 길이 초과는 400입니다. 날짜는 ISO 8601 UTC 문자열입니다.
+
+서버는 `argon2`의 비동기 Argon2id와 자동 무작위 Salt를 사용합니다.
+memoryCost 19456 KiB, timeCost 2, parallelism 1, hashLength 32바이트로 생성한 PHC 문자열을 기존 `users.password`에 저장하고 `verify`로 대조합니다.
+추가 DB 마이그레이션은 없습니다. 네이티브 모듈이므로 대상 환경에서 루트 `pnpm install --frozen-lockfile`을 실행하세요.
+
+### 회원 조회와 토큰
 
 사용자 목록의 `data`는 `{ items: [...], total, page, limit }`입니다.
 기본 page=1, limit=20이며 limit은 최대 100입니다. userId 오름차순으로 조회하고 soft delete된 사용자는 제외합니다.
@@ -372,18 +392,10 @@ pnpm test:live --verify-redis-restart
 
 ### 환경 설정 및 마이그레이션
 
-기존 `.env.dev` / `.env.production`에 다음 두 값을 각각 설정하세요.
-예제 파일의 빈 값은 의도적이며, 누락되거나 형식이 맞지 않으면 앱 시작이 실패합니다.
-테스트에서는 테스트 전용 값을 주입합니다. 실제 환경 파일은 수정하지 않았습니다.
+JWT_SECRET과 SESSION_SECRET은 각각 별도로 생성한 32바이트 이상의 비밀값을 사용합니다.
+예제 파일의 빈 값을 그대로 두면 앱을 시작할 수 없습니다. 테스트는 전용 값을 주입합니다.
+기존 ENCRYPTION_KEY는 사용하지 않습니다. JWT 비밀값을 바꾸면 기존 토큰은 무효화됩니다.
 
-```dotenv
-# openssl rand -hex 32 로 생성한 64자리 16진수
-ENCRYPTION_KEY=
-# 암호화 키와 별개로 생성한 32바이트 이상의 비밀값
-JWT_SECRET=
-```
-
-암호화 키를 바꾸면 기존 비밀번호를 복호화할 수 없습니다. JWT 비밀값을 바꾸면 기존 토큰은 무효화됩니다.
 다음 명령은 `apps/be`에서 실행합니다. 기본값은 development의 `.env.dev`입니다.
 
 ```bash
@@ -402,6 +414,31 @@ DB 접속 설정과 TLS 정책은 앱과 CLI가 동일한 함수를 사용합니
 두 테이블에 RLS를 활성화하고 공개 접근 정책을 만들지 않아 Supabase Data API의 일반 역할에서
 직접 조회할 수 없습니다. BE의 DB 연결 역할은 테이블 소유자 또는 BYPASSRLS 권한이 있는 전용 서버 역할이어야 합니다.
 2026-12-15 개발 DB에 `CreateUsers1797292800000` 마이그레이션을 적용했습니다. 운영 DB에는 적용하지 않았습니다.
+
+### 개발용 회원과 세션 초기화
+
+기존 AES 암호문은 변환하지 않습니다. 이전 계정의 비밀번호 검증은 실패하며 기존 토큰과 세션은 코드 교체만으로 폐기되지 않습니다.
+새 개발 환경은 빈 전용 PostgreSQL DB에 위 마이그레이션을 적용하고 빈 Redis DB를 연결하면 됩니다.
+기존 로컬 테스트 환경을 비우려면 BE를 중지하고 다음 두 저장소를 함께 정리합니다. **아래 명령은 모든 회원과 삭제 계정까지 제거하므로 공유·운영 환경에서는 실행하지 마세요.**
+
+1. 전용 개발 DB에 접속한 SQL 클라이언트에서 대상 확인 후 실행합니다. 현재 두 테이블만 초기화하며 스키마와 마이그레이션 이력은 유지합니다.
+
+   ```sql
+   SELECT current_database(), current_user, inet_server_addr(), inet_server_port();
+   TRUNCATE TABLE public.user_refresh_sessions, public.users RESTART IDENTITY;
+   ```
+
+2. 로컬 개발 Redis의 호스트·포트·DB 번호가 앱과 같은지 확인합니다. 아래는 로컬 기본값이며 개발 세션 접두어만 대상으로 합니다.
+
+   ```bash
+   redis-cli -h 127.0.0.1 -p 6379 -n 0 --scan --pattern 'member-platform:development:session:*' |
+     while IFS= read -r key; do
+       redis-cli -h 127.0.0.1 -p 6379 -n 0 UNLINK "$key" >/dev/null
+     done
+   ```
+
+3. 브라우저와 Postman의 `member.sid` 및 저장 토큰을 지우고 BE를 재시작한 뒤 새 비밀번호로 가입합니다.
+   DB와 Redis의 변경은 함께 롤백되지 않습니다. 한쪽만 정리되면 이전 인증 정보가 남을 수 있으므로 두 저장소 모두 확인한 뒤 재개합니다.
 
 ### 동작 테스트
 
@@ -434,7 +471,7 @@ LIVE_TEST_PORT=3002 pnpm test:live
 
 `test/verify-user-live.cjs`는 개발 환경의 실제 `AppModule`·PostgreSQL을 사용해
 서버를 올리고 HTTP 요청으로 정상 응답과 명세의 모든 오류 상태를 검증합니다.
-현재 생성된 보고서는 `test/reports/user-live.latest.json`이며, 비밀번호와 토큰은 마스킹합니다.
+실행 시 생성되는 보고서는 `test/reports/user-live.latest.json`이며, 비밀번호와 토큰은 마스킹합니다.
 실행별 고유 이메일의 테스트 사용자만 생성·변경·삭제하며 기존 사용자는 수정하지 않습니다.
 ADMIN 시나리오는 해당 실행에서 만든 사용자 한 명만 DB에서 승격해 검사합니다.
 중복 가입 동시 요청은 하나의 성공과 하나의 409, DB에 하나의 사용자만 존재하는지 검사합니다.
@@ -450,7 +487,7 @@ DB 연결을 중단하거나 다른 서버 프로세스에 실패를 주입하�
 기본 주소는 `http://127.0.0.1:3001`입니다.
 
 1. `01 정상 흐름` → `02 오류 응답 검증` → `03 로그아웃·폐기 토큰 검증` → `05 인증 세션·사용자 조회` → `06 Soft delete` 순서로 실행하거나 컬렉션 전체를 Run 하세요.
-2. `passwordPlain` / `newPasswordPlain`에 입력한 평문은 pre-request script에서 Web Crypto SHA-256으로 변환합니다.
+2. `passwordPlain` / `newPasswordPlain`에 입력한 원문을 JSON 문자열로 이스케이프하여 전송합니다.
 3. 회원가입·로그인·수정 성공 시 `userId`, `accessToken`, `refreshToken`을 자동 저장합니다.
    비밀번호 변경 후 로그인·로그아웃은 변경한 비밀번호를 자동 사용합니다.
 4. 첫 회원가입을 다시 실행하면 기본값에서 새 이메일을 생성합니다. 고정 이메일은

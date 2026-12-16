@@ -5,7 +5,7 @@
  */
 require('reflect-metadata');
 const assert = require('node:assert/strict');
-const { createHash, randomUUID } = require('node:crypto');
+const { randomUUID } = require('node:crypto');
 const { mkdirSync, writeFileSync } = require('node:fs');
 const { resolve } = require('node:path');
 const { promisify } = require('node:util');
@@ -26,9 +26,8 @@ const origin = `http://127.0.0.1:${port}`;
 const emails = new Set();
 const results = [];
 const sessionCookies = new Map();
-const sha = (value) => createHash('sha256').update(value).digest('hex');
-const oldPassword = sha('live-test-password');
-const newPassword = sha('changed-live-test-password');
+const oldPassword = 'live-test-password';
+const newPassword = 'changed-live-test-password';
 const messages = {
   login400: '로그인 정보가 잘못되었습니다.',
   login404: '로그인 정보가 잘못되었습니다.',
@@ -245,7 +244,7 @@ async function main() {
       'UPDATE users SET role=$1, updated_at=CURRENT_TIMESTAMP WHERE user_id=$2 AND login_id=$3',
       ['ADMIN', admin.userId, admin.loginId],
     );
-    await test('register / JWT 1d and 30d, ciphertext and session persisted', async () => {
+    await test('register / JWT 1d and 30d, Argon2id hash and session persisted', async () => {
       for (const [token, seconds, type] of [
         [a.accessToken, 86400, 'access'],
         [a.refreshToken, 2592000, 'refresh'],
@@ -255,8 +254,8 @@ async function main() {
         assert.equal(claims.type, type);
       }
       const state = await snapshot(a.userId);
-      assert.match(state.password, /^[0-9a-f]{32}:[0-9a-f]+$/);
-      assert.notEqual(state.password, oldPassword);
+      assert.ok(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/.test(state.password));
+      assert.ok(await require('argon2').verify(state.password, oldPassword));
       const sessions = await db.query(
         'SELECT refresh_token FROM user_refresh_sessions WHERE user_id=$1',
         [a.userId],
@@ -275,8 +274,8 @@ async function main() {
     const invalidRegistrations = [
       ['invalid email', { loginId: 'invalid' }],
       ['email too long', { loginId: 'a'.repeat(501) + '@example.com' }],
-      ['plain password', { password: '12345' }],
-      ['invalid SHA256', { password: 'z'.repeat(64) }],
+      ['short password', { password: '12345' }],
+      ['password too long', { password: 'z'.repeat(129) }],
       ['long name', { name: '가'.repeat(201) }],
       ['phone with dashes', { phone: '010-1234-5678' }],
       ['long phone', { phone: '0'.repeat(13) }],
@@ -332,8 +331,12 @@ async function main() {
         await test(`login / 400 / ${field} ${mode}`, () =>
           login(body, 400, messages.login400));
       }
-    await test('login / 400 / plaintext password', () =>
-      login({ ...credentials(a), password: '12345' }, 400, messages.login400));
+    await test('login / 400 / oversized password', () =>
+      login(
+        { ...credentials(a), password: 'z'.repeat(129) },
+        400,
+        messages.login400,
+      ));
     await test('login / 400 / malformed JSON', () =>
       expectHttp(
         '/api/auth/login',
@@ -346,7 +349,7 @@ async function main() {
       ));
     await test('login / 401 / password mismatch', () =>
       login(
-        { ...credentials(a), password: sha('wrong') },
+        { ...credentials(a), password: 'wrong password' },
         401,
         messages.login401,
       ));
@@ -445,12 +448,17 @@ async function main() {
         await test(`logout / 400 / ${field} ${mode}`, () =>
           logout(a, body, 400, messages.bad));
       }
-    await test('logout / 400 / plaintext password', () =>
-      logout(a, { ...credentials(a), password: '12345' }, 400, messages.bad));
+    await test('logout / 400 / oversized password', () =>
+      logout(
+        a,
+        { ...credentials(a), password: 'z'.repeat(129) },
+        400,
+        messages.bad,
+      ));
     await test('logout / 401 / password mismatch', () =>
       logout(
         a,
-        { ...credentials(a), password: sha('wrong') },
+        { ...credentials(a), password: 'wrong password' },
         401,
         messages.unauthorized,
       ));
@@ -471,8 +479,8 @@ async function main() {
       ['empty name', { name: '' }],
       ['long name', { name: '가'.repeat(201) }],
       ['null password', { password: null }],
-      ['plaintext password', { password: '12345' }],
-      ['invalid SHA256', { password: 'z'.repeat(64) }],
+      ['short password', { password: '12345' }],
+      ['password too long', { password: 'z'.repeat(129) }],
       ['empty phone', { phone: '' }],
       ['dashed phone', { phone: '010-1234-5678' }],
       ['long phone', { phone: '0'.repeat(13) }],
