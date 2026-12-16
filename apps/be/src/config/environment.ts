@@ -1,3 +1,5 @@
+import { ratePolicy } from './rate-policy';
+import { browserPolicy } from './browser-policy';
 import { resolve } from 'node:path';
 
 const environmentFiles = {
@@ -9,6 +11,8 @@ const environmentFiles = {
 export interface EnvironmentVariables {
   NODE_ENV: keyof typeof environmentFiles;
   PORT: number;
+  browserPolicy: ReturnType<typeof browserPolicy>;
+  ratePolicy: ReturnType<typeof ratePolicy>;
   JWT_SECRET: string;
   BREVO_API_KEY?: string;
   MAIL_FROM_EMAIL?: string;
@@ -61,5 +65,11 @@ export function validateEnvironment(config: Record<string, unknown>) {
       throw new Error('MAIL_FROM_EMAIL must be a valid email address');
   }
 
-  return { ...config, NODE_ENV: environment, PORT: port };
+  return {
+    ...config,
+    browserPolicy: browserPolicy(config),
+    ratePolicy: ratePolicy(config),
+    NODE_ENV: environment,
+    PORT: port,
+  };
 }

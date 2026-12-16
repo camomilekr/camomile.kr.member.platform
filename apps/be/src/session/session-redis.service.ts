@@ -17,10 +17,12 @@ export class SessionRedisService
   private readonly logger = new Logger(SessionRedisService.name);
   private connectedOnce = false;
   readonly client: ReturnType<typeof createClient>;
+  readonly ratePrefix: string;
   private readonly prefix: string;
 
   constructor(config: ConfigService) {
     const options = getSessionOptions(config);
+    this.ratePrefix = options.ratePrefix;
     this.prefix = options.prefix;
     this.client = createClient({
       url: options.redisUrl,
@@ -47,6 +49,33 @@ export class SessionRedisService
     } catch {
       throw new ServiceUnavailableException('Session storage is unavailable');
     }
+  }
+
+  // Fixed windows. Only login checks need individually refundable slots.
+  async consume(key: string, limit: number, seconds: number, ticket: string) {
+    const result = await this.run(() =>
+      this.client.eval(
+        `local count
+       if ARGV[3] == '' then
+         count = redis.call('INCR', KEYS[1])
+       else
+         count = redis.call('SCARD', KEYS[1]) + 1
+         if count <= tonumber(ARGV[1]) then redis.call('SADD', KEYS[1], ARGV[3]) end
+       end
+       if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[2]) end
+       if count > tonumber(ARGV[1]) then return math.max(1, redis.call('PTTL', KEYS[1])) end
+       return 0`,
+        {
+          keys: [this.ratePrefix + key],
+          arguments: [String(limit), String(seconds), ticket],
+        },
+      ),
+    );
+    return Number(result);
+  }
+
+  async release(key: string, ticket: string) {
+    await this.run(() => this.client.sRem(this.ratePrefix + key, ticket));
   }
 
   async read(userId: number): Promise<ActiveSession | null> {

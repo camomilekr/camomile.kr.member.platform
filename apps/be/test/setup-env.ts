@@ -10,3 +10,7 @@ process.env.REDIS_URL =
   process.env.AUTH_TEST_REDIS_URL ?? 'redis://127.0.0.1:6379';
 process.env.SESSION_SECRET = 'test-only-session-secret-at-least-32-bytes';
 process.env.TRUST_PROXY_HOPS = '0';
+process.env.APP_ORIGIN = 'http://localhost:5173';
+process.env.CORS_ALLOWED_ORIGINS = '';
+for (const key of Object.keys(process.env))
+  if (key.startsWith('RATE_')) delete process.env[key];

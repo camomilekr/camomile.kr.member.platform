@@ -1,3 +1,4 @@
+import { ratePolicy } from './rate-policy';
 import { getEnvironmentFilePath, validateEnvironment } from './environment';
 
 describe('Environment validation', () => {
@@ -42,6 +43,8 @@ describe('Environment validation', () => {
     expect(validateEnvironment({ PORT: '3100', EXAMPLE: 'value' })).toEqual({
       NODE_ENV: 'development',
       PORT: 3100,
+      ratePolicy: ratePolicy({}),
+      browserPolicy: { app: 'http://localhost:5173', cors: [] },
       EXAMPLE: 'value',
     });
   });
@@ -72,3 +75,45 @@ describe('Environment validation', () => {
     expect(getEnvironmentFilePath('test')).toMatch(/\/be\/\.env\.test$/);
   });
 });
+
+describe('Browser origins', () => {
+  it.each([undefined, '', '   '])(
+    'disables CORS for %p',
+    (CORS_ALLOWED_ORIGINS) => {
+      expect(
+        validateEnvironment({ CORS_ALLOWED_ORIGINS }).browserPolicy.cors,
+      ).toEqual([]);
+    },
+  );
+  it('requires a public origin in production', () => {
+    expect(() => validateEnvironment({ NODE_ENV: 'production' })).toThrow(
+      'APP_ORIGIN',
+    );
+  });
+  it.each([
+    '*',
+    'https://*.example.org',
+    'null',
+    'ftp://example.org',
+    'https://a/path',
+    'https://a/',
+    'https://a?x',
+    'https://a#x',
+    'https://user@a',
+    'https://a:65536',
+    'https://a,',
+    'https://a,,https://b',
+    'http://a b',
+  ])('rejects %p', (value) => {
+    for (const key of ['APP_ORIGIN', 'CORS_ALLOWED_ORIGINS'])
+      expect(() => validateEnvironment({ [key]: value })).toThrow(key);
+  });
+});
+
+it.each(['0', '-1', '1.5', '86401', 'abc', ''])(
+  'rejects invalid rate settings %p',
+  (value) => {
+    for (const key of ['RATE_REGISTER', 'RATE_FAILURE_SECONDS'])
+      expect(() => validateEnvironment({ [key]: value })).toThrow(key);
+  },
+);

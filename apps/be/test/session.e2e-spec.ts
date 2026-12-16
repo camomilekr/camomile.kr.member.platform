@@ -1,8 +1,9 @@
+import { ratePolicy } from '../src/config/rate-policy';
 import { ConfigService } from '@nestjs/config';
-import { Controller, Get, Res } from '@nestjs/common';
+import { Controller, Get, Res, Req } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import request from 'supertest';
 import { SessionModule } from '../src/session/session.module';
 import { SessionService } from '../src/session/session.service';
@@ -13,6 +14,10 @@ import { createSessionStoreStub } from './session-store.stub';
 @Controller('api/auth')
 class TestController {
   constructor(private readonly sessions: SessionService) {}
+  @Get('proxy')
+  proxy(@Req() req: Request) {
+    return { ip: req.ip, protocol: req.protocol };
+  }
   @Get('cookie')
   async cookie(@Res({ passthrough: true }) response: Response) {
     const { session, id } = await this.sessions.establish(1, null);
@@ -21,32 +26,44 @@ class TestController {
   }
 }
 
-it('sets Secure on production cookies and only trusts configured proxies', async () => {
-  const config = new ConfigService({
-    NODE_ENV: 'production',
-    TRUST_PROXY_HOPS: '1',
-  });
-  const module = await Test.createTestingModule({
-    imports: [SessionModule],
-    controllers: [TestController],
-  })
-    .overrideProvider(SessionRedisService)
-    .useValue(createSessionStoreStub())
-    .useMocker((token) => (token === ConfigService ? config : undefined))
-    .compile();
-  const app = module.createNestApplication();
-  try {
-    await app.init();
-    expect(app.getHttpAdapter().getInstance().get('trust proxy')).toBe(1);
-    const r = await request(app.getHttpServer())
-      .get('/api/auth/cookie')
-      .set('X-Forwarded-Proto', 'https')
-      .expect(200);
-    expect(r.headers['set-cookie'][0].includes('Secure')).toBe(true);
-  } finally {
-    await app.close();
-  }
-});
+it.each([0, 1])(
+  'sets Secure on production cookies with %i trusted hops',
+  async (hops) => {
+    const config = new ConfigService({
+      NODE_ENV: 'production',
+      ratePolicy: ratePolicy({}),
+      TRUST_PROXY_HOPS: String(hops),
+    });
+    const module = await Test.createTestingModule({
+      imports: [SessionModule],
+      controllers: [TestController],
+    })
+      .overrideProvider(SessionRedisService)
+      .useValue(createSessionStoreStub())
+      .useMocker((token) => (token === ConfigService ? config : undefined))
+      .compile();
+    const app = module.createNestApplication();
+    try {
+      await app.init();
+      expect(app.getHttpAdapter().getInstance().get('trust proxy')).toBe(hops);
+      const forwarded = await request(app.getHttpServer())
+        .get('/api/auth/proxy')
+        .set('X-Forwarded-For', '192.0.2.9, 192.0.2.1')
+        .set('X-Forwarded-Proto', 'https')
+        .expect(200);
+      expect(forwarded.body.protocol).toBe(hops ? 'https' : 'http');
+      if (hops) expect(forwarded.body.ip).toBe('192.0.2.1');
+      else expect(forwarded.body.ip).toMatch(/127\.0\.0\.1$|^::1$/);
+      const r = await request(app.getHttpServer())
+        .get('/api/auth/cookie')
+        .set('X-Forwarded-Proto', 'https')
+        .expect(200);
+      expect(r.headers['set-cookie'][0].includes('Secure')).toBe(true);
+    } finally {
+      await app.close();
+    }
+  },
+);
 
 it('maps driver failures to 503 without exposing their details', async () => {
   const redis = new SessionRedisService(new ConfigService());
@@ -56,6 +73,8 @@ it('maps driver failures to 503 without exposing their details', async () => {
     expiresAt: Date.now() + 10000,
   };
   for (const work of [
+    () => redis.consume('example', 5, 60, ''),
+    () => redis.release('example', 'ticket'),
     () => redis.read(1),
     () => redis.replace(session, null),
     () => redis.revoke(1, session.sessionHash),

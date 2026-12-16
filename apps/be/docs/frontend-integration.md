@@ -1,0 +1,210 @@
+# Frontend 인증·회원 API 연동
+
+## 연결하기
+
+브라우저의 API 기본 경로는 `/api`입니다. 개발 중에는 `http://localhost:5173`, 운영에서는 서비스의 HTTPS Origin에서 화면과 API를 함께 제공합니다. 프록시가 `/api/*`만 Nest로 전달합니다. 아래는 예시이며 저장소의 프록시 설정에는 적용되어 있지 않습니다.
+
+```ts
+// Vite server 설정 예시
+export default {
+  server: {
+    port: 5173,
+    strictPort: true,
+    proxy: { '/api': { target: 'http://127.0.0.1:3000', changeOrigin: true } },
+  },
+};
+```
+
+`rewrite`는 생략합니다. 이 로컬 예시는 전달 IP를 사용하지 않으므로 BE는 `TRUST_PROXY_HOPS=0`으로 두고 루프백 IP 한도를 공유합니다. Host가 바뀌어도 브라우저가 보낸 Origin은 보존하세요.
+
+```nginx
+# HTTPS를 직접 종료하는 단일 Nginx의 server 블록 안
+location / {
+    try_files $uri $uri/ /index.html;
+}
+location /api/ {
+    proxy_pass http://backend:3000;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+```
+
+`proxy_pass`에 URI나 끝 슬래시를 붙이지 않아야 `/api`가 유지됩니다. 이 예시는 BE 직접 접근을 막고 `TRUST_PROXY_HOPS=1`을 사용합니다. 향후 Ingress/Gateway에서도 경로를 유지하고 외부에서 받은 전달 헤더를 신뢰 경계에서 덮어씁니다. 여러 프록시는 최초 클라이언트 IP와 외부 HTTPS 정보를 보존하고 실제 고정 홉 수를 확인하세요. [Express 프록시 안내](https://expressjs.com/en/guide/behind-proxies.html)를 참고하세요.
+
+| BE 설정              | 개발 기본값           | 운영 예시                  |
+| -------------------- | --------------------- | -------------------------- |
+| APP_ORIGIN           | http://localhost:5173 | https://example.com (필수) |
+| CORS_ALLOWED_ORIGINS | 비움                  | 비움                       |
+| TRUST_PROXY_HOPS     | 0                     | 1 (위 구성)                |
+
+- `APP_ORIGIN`은 브라우저 주소의 scheme, host, 비기본 port까지입니다. 경로·끝 슬래시·wildcard를 넣지 마세요. 개발 중 127.0.0.1로 화면을 열면 이 값도 일치시킵니다.
+- 별도 출처가 꼭 필요할 때만 BE에 `CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173`처럼 지정합니다. 쉼표 양쪽 공백은 제거합니다. **목록에 넣은 모든 출처는 쿠키를 사용한 인증 작업까지 할 수 있습니다.** APP_ORIGIN만 지정하면 CORS는 꺼집니다. 브라우저의 실제 요청이 교차 출처라면 호출 출처를 CORS 목록에도 명시하세요.
+- 브라우저가 보내는 OPTIONS 사전 요청에는 인증이 필요 없습니다. 프록시는 Origin, Authorization, Cookie, X-Requested-With, Content-Type과 응답의 Set-Cookie, Retry-After 및 CORS 헤더를 보존해야 합니다. CORS를 켜도 SameSite=Lax는 유지되므로 다른 사이트 간 쿠키가 보장되지 않습니다. localhost와 127.0.0.1을 섞지 마세요.
+
+## 요청 규약
+
+아래 표의 기호가 필수 헤더와 인증 방식을 나타냅니다. 목록 외에는 쿼리 파라미터가 없습니다.
+
+- **C** — `credentials: 'include'`와 `X-Requested-With: XMLHttpRequest`. 브라우저가 자동으로 보내는 `Origin`은 APP_ORIGIN 또는 CORS 목록에 있어야 합니다. 누락·null·불일치, 필수 헤더 오류나 JSON이 아닌 본문은 403입니다. Postman에서는 Origin도 직접 지정하세요. [OWASP CSRF 예방 지침](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)을 참고하세요.
+- **J** — `Content-Type: application/json`과 JSON 본문. 예시 비밀번호는 가상 값입니다. 로컬 외에는 HTTPS로 입력 원문을 보내고 공백·대소문자·유니코드를 변경하지 않습니다.
+- **B** — `Authorization: Bearer <accessToken>`. 쿠키만으로 인증할 수 없습니다. C 헤더가 필요하지 않습니다.
+
+| 요청                           | 인증 및 헤더                 | 본문   | 성공 예시                | 실패 예시       |
+| ------------------------------ | ---------------------------- | ------ | ------------------------ | --------------- |
+| POST /api/auth/register        | 비로그인 C J                 | 가입   | 로그인 결과 + Set-Cookie | 409 중복        |
+| POST /api/auth/login           | 비로그인 C J                 | 로그인 | 로그인 결과 + Set-Cookie | 401 로그인 실패 |
+| GET /api/auth/me               | B                            | 없음   | 프로필                   | 401 인증 만료   |
+| POST /api/auth/refresh         | C + member.sid               | 없음   | 갱신                     | 401 인증 만료   |
+| PUT /api/auth/logout           | C + member.sid (없어도 성공) | 없음   | 빈 결과 + 쿠키 만료      | 403 출처 오류   |
+| GET /api/users?page=1&limit=20 | B                            | 없음   | 목록                     | 400 입력 오류   |
+| GET /api/users/:userId         | B                            | 없음   | 프로필                   | 404 회원 없음   |
+| PUT /api/users/:userId         | B J                          | 수정   | 프로필                   | 403 권한 부족   |
+| DELETE /api/users/:userId      | B                            | 없음   | 빈 결과                  | 403 권한 부족   |
+
+### 요청 본문 예시
+
+가입은 아래 다섯 필드가 모두 필요합니다. loginId는 이메일 형식 최대 500자, name은 공백만으로 구성할 수 없으며 최대 200자, phone은 숫자 1~12자리 문자열입니다. 공개 가입은 MEMBER만 가능합니다. 가입·변경 비밀번호는 유니코드 코드 포인트 15~128자입니다.
+
+```json
+{
+  "loginId": "demo@example.com",
+  "password": "example password 123",
+  "name": "테스트",
+  "phone": "01012345678",
+  "role": "MEMBER"
+}
+```
+
+로그인에는 두 필드만 보냅니다. 비밀번호 입력은 1~128자입니다.
+
+```json
+{ "loginId": "demo@example.com", "password": "example password 123" }
+```
+
+수정은 name, phone, password, role 중 변경할 필드만 하나 이상 보냅니다. loginId는 수정할 수 없습니다. MEMBER는 본인만 수정·삭제하며 role을 포함하면 403입니다. ADMIN은 다른 회원도 수정·삭제하고 MEMBER 또는 ADMIN으로 권한을 지정할 수 있습니다.
+
+```json
+{ "name": "테스트", "phone": "01012345678" }
+```
+
+목록과 단건은 로그인한 회원 모두 조회 가능합니다. `:userId`는 1~2147483647의 정수 PK입니다. 목록은 userId 오름차순이며 삭제된 회원은 제외합니다. page는 1~21474836(기본 1), limit은 1~100(기본 20)입니다. 중복 키, 선행 0, 알 수 없는 쿼리는 400입니다.
+
+### 성공 응답 예시
+
+표의 같은 결과 이름은 동일한 JSON 구조입니다. 토큰은 예시로 대체했습니다.
+
+**로그인 결과** (가입·로그인)
+
+```json
+{
+  "status": 200,
+  "data": {
+    "userId": 1,
+    "loginId": "demo@example.com",
+    "name": "테스트",
+    "phone": "01012345678",
+    "role": "MEMBER",
+    "createdAt": "2026-12-16T00:00:00.000Z",
+    "updatedAt": "2026-12-16T00:00:00.000Z",
+    "deletedAt": null,
+    "accessToken": "<JWT>",
+    "accessTokenExpiresAt": "2026-12-16T00:15:00.000Z"
+  },
+  "error": null
+}
+```
+
+**프로필** (me·단건·수정)
+
+```json
+{
+  "status": 200,
+  "data": {
+    "userId": 1,
+    "loginId": "demo@example.com",
+    "name": "테스트",
+    "phone": "01012345678",
+    "role": "MEMBER",
+    "createdAt": "2026-12-16T00:00:00.000Z",
+    "updatedAt": "2026-12-16T00:00:00.000Z",
+    "deletedAt": null
+  },
+  "error": null
+}
+```
+
+**갱신** (refresh)
+
+```json
+{
+  "status": 200,
+  "data": {
+    "accessToken": "<JWT>",
+    "accessTokenExpiresAt": "2026-12-16T00:20:00.000Z"
+  },
+  "error": null
+}
+```
+
+**목록** (items의 각 원소는 위 프로필의 data와 같습니다)
+
+```json
+{
+  "status": 200,
+  "data": {
+    "items": [
+      {
+        "userId": 1,
+        "loginId": "demo@example.com",
+        "name": "테스트",
+        "phone": "01012345678",
+        "role": "MEMBER",
+        "createdAt": "2026-12-16T00:00:00.000Z",
+        "updatedAt": "2026-12-16T00:00:00.000Z",
+        "deletedAt": null
+      }
+    ],
+    "total": 1,
+    "page": 1,
+    "limit": 20
+  },
+  "error": null
+}
+```
+
+**빈 결과** (로그아웃·삭제)
+
+```json
+{ "status": 200, "data": {}, "error": null }
+```
+
+## 인증 상태 관리
+
+1. 가입·로그인 성공 시 프로필을 반영하고 Access Token과 만료 시각은 메모리에만 둡니다. JWT는 최대 15분입니다. 사용자당 세션은 하나이며 재로그인은 이전 세션을 폐기합니다.
+2. 브라우저 새로고침 시 **POST /api/auth/refresh → Access Token 획득 → GET /api/auth/me → 프로필로 인증 상태 복구** 순으로 진행합니다. 첫 방문의 refresh 401은 비로그인으로 처리합니다. me는 조회 전용입니다.
+3. Bearer 요청의 만료 401이 겹치면 같은 탭에서 진행 중인 refresh 하나를 기다립니다. 이미 토큰이 바뀌었다면 새 토큰을 사용합니다. 같은 사용자와 로그인 상태임을 확인하고 원래 요청을 최대 한 번만 재시도합니다. 로그인·refresh 자체의 401에는 이 처리를 적용하지 않습니다.
+4. 탭별 토큰은 독립적이고 쿠키는 공유됩니다. 동시 refresh는 이전 토큰이나 쿠키를 교체하지 않습니다. BroadcastChannel 등으로 로그인 변경·로그아웃만 알리고 다른 탭은 캐시를 지운 뒤 필요한 경우 다시 복구합니다. 토큰은 방송하지 않습니다.
+5. 가입·로그인·로그아웃은 탭 간에도 Web Locks 등으로 직렬화합니다. 서버의 최종 확인 후에도 응답 도착 순서가 바뀔 수 있습니다. 인증 상태가 바뀌면 이전 요청의 늦은 응답을 버리고 사용자별 캐시와 대기 중인 재시도를 정리합니다.
+6. 로그아웃은 이미 만료된 세션도 200입니다. 교체된 옛 세션의 로그아웃은 최신 쿠키를 지우지 않습니다. 503이면 서버 폐기가 확인되지 않았으므로 재시도 안내를 표시합니다.
+7. 이름·전화번호 변경은 토큰을 유지합니다. 비밀번호 변경·실제 role 변경은 대상 사용자만 재로그인이 필요합니다. 탈퇴하면 대상 세션이 폐기되고 loginId는 계속 예약됩니다.
+
+서명 쿠키 `member.sid`는 HttpOnly, SameSite=Lax, Path=/, Domain 생략, 운영 Secure입니다. 가입·로그인 시 Redis와 같은 30일 고정 만료 시각을 설정합니다. refresh는 쿠키 만료를 연장하지 않으며 JWT도 세션 만료를 넘지 않습니다. 별도 Refresh Token은 없습니다.
+
+## 실패 응답 예시와 처리
+
+| 상황        | JSON 응답 예시                                                                                                                      | 화면 처리                                                                                               |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 입력 오류   | `{"status":400,"data":null,"error":{"code":"BAD_REQUEST","message":"입력한 정보가 잘못되었습니다."}}`                               | 필드·ID·페이지를 확인합니다. 로그인 입력 오류 메시지는 로그인 실패와 같습니다.                          |
+| 로그인 실패 | `{"status":401,"data":null,"error":{"code":"UNAUTHORIZED","message":"로그인 정보가 잘못되었습니다."}}`                              | 가입 여부를 추측하지 않고 재입력을 받습니다.                                                            |
+| 인증 만료   | `{"status":401,"data":null,"error":{"code":"UNAUTHORIZED","message":"권한이 없습니다."}}`                                           | Bearer 요청은 위 복구 절차를 따릅니다. refresh 실패 시 인증 상태를 지웁니다.                            |
+| 출처 오류   | `{"status":403,"data":null,"error":{"code":"FORBIDDEN","message":"요청 출처 또는 보안 헤더가 올바르지 않습니다."}}`                 | Origin·필수 헤더·JSON 설정을 확인합니다. 차단된 교차 출처에서는 브라우저가 응답을 숨길 수도 있습니다.   |
+| 권한 부족   | `{"status":403,"data":null,"error":{"code":"FORBIDDEN","message":"권한이 없습니다."}}`                                              | 로그인은 유지하고 수정·삭제 권한을 확인합니다.                                                          |
+| 회원 없음   | `{"status":404,"data":null,"error":{"code":"NOT_FOUND","message":"사용자가 존재하지 않습니다."}}`                                   | 목록을 갱신합니다.                                                                                      |
+| 중복        | `{"status":409,"data":null,"error":{"code":"CONFLICT","message":"이미 존재하는 회원입니다."}}`                                      | 다른 이메일을 받습니다.                                                                                 |
+| 요청 제한   | `{"status":429,"data":null,"error":{"code":"TOO_MANY_REQUESTS","message":"요청 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요."}}` | Retry-After(초) 동안 해당 요청을 멈추고 남은 시간을 안내합니다. 세션을 지우지 않습니다.                 |
+| 내부 오류   | `{"status":500,"data":null,"error":{"code":"INTERNAL_SERVER_ERROR","message":"서버에서 오류가 발생했습니다."}}`                     | 처리 결과를 확인하고 쓰기 요청을 자동 반복하지 않습니다.                                                |
+| 저장소 장애 | `{"status":503,"data":null,"error":{"code":"SERVICE_UNAVAILABLE","message":"인증 저장소에 연결할 수 없습니다."}}`                   | 로그아웃으로 단정하지 않습니다. 가입·변경·삭제가 DB에만 반영됐을 수 있으므로 복구 후 상태를 확인합니다. |
+
+메시지는 오류 원인에 따라 달라질 수 있습니다. 분기는 요청 목적과 HTTP 상태, error.code를 기준으로 합니다. [제한별 기본값과 운영 설정](../README.md#브라우저-보호와-요청-제한)을 참고하세요.

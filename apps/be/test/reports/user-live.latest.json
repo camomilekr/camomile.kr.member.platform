@@ -1,7 +1,7 @@
 {
-  "runId": "live-1797404810189-2dfbaa37",
-  "completedAt": "2026-12-16T07:06:50.825Z",
-  "origin": "http://127.0.0.1:55489",
+  "runId": "live-1797406349124-c2043727",
+  "completedAt": "2026-12-16T07:32:29.788Z",
+  "origin": "http://127.0.0.1:24189",
   "database": "configured development PostgreSQL (real connection)",
   "failure500Method": "Temporary repository.save failure injection in this process only; restored after each case",
   "metadata": {
@@ -29,8 +29,8 @@
       }
     ]
   },
-  "total": 116,
-  "passed": 116,
+  "total": 118,
+  "passed": 118,
   "failed": 0,
   "fatal": null,
   "cleanup": {
@@ -38,6 +38,16 @@
     "remaining": 0
   },
   "results": [
+    {
+      "name": "CSRF / 403 / untrusted origin cannot refresh",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "register / 429 / shared IP budget and Retry-After",
+      "passed": true,
+      "status": 429
+    },
     {
       "name": "register / 200 / MEMBER registration",
       "passed": true,

@@ -1,3 +1,4 @@
+import { configureCors } from './config/browser-policy';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
 import { Logger, LoggerErrorInterceptor } from 'nestjs-pino';
@@ -10,6 +11,7 @@ async function bootstrap() {
     // Let active HTTP requests finish before TypeORM closes its connection pool.
     forceCloseConnections: false,
   });
+  configureCors(app);
   app.useLogger(app.get(Logger));
   app.useGlobalInterceptors(new LoggerErrorInterceptor());
   const config =

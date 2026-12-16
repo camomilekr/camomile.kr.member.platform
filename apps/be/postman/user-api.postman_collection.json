@@ -2,7 +2,7 @@
   "info": {
     "name": "Member Platform · Auth & Users API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "로컬 회원 API 수동·Runner 검증용 Postman Collection v2.1입니다.\n\n1. Import 후 Collection > Variables에서 baseUrl을 확인하세요(기본 http://127.0.0.1:3001).\n2. 별도 Environment 없이 01 → 02 → 03 → 05 → 06 폴더 순서로 실행하거나 컬렉션 전체를 Run 하세요.\n3. 01 폴더의 첫 회원가입을 다시 보내면 기본값에서 새 테스트 이메일을 생성합니다.\n4. passwordPlain/newPasswordPlain에는 15~128자 원문을 입력하세요. 로컬 테스트 외에는 HTTPS를 사용하세요.\n5. 회원가입·로그인 응답의 userId/accessToken을 저장합니다. member.sid는 Cookie Jar에서 관리하세요. 프로필 수정 시 토큰은 유지되고 비밀번호 변경 후에는 재로그인합니다.\n6. 오류 요청에는 예상 HTTP 상태, data=null, error.code/message 검증이 포함됩니다.\n7. 04 ADMIN 폴더는 adminLoginId/adminPasswordPlain 설정 시에만 실행합니다. 기존 관리자 로그인은 그 계정의 이전 세션을 폐기합니다.\n8. 이 컬렉션은 테스트 회원 2명을 생성합니다. 06 폴더는 본인 계정을 soft delete하며 두 번째 계정은 그대로 남습니다. 삭제된 행과 이메일은 보존됩니다.\n9. 500과 서명된 만료 JWT는 정상 공개 API만으로 의도적으로 만들 수 없어 컬렉션에서 제외합니다. test:live 스크립트에서 별도 검증합니다.\n10. 저장된 비밀번호·토큰이 포함된 실행 후 컬렉션/환경 파일을 외부 공유하지 마세요.\n\n공식 형식: https://schema.postman.com/json/collection/v2.1.0/collection.json\n스크립트 API: https://learning.postman.com/docs/tests-and-scripts/write-scripts/postman-sandbox-reference/pm-require/\n\n\n인증 경로: /api/auth/register, /api/auth/login, /api/auth/logout, GET /api/auth/me, POST /api/auth/refresh.\n사용자 경로: GET /api/users, GET/PUT/DELETE /api/users/:userId.\n05 폴더에서 세션 및 목록·단건 조회를, 06 폴더에서 soft delete를 검증합니다.\n\n사용자 단건/수정/삭제 URL은 /api/users/:userId이며 Path Variables에는 숫자 PK만 사용합니다. 환경 변수의 동명 userId가 이메일이어도 해당 값을 사용하지 않고 컬렉션에 저장된 PK를 직접 바인딩합니다. 숫자 ID가 없으면 전송 전에 오류로 알려줍니다.\n\nGET /me는 Bearer로 공개 프로필을 조회합니다. POST /refresh와 PUT /logout은 HttpOnly member.sid 쿠키를 사용합니다. 토큰은 최대 15분, 세션은 최초 로그인부터 30일간 유효합니다. 재로그인 시 기존 세션은 폐기됩니다.\n"
+    "description": "로컬 회원 API 수동·Runner 검증용 Postman Collection v2.1입니다.\n\n1. Import 후 Collection > Variables에서 baseUrl을 확인하세요(기본 http://127.0.0.1:3001).\n2. 별도 Environment 없이 01 → 02 → 03 → 05 → 06 폴더 순서로 실행하거나 컬렉션 전체를 Run 하세요.\n3. 01 폴더의 첫 회원가입을 다시 보내면 기본값에서 새 테스트 이메일을 생성합니다.\n4. passwordPlain/newPasswordPlain에는 15~128자 원문을 입력하세요. 로컬 테스트 외에는 HTTPS를 사용하세요.\n5. 회원가입·로그인 응답의 userId/accessToken을 저장합니다. member.sid는 Cookie Jar에서 관리하세요. 프로필 수정 시 토큰은 유지되고 비밀번호 변경 후에는 재로그인합니다.\n6. 오류 요청에는 예상 HTTP 상태, data=null, error.code/message 검증이 포함됩니다.\n7. 04 ADMIN 폴더는 adminLoginId/adminPasswordPlain 설정 시에만 실행합니다. 기존 관리자 로그인은 그 계정의 이전 세션을 폐기합니다.\n8. 이 컬렉션은 테스트 회원 2명을 생성합니다. 06 폴더는 본인 계정을 soft delete하며 두 번째 계정은 그대로 남습니다. 삭제된 행과 이메일은 보존됩니다.\n9. 500과 서명된 만료 JWT는 정상 공개 API만으로 의도적으로 만들 수 없어 컬렉션에서 제외합니다. test:live 스크립트에서 별도 검증합니다.\n10. 저장된 비밀번호·토큰이 포함된 실행 후 컬렉션/환경 파일을 외부 공유하지 마세요.\n\n공식 형식: https://schema.postman.com/json/collection/v2.1.0/collection.json\n스크립트 API: https://learning.postman.com/docs/tests-and-scripts/write-scripts/postman-sandbox-reference/pm-require/\n\n\n인증 경로: /api/auth/register, /api/auth/login, /api/auth/logout, GET /api/auth/me, POST /api/auth/refresh.\n사용자 경로: GET /api/users, GET/PUT/DELETE /api/users/:userId.\n05 폴더에서 세션 및 목록·단건 조회를, 06 폴더에서 soft delete를 검증합니다.\n\n사용자 단건/수정/삭제 URL은 /api/users/:userId이며 Path Variables에는 숫자 PK만 사용합니다. 환경 변수의 동명 userId가 이메일이어도 해당 값을 사용하지 않고 컬렉션에 저장된 PK를 직접 바인딩합니다. 숫자 ID가 없으면 전송 전에 오류로 알려줍니다.\n\nGET /me는 Bearer로 공개 프로필을 조회합니다. POST /refresh와 PUT /logout은 HttpOnly member.sid 쿠키를 사용합니다. 토큰은 최대 15분, 세션은 최초 로그인부터 30일간 유효합니다. 재로그인 시 기존 세션은 폐기됩니다.\n\nappOrigin은 서버 APP_ORIGIN과 일치시킵니다. 전체 Runner는 전용 개발 서버에서 RATE_REGISTER=30으로 실행하세요. 기본 제한 초과 시 Retry-After(초) 후 재시도합니다."
   },
   "variable": [
     {
@@ -10,6 +10,11 @@
       "value": "http://127.0.0.1:3001",
       "type": "string",
       "description": "실행 중인 개발 서버 주소입니다. 3000번으로 실행했다면 변경하세요."
+    },
+    {
+      "key": "appOrigin",
+      "value": "http://localhost:5173",
+      "type": "string"
     },
     {
       "key": "autoGenerateLoginId",
@@ -145,6 +150,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -198,6 +211,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -259,14 +280,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -343,14 +358,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -422,6 +431,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -475,6 +492,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -532,6 +557,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -572,6 +605,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -612,6 +653,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -652,6 +701,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -692,6 +749,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -732,6 +797,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -772,6 +845,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -812,6 +893,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -852,6 +941,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -892,6 +989,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -932,6 +1037,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -972,6 +1085,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -1012,6 +1133,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -1052,6 +1181,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -1092,6 +1229,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -1132,6 +1277,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -1180,14 +1333,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -1254,14 +1401,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -1328,14 +1469,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -1402,14 +1537,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -1476,14 +1605,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -1550,14 +1673,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -1624,14 +1741,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -1738,14 +1849,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -1812,14 +1917,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -1886,14 +1985,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -1960,14 +2053,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -2031,6 +2118,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -2081,7 +2176,16 @@
           "request": {
             "method": "PUT",
             "url": "{{baseUrl}}/api/auth/logout",
-            "header": []
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ]
           },
           "event": [
             {
@@ -2128,14 +2232,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -2190,7 +2288,16 @@
           "name": "03 로그아웃 후 재발급 거부",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
             "url": "{{baseUrl}}/api/auth/refresh"
           },
           "event": [
@@ -2216,6 +2323,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -2266,7 +2381,16 @@
           "request": {
             "method": "PUT",
             "url": "{{baseUrl}}/api/auth/logout",
-            "header": []
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ]
           },
           "event": [
             {
@@ -2299,7 +2423,16 @@
           "name": "06 반복 로그아웃",
           "request": {
             "method": "PUT",
-            "header": [],
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
             "url": "{{baseUrl}}/api/auth/logout"
           },
           "event": [
@@ -2330,6 +2463,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -2399,14 +2540,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -2494,14 +2629,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -2640,6 +2769,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -2738,7 +2875,16 @@
           "name": "04 쿠키로 Access Token 갱신",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
             "url": "{{baseUrl}}/api/auth/refresh"
           },
           "event": [
@@ -2809,14 +2955,8 @@
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -2885,14 +3025,8 @@
             "method": "GET",
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -3110,6 +3244,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -3198,14 +3340,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -3254,14 +3390,8 @@
             "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -3315,14 +3445,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -3386,6 +3510,14 @@
               {
                 "key": "Content-Type",
                 "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -3430,14 +3562,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -3495,14 +3621,8 @@
             ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "users",
-                ":userId"
-              ],
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "users", ":userId"],
               "variable": [
                 {
                   "key": "userId",
@@ -3557,7 +3677,16 @@
           "name": "09 삭제된 사용자 재발급 거부",
           "request": {
             "method": "POST",
-            "header": [],
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
             "url": "{{baseUrl}}/api/auth/refresh"
           },
           "event": [

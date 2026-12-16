@@ -3,8 +3,27 @@ import type { ActiveSession } from '../src/session/session-data';
 // E2E override only. No in-memory fallback in the application.
 export function createSessionStoreStub() {
   const records = new Map<number, ActiveSession>();
+  const windows = new Map<string, { expires: number; slots: Set<string> }>();
   return {
-    reset: () => records.clear(),
+    resetRates: () => windows.clear(),
+    reset: () => {
+      records.clear();
+      windows.clear();
+    },
+    async consume(key: string, limit: number, seconds: number, ticket: string) {
+      const now = Date.now();
+      let window = windows.get(key);
+      if (!window || window.expires <= now) {
+        window = { expires: now + seconds * 1000, slots: new Set() };
+        windows.set(key, window);
+      }
+      if (window.slots.size >= limit) return window.expires - now;
+      window.slots.add(ticket || String(window.slots.size));
+      return 0;
+    },
+    async release(key: string, ticket: string) {
+      windows.get(key)?.slots.delete(ticket);
+    },
     async read(userId: number) {
       return records.get(userId) ?? null;
     },

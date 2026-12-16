@@ -23,10 +23,12 @@ export function getSessionOptions(config: ConfigService) {
   if (!/^\d+$/.test(raw) || trustProxyHops > 10)
     throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 10');
 
+  const namespace = `member-platform:${config.get<string>('NODE_ENV') ?? 'development'}:`;
   return {
     redisUrl,
     secret,
-    prefix: `member-platform:${config.get<string>('NODE_ENV') ?? 'development'}:active:`,
+    prefix: namespace + 'active:',
+    ratePrefix: namespace + 'rate:',
     secure: config.get<string>('NODE_ENV') === 'production',
     trustProxyHops,
   };
