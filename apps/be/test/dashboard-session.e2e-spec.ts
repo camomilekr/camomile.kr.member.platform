@@ -8,7 +8,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes, randomUUID } from 'node:crypto';
 import request from 'supertest';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 import { AppModule } from '../src/app.module';
 import { AuthCryptoService } from '../src/auth/auth-crypto.service';
 import { IdentityService } from '../src/auth/identity.service';
@@ -19,6 +19,7 @@ import { MailService } from '../src/mail/mail.service';
 import { SessionRedisService } from '../src/session/session-redis.service';
 import { SessionService } from '../src/session/session.service';
 import { User, UserRole, UserStatus } from '../src/user/user.entity';
+import { UserRepository } from '../src/user/user.repository';
 import { createTestDatabase } from './helpers/test-database';
 import { createSessionStoreStub } from './session-store.stub';
 
@@ -251,8 +252,9 @@ describe('Dashboard original-session consistency G1-G7', () => {
           if (withOps) await promote(user.userId).expect(200);
           else
             await db.transaction(async (manager) => {
-              const target = await manager.findOneByOrFail(User, {
-                userId: user.userId,
+              const target = await manager.findOneOrFail(User, {
+                where: { userId: user.userId },
+                lock: { mode: 'pessimistic_write' },
               });
               await app
                 .get(SessionService)
@@ -461,7 +463,28 @@ describe('Dashboard original-session consistency G1-G7', () => {
       it('15-07 / 14-01/02 rolls back revocation failure and logs success only after committed retry', async () => {
         const a = await seed(UserRole.MEMBER, 'a@example.org');
         const b = await seed(UserRole.MEMBER, 'b@example.org');
-        const log = jest.spyOn(Logger.prototype, 'log');
+        const users = app.get(UserRepository);
+        const transaction = users.transaction;
+        let committed = false;
+        const loggedAfterCommit: boolean[] = [];
+        users.transaction = async <T>(
+          work: (manager: EntityManager) => Promise<T>,
+        ) => {
+          const result = (await transaction.call(users, work)) as T;
+          committed = true;
+          return result;
+        };
+        const log = jest
+          .spyOn(Logger.prototype, 'log')
+          .mockImplementation((event: unknown) => {
+            if (
+              typeof event === 'object' &&
+              event !== null &&
+              'action' in event &&
+              event.action === 'promote-admin'
+            )
+              loggedAfterCommit.push(committed);
+          });
         const revoke = jest
           .spyOn(store, 'revoke')
           .mockRejectedValueOnce(new ServiceUnavailableException());
@@ -490,6 +513,7 @@ describe('Dashboard original-session consistency G1-G7', () => {
               .role,
           ).toBe(UserRole.ADMIN);
           expect(successLogs()).toHaveLength(1);
+          expect(loggedAfterCommit).toEqual([true]);
           for (const path of paths)
             await denied(
               path,
@@ -500,6 +524,7 @@ describe('Dashboard original-session consistency G1-G7', () => {
           await refresh(a.response).expect(401);
           await refresh(b.response).expect(200);
         } finally {
+          users.transaction = transaction;
           revoke.mockRestore();
           log.mockRestore();
         }
