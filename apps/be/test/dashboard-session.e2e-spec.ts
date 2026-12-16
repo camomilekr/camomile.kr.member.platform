@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { randomBytes, randomUUID } from 'node:crypto';
+import timers from 'node:timers/promises';
 import request from 'supertest';
 import { DataSource, type EntityManager } from 'typeorm';
 import { AppModule } from '../src/app.module';
@@ -185,6 +186,124 @@ describe('Dashboard original-session consistency G1-G7', () => {
         await database.close();
       }
     }
+  });
+
+  describe('Dashboard simulation', () => {
+    let token: string;
+    beforeEach(async () => {
+      app.get(ConfigService).set('DEMO_MODE_ENABLED', true);
+      token = (await seed()).response.body.data.accessToken;
+    });
+    afterEach(() => {
+      app.get(ConfigService).set('DEMO_MODE_ENABLED', false);
+    });
+
+    it('ignores even invalid headers when disabled', async () => {
+      app.get(ConfigService).set('DEMO_MODE_ENABLED', false);
+      await get('summary', token)
+        .set('X-Demo-Mode', 'error')
+        .set('X-Demo-Delay', 'bad')
+        .expect(200);
+    });
+
+    it('checks authentication and permission before demo headers', async () => {
+      const member = await seed(UserRole.MEMBER, 'member@example.org');
+      await request(app.getHttpServer())
+        .get('/api/dashboard/summary')
+        .set('X-Demo-Mode', 'error')
+        .expect(401);
+      await get('summary', member.response.body.data.accessToken)
+        .set('X-Demo-Mode', 'bad')
+        .expect(403);
+      await request(app.getHttpServer())
+        .get('/api/auth/me')
+        .auth(token, { type: 'bearer' })
+        .set('X-Demo-Mode', 'error')
+        .expect(200);
+    });
+
+    it('simulates errors independently on all five routes and recovers without headers', async () => {
+      for (const path of paths) {
+        const r = await get(path, token)
+          .set('X-Demo-Mode', 'error')
+          .expect(500);
+        expect(r.body).toEqual({
+          status: 500,
+          data: null,
+          error: {
+            code: 'INTERNAL_SERVER_ERROR',
+            message: '서버에서 오류가 발생했습니다.',
+          },
+        });
+      }
+      reads.forEach((spy) => expect(spy).not.toHaveBeenCalled());
+      await get('summary', token).expect(200);
+    });
+
+    it('rejects invalid modes and delays, including delays without a mode', async () => {
+      for (const mode of ['', 'ERROR', 'invalid', 'delay, error'])
+        await get('summary', token).set('X-Demo-Mode', mode).expect(400);
+      for (const delay of [
+        '',
+        '99',
+        '10001',
+        '100.5',
+        '-100',
+        '1e3',
+        '100ms',
+        '100, 200',
+      ])
+        await get('summary', token)
+          .set('X-Demo-Mode', 'delay')
+          .set('X-Demo-Delay', delay)
+          .expect(400);
+      await get('summary', token).set('X-Demo-Delay', 'bad').expect(400);
+      await get('summary', token)
+        .set('X-Demo-Mode', 'error')
+        .set('X-Demo-Delay', 'bad')
+        .expect(400);
+    });
+
+    it.each([
+      ['delay', undefined, 2000, 200],
+      ['delay', '100', 100, 200],
+      ['delay-error', '10000', 10000, 500],
+    ] as const)(
+      'waits for %s with delay %s without blocking other reads',
+      async (mode, delay, ms, status) => {
+        const started = latch();
+        const finish = latch();
+        const timer = jest
+          .spyOn(timers, 'setTimeout')
+          .mockImplementationOnce(() => {
+            started.release();
+            return finish.promise;
+          });
+        const pending = get('summary', token).set('X-Demo-Mode', mode);
+        if (delay) pending.set('X-Demo-Delay', delay);
+        let settled = false;
+        const result = pending.then((response) => {
+          settled = true;
+          return response;
+        });
+        try {
+          await Promise.race([started.promise, result]);
+          expect(timer).toHaveBeenCalledWith(ms);
+          await Promise.all(paths.map((path) => get(path, token).expect(200)));
+          expect(settled).toBe(false);
+          expect(reads[0]).toHaveBeenCalledTimes(1);
+        } finally {
+          finish.release();
+          timer.mockRestore();
+        }
+        const response = await result;
+        expect(response.status).toBe(status);
+        if (status === 500)
+          expect(response.body.error.code).toBe('INTERNAL_SERVER_ERROR');
+        else expect(response.body.data.totalUsers).toBe(1);
+        expect(reads[0]).toHaveBeenCalledTimes(status === 500 ? 1 : 2);
+      },
+    );
   });
 
   it.each(paths)('G1 ACTIVE ADMIN %s uses one account lookup', async (path) => {

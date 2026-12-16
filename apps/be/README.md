@@ -318,13 +318,19 @@ Postman에서 필요할 때마다 ADMIN을 생성하거나 기존 회원을 승�
 
 DashboardGuard가 IdentityService로 Bearer와 Redis 세션을 검증하고 DB에서 현재 권한·상태만 조회합니다. ACTIVE ADMIN이면 영역별로 SQL 한 번을 더 실행합니다. 탈퇴 회원을 제외하고 두 역할과 세 상태를 포함합니다. 별도 캐시·환경변수·마이그레이션은 필요 없습니다.
 
+#### Dashboard 오류와 지연 시뮬레이션
+
+기본값은 `DEMO_MODE_ENABLED=false`입니다. 로컬에서는 루트에서 `DEMO_MODE_ENABLED=true pnpm dev:be`로 실행합니다. 배포 환경에서도 명시적으로 `true`를 지정하면 동작합니다. 설정값은 소문자 `true`와 `false`만 허용하며 비활성 상태에서는 잘못된 시뮬레이션 헤더까지 무시합니다.
+
+위 GET 5개에서만 DashboardGuard 통과 후 인터셉터가 [요청 헤더](docs/frontend-integration.md#dashboard-오류와-지연-시뮬레이션)를 검사합니다. `X-Demo-Mode`의 `error`는 즉시 500, `delay`는 비동기 대기 후 기존 조회, `delay-error`는 대기 후 500입니다. 오류 모드에서는 통계 조회를 생략하고 공통 필터의 `INTERNAL_SERVER_ERROR`를 반환합니다. `X-Demo-Delay`는 100~10000ms 정수이며 기본 2000ms입니다. 잘못된 헤더는 400입니다. 서버에 요청별 실패 횟수나 복구 상태를 저장하지 않습니다.
+
 ### 브라우저 보호와 요청 제한
 
 [Frontend 연동 가이드](docs/frontend-integration.md)에 API별 요청·응답과 Vite, Nginx 설정 예시가 있습니다. 브라우저는 `/api` 상대경로를 사용합니다. 프록시에서 경로와 Origin을 보존합니다.
 
 - `APP_ORIGIN`은 브라우저가 보는 외부 Origin입니다. 개발·테스트 기본값은 `http://127.0.0.1:5173`이고 production은 명시해야 합니다(예시 `https://example.com`). 요청의 Host 또는 전달된 Host로 신뢰 대상을 결정하지 않습니다.
 - `CORS_ALLOWED_ORIGINS`는 미설정·빈 값이면 꺼집니다. 그 외에는 쉼표로 구분한 정확한 Origin만 허용합니다. 예시 `http://127.0.0.1:5173,http://127.0.0.1:4173`. 두 설정 모두 브라우저가 직렬화한 HTTP(S) Origin을 사용하세요. 앞뒤 공백은 제거하며 끝 슬래시, 경로, 기본 포트 명시, 자격 증명, wildcard, 빈 목록 항목 등은 시작 시 거부합니다.
-- CORS를 켜면 credentials와 OPTIONS 사전 요청을 지원합니다. GET·POST·PUT·DELETE·OPTIONS 및 Content-Type, Authorization, X-Requested-With를 허용하고 Retry-After를 노출합니다. CORS 미허용 출처에는 읽기 권한을 부여하지 않습니다.
+- CORS를 켜면 credentials와 OPTIONS 사전 요청을 지원합니다. GET·POST·PUT·DELETE·OPTIONS 및 Content-Type, Authorization, X-Requested-With, X-Demo-Mode, X-Demo-Delay를 허용하고 Retry-After를 노출합니다. CORS 미허용 출처에는 읽기 권한을 부여하지 않습니다.
 - 가입·로그인·활성화·재발송·비밀번호 찾기 세 단계·갱신·로그아웃은 CORS와 무관하게 APP_ORIGIN 또는 CORS 목록에 있는 Origin과 `X-Requested-With: XMLHttpRequest`가 필수입니다. 추가 출처에도 같은 CSRF 신뢰를 부여하므로 관리하는 화면만 등록하세요. Origin 누락·null·불일치, 헤더 오류, JSON이 아닌 본문은 403입니다. JSON 파싱 실패는 가드 실행 전에 400이 될 수 있습니다. 로그인·가입·활성화·재발송·비밀번호 찾기는 JSON으로 보내고 갱신·로그아웃은 본문 없이 호출하세요.
 - `TRUST_PROXY_HOPS`는 0~10입니다. 기본 0에서는 소켓 IP와 실제 연결 프로토콜을 사용합니다. 단일 Nginx TLS 종료 시 BE 직접 접근을 막고 1을 지정합니다. 외부 경계에서 X-Forwarded-For를 실제 접속 IP로, X-Forwarded-Proto를 외부 프로토콜로, Host와 X-Forwarded-Host를 검증된 호스트로 덮어씁니다. Ingress/Gateway 뒤에서도 홉 수를 고정하고 우회 경로를 차단하세요. Express의 req.ip는 가까운 프록시부터 신뢰한 뒤 첫 비신뢰 IP를 선택합니다. 홉 수만으로 프록시의 신원은 확인되지 않습니다. production 쿠키에는 전달 헤더와 무관하게 Secure가 붙습니다.
 
@@ -691,7 +697,7 @@ LIVE_TEST_PORT=3002 pnpm test:live
 ```
 
 `test/verify-user-live.cjs`는 전용 개발 PostgreSQL·Redis와 실제 Nest HTTP 서버를 사용합니다. `DB_POOL_SIZE`는 2 이상이어야 합니다.
-Dashboard 5개 경로의 ADMIN·MEMBER·미인증 응답과 잘못된 조회 조건도 검사합니다.
+Dashboard 5개 경로의 ADMIN·MEMBER·미인증 응답과 잘못된 조회 조건도 검사합니다. 세 시뮬레이션 모드는 비활성 시 정상 조회를, 활성 시 500 및 100ms 지연 동작을 검사합니다.
 제한 키는 실행별로 분리해 각 시나리오 전에 정리하고 종료 시 제거합니다.
 MailService를 테스트 프로세스에서 대체하므로 --keep-running에서도 실제 메일은 발송되지 않습니다. 가입·인증 재개·동시 활성화·정지·해제, 가입 중복 경쟁, 동시 로그인·갱신, 지연 로그아웃, 실제 권한 변경, 탈퇴와 활성 세션 폐기를 확인합니다.
 비밀번호 찾기 응답의 일관성, 동시 검증·재설정, 변경 알림, 이전 토큰·쿠키 거부와 새 비밀번호 로그인도 확인합니다.
@@ -714,6 +720,7 @@ MailService를 테스트 프로세스에서 대체하므로 --keep-running에서
 4. 08은 별도 테스트 계정의 비밀번호를 바꿉니다. recoveryLoginId를 설정하고 찾기 요청 후 메일 번호를 resetCode에 입력하세요. 재발송은 선택 사항입니다. 번호 확인 후 newPasswordPlain을 확인하고 재설정을 실행하세요. 새 찾기 성공 시 이전 토큰·만료 시각·번호를 지우고 resetAccount에 정규화한 주소를 보관합니다. 찾기·재발송 실패 시 기존 값은 유지합니다. 주소가 바뀌면 후속 요청을 건너뛰므로 찾기부터 다시 진행하세요. 재설정 성공 시 임시 변수는 모두 제거됩니다. 직접 입력한 주소와 비밀번호는 사용 후 지우세요.
 5. 전용 서버에서 오류 폴더를 연속 실행하려면 RATE_REGISTER=30 등으로 조정하세요. 기본 설정에서는 429의 Retry-After를 따릅니다. 실행 후 비밀번호·인증번호·토큰·쿠키를 공유하지 마세요.
 6. `10. Dashboard`는 독립 실행합니다. 01과 04에서 각각 ACTIVE MEMBER와 ADMIN으로 로그인해 유효한 accessToken과 adminAccessToken을 준비하세요. 03 요청은 dashboardDays(기본 7), 07·08은 dashboardLimit(기본 5)을 사용합니다. 폴더 단위로 실행하면 12개 요청에서 공개 필드, 집계 합계, 입력·권한 오류를 확인합니다.
+7. `11. Dashboard Simulation`은 `DEMO_MODE_ENABLED=true` 서버와 유효한 `adminAccessToken`으로 실행합니다. 요약 요청의 즉시 오류, 지연 성공, 지연 오류, 범위 위반, 헤더 제거 후 복구를 순서대로 확인합니다.
 
 ### 공통 날짜 컬럼 및 soft delete
 

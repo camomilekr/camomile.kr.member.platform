@@ -111,6 +111,17 @@ describe('Browser security', () => {
       expect(preflight.headers['access-control-allow-headers']).toContain(
         'X-Requested-With',
       );
+      const demo = await client
+        .options('/api/dashboard/summary')
+        .set('Origin', allowed)
+        .set('Access-Control-Request-Method', 'GET')
+        .set(
+          'Access-Control-Request-Headers',
+          'authorization,x-demo-mode,x-demo-delay',
+        )
+        .expect(204);
+      for (const header of ['Authorization', 'X-Demo-Mode', 'X-Demo-Delay'])
+        expect(demo.headers['access-control-allow-headers']).toContain(header);
       const actual = await client
         .put('/api/auth/logout')
         .set(csrf)

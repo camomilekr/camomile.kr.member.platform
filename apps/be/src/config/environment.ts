@@ -12,6 +12,7 @@ const environmentFiles = {
 export interface EnvironmentVariables {
   NODE_ENV: keyof typeof environmentFiles;
   PORT: number;
+  DEMO_MODE_ENABLED: boolean;
   opsPolicy: { key?: string };
   LOGIN_MAX_FAILED_ATTEMPTS: number;
   browserPolicy: ReturnType<typeof browserPolicy>;
@@ -63,6 +64,10 @@ export function validateEnvironment(config: Record<string, unknown>) {
     !Number.isSafeInteger(Number(attempts))
   )
     throw new Error('LOGIN_MAX_FAILED_ATTEMPTS must be a positive integer');
+
+  const demo = config.DEMO_MODE_ENABLED ?? 'false';
+  if (demo !== 'true' && demo !== 'false')
+    throw new Error('DEMO_MODE_ENABLED must be true or false');
 
   const enabled = config.OPS_API_ENABLED ?? 'false';
   if (enabled !== 'true' && enabled !== 'false')
@@ -122,6 +127,7 @@ export function validateEnvironment(config: Record<string, unknown>) {
     ratePolicy: ratePolicy(config),
     NODE_ENV: environment,
     PORT: port,
+    DEMO_MODE_ENABLED: demo === 'true',
     LOGIN_MAX_FAILED_ATTEMPTS: Number(attempts),
   };
 }

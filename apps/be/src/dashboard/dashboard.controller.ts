@@ -1,10 +1,18 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Query,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { DashboardDemoInterceptor } from './dashboard-demo.interceptor';
 import { DashboardGuard } from './dashboard.guard';
 import { DashboardService } from './dashboard.service';
 import { daysOf, limitOf, validateQuery } from './dto/dashboard-query.dto';
 
 @Controller('api/dashboard')
 @UseGuards(DashboardGuard)
+@UseInterceptors(DashboardDemoInterceptor)
 export class DashboardController {
   constructor(private readonly dashboard: DashboardService) {}
 
