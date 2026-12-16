@@ -110,6 +110,7 @@ pnpm --filter @member-platform/be test:e2e --runInBand
 │   │   ├── src/
 │   │   │   ├── auth/
 │   │   │   ├── common/
+│   │   │   ├── dashboard/
 │   │   │   ├── database/
 │   │   │   │   └── migrations/
 │   │   │   ├── mail/
@@ -180,6 +181,9 @@ Electron은 기존 FE를 Renderer로 사용하고 별도 React 프로젝트를 �
 `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`이며, Preload에서 노출하는 API는 없습니다.
 외부 창 열기와 다른 주소로의 탐색은 차단했습니다.
 현재 Electron은 개발 서버 전용이며 정적 FE 로딩, 배포 빌드, 패키징 및 설치 프로그램은 구성하지 않았습니다.
+
+ACTIVE ADMIN은 [Dashboard API 5개](apps/be/docs/frontend-integration.md#관리자-dashboard)로 회원 요약·상태 분포·가입 추이·최근 가입·최근 로그인을 각각 조회할 수 있습니다. 날짜는 서울 기준이며 탈퇴 회원은 제외합니다.
+Dashboard는 회원 조회 후 최초 요청의 Redis 세션을 다시 확인합니다. 조회 중 폐기·교체된 인증은 401이며 새 세션은 보존합니다.
 
 BE에 `/api/auth` 인증·세션 조회와 `/api/users` 목록·단건 조회·수정·soft delete API, 엔티티, Repository 및 마이그레이션을 구현했습니다.
 TypeORM으로 Supabase PostgreSQL에 연결하며 스키마 자동 동기화는 비활성화했습니다.

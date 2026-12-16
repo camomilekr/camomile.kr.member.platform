@@ -373,6 +373,87 @@ async function main() {
       ['ADMIN', admin.userId, admin.loginId],
     );
 
+    for (const path of [
+      'summary',
+      'user-status',
+      'registrations?days=14',
+      'recent-users?limit=5',
+      'recent-logins?limit=5',
+    ]) {
+      const url = '/api/dashboard/' + path;
+      await test('dashboard / ' + path + ' / ADMIN', async () => {
+        const result = await expectHttp(
+          url,
+          undefined,
+          200,
+          undefined,
+          bearer(admin),
+          'GET',
+        );
+        const data = result.body.data;
+        if (path === 'summary') {
+          assert.ok(data.totalUsers >= 3 && data.totalAdmins >= 1);
+          for (const value of Object.values(data))
+            assert.ok(Number.isInteger(value) && value >= 0);
+        } else if (path.startsWith('recent-')) {
+          const field = path.startsWith('recent-users')
+            ? 'createdAt'
+            : 'lastLoginAt';
+          assert.ok(data.items.length >= 3 && data.items.length <= 5);
+          for (const item of data.items) {
+            assert.deepEqual(
+              Object.keys(item).sort(),
+              ['userId', 'loginId', 'name', 'role', 'status', field].sort(),
+            );
+            assert.equal(new Date(item[field]).toISOString(), item[field]);
+          }
+        } else {
+          assert.equal(data.items.length, path === 'user-status' ? 3 : 14);
+          assert.equal(
+            data.total,
+            data.items.reduce((sum, item) => sum + item.count, 0),
+          );
+        }
+        return result;
+      });
+      await test('dashboard / ' + path + ' / MEMBER', () =>
+        expectHttp(
+          url,
+          undefined,
+          403,
+          messages.unauthorized,
+          bearer(a),
+          'GET',
+        ),
+      );
+      await test('dashboard / ' + path + ' / anonymous', () =>
+        expectHttp(
+          url,
+          undefined,
+          401,
+          messages.unauthorized,
+          undefined,
+          'GET',
+        ),
+      );
+    }
+    for (const path of [
+      'registrations?days=8',
+      'recent-users?limit=21',
+      'recent-logins?limit=1&limit=2',
+    ]) {
+      await test('dashboard / 400 / ' + path, () =>
+        expectHttp(
+          '/api/dashboard/' + path,
+          undefined,
+          400,
+          messages.bad,
+          bearer(admin),
+          'GET',
+        ),
+      );
+    }
+
     const opsPath = '/api/ops/admins';
     const { key } = config.getOrThrow('opsPolicy');
     if (!key) {

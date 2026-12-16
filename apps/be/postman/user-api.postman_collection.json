@@ -1,8 +1,8 @@
 {
   "info": {
-    "name": "Member Platform · Auth & Users API",
+    "name": "Member Platform · Auth, Users, Ops & Dashboard API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "7차 회원 API 수동 검증용입니다. Cookie Jar를 활성화하고 baseUrl, appOrigin, loginId, otherLoginIdOverride에 전용 서버와 수신 가능한 서로 다른 테스트 주소 두 개를 설정하세요. 실제 메일 발송은 별도 승인 환경에서만 진행하세요.\n01 가입 후 메일의 6자리를 verificationCode에 넣고 활성화를 실행하세요. 두 번째 회원 가입 후에도 새 코드를 입력해 활성화하세요. 발급 후 1시간이 지나면 로그인으로 인증을 재개합니다. 07 폴더는 인증 대기 중 선택적으로 사용합니다. 새 코드를 받으면 이전 ID와 번호는 폐기됩니다.\n가입과 활성화는 수동으로 진행하고 이후 02~06을 순서대로 실행하세요. 04는 전용 ADMIN 설정 시에만 실행하며 기존 관리자 세션을 교체합니다. 06은 첫 테스트 계정을 soft delete합니다. 429이면 Retry-After 이후 재시도하세요. 오류 폴더 일괄 실행에는 전용 서버의 RATE_REGISTER=30 설정을 권장합니다. 실행 후 민감한 변수 값을 공유하지 마세요.\n08은 별도 테스트 계정의 비밀번호를 변경합니다. recoveryLoginId를 입력한 뒤 수동으로 진행하고 사용 후 변수를 지우세요.\n09는 별도 운영자 실습입니다. 신뢰하는 baseUrl에서만 실행하세요. opsApiKey, adminPassword, targetPassword는 로컬 Environment에만 설정하세요. adminLoginId, adminName, adminPhone과 승급할 ACTIVE MEMBER의 targetUserId가 필요합니다. 07은 대상의 ADMIN 권한을 해제합니다."
+    "description": "7차 회원 API 수동 검증용입니다. Cookie Jar를 활성화하고 baseUrl, appOrigin, loginId, otherLoginIdOverride에 전용 서버와 수신 가능한 서로 다른 테스트 주소 두 개를 설정하세요. 실제 메일 발송은 별도 승인 환경에서만 진행하세요.\n01 가입 후 메일의 6자리를 verificationCode에 넣고 활성화를 실행하세요. 두 번째 회원 가입 후에도 새 코드를 입력해 활성화하세요. 발급 후 1시간이 지나면 로그인으로 인증을 재개합니다. 07 폴더는 인증 대기 중 선택적으로 사용합니다. 새 코드를 받으면 이전 ID와 번호는 폐기됩니다.\n가입과 활성화는 수동으로 진행하고 이후 02~06을 순서대로 실행하세요. 04는 전용 ADMIN 설정 시에만 실행하며 기존 관리자 세션을 교체합니다. 06은 첫 테스트 계정을 soft delete합니다. 429이면 Retry-After 이후 재시도하세요. 오류 폴더 일괄 실행에는 전용 서버의 RATE_REGISTER=30 설정을 권장합니다. 실행 후 민감한 변수 값을 공유하지 마세요.\n08은 별도 테스트 계정의 비밀번호를 변경합니다. recoveryLoginId를 입력한 뒤 수동으로 진행하고 사용 후 변수를 지우세요.\n09는 별도 운영자 실습입니다. 신뢰하는 baseUrl에서만 실행하세요. opsApiKey, adminPassword, targetPassword는 로컬 Environment에만 설정하세요. adminLoginId, adminName, adminPhone과 승급할 ACTIVE MEMBER의 targetUserId가 필요합니다. 07은 대상의 ADMIN 권한을 해제합니다.\n10. Dashboard는 별도로 실행하세요. ACTIVE ADMIN과 MEMBER의 유효한 adminAccessToken, accessToken이 필요합니다."
   },
   "variable": [
     {
@@ -199,6 +199,18 @@
       "key": "targetAccessToken",
       "value": "",
       "type": "string"
+    },
+    {
+      "key": "dashboardDays",
+      "value": "7",
+      "type": "string",
+      "description": "03 요청에 사용합니다. 7, 14, 30, 90 중 하나입니다."
+    },
+    {
+      "key": "dashboardLimit",
+      "value": "5",
+      "type": "string",
+      "description": "최근 목록의 최대 인원입니다. 1~20 사이 정수입니다."
     }
   ],
   "event": [
@@ -5051,6 +5063,572 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "10. Dashboard",
+      "item": [
+        {
+          "name": "01. 회원 요약 통계",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/summary",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "summary"]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('성공 응답', () => {",
+                  "  pm.expect(body.status).to.eql(200);",
+                  "  pm.expect(body.error).to.eql(null);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02. 회원 상태별 통계",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/user-status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "user-status"]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('성공 응답', () => {",
+                  "  pm.expect(body.status).to.eql(200);",
+                  "  pm.expect(body.error).to.eql(null);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03. 최근 7일 가입자 추이",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/registrations?days={{dashboardDays}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "registrations"],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "{{dashboardDays}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('성공 응답', () => {",
+                  "  pm.expect(body.status).to.eql(200);",
+                  "  pm.expect(body.error).to.eql(null);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "  pm.expect(body.data.days).to.eql(Number(pm.variables.get('dashboardDays')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04. 최근 14일 가입자 추이",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/registrations?days=14",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "registrations"],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "14"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('성공 응답', () => {",
+                  "  pm.expect(body.status).to.eql(200);",
+                  "  pm.expect(body.error).to.eql(null);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "  pm.expect(body.data.days).to.eql(14);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05. 최근 30일 가입자 추이",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/registrations?days=30",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "registrations"],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "30"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('성공 응답', () => {",
+                  "  pm.expect(body.status).to.eql(200);",
+                  "  pm.expect(body.error).to.eql(null);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "  pm.expect(body.data.days).to.eql(30);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06. 최근 90일 가입자 추이",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/registrations?days=90",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "registrations"],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "90"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('성공 응답', () => {",
+                  "  pm.expect(body.status).to.eql(200);",
+                  "  pm.expect(body.error).to.eql(null);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "  pm.expect(body.data.days).to.eql(90);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07. 최근 가입 회원",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/recent-users?limit={{dashboardLimit}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "recent-users"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "{{dashboardLimit}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('성공 응답', () => {",
+                  "  pm.expect(body.status).to.eql(200);",
+                  "  pm.expect(body.error).to.eql(null);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08. 최근 로그인 회원",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/recent-logins?limit={{dashboardLimit}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "recent-logins"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "{{dashboardLimit}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('성공 응답', () => {",
+                  "  pm.expect(body.status).to.eql(200);",
+                  "  pm.expect(body.error).to.eql(null);",
+                  "  pm.expect(body.data).to.be.an('object');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09. 잘못된 days 요청",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/registrations?days=8",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "registrations"],
+              "query": [
+                {
+                  "key": "days",
+                  "value": "8"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('오류 코드', () => {",
+                  "  pm.expect(body.data).to.eql(null);",
+                  "  pm.expect(body.error).to.be.an('object');",
+                  "  pm.expect(body.error.code).to.eql('BAD_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10. 잘못된 limit 요청",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminAccessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/recent-users?limit=21",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "recent-users"],
+              "query": [
+                {
+                  "key": "limit",
+                  "value": "21"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+                  "const body = pm.response.json();",
+                  "pm.test('오류 코드', () => {",
+                  "  pm.expect(body.data).to.eql(null);",
+                  "  pm.expect(body.error).to.be.an('object');",
+                  "  pm.expect(body.error.code).to.eql('BAD_REQUEST');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11. MEMBER 접근 권한 검증",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{accessToken}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/summary",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "summary"]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('오류 코드', () => {",
+                  "  pm.expect(body.data).to.eql(null);",
+                  "  pm.expect(body.error).to.be.an('object');",
+                  "  pm.expect(body.error.code).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12. 미인증 요청 검증",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/summary",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "summary"]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "const body = pm.response.json();",
+                  "pm.test('오류 코드', () => {",
+                  "  pm.expect(body.data).to.eql(null);",
+                  "  pm.expect(body.error).to.be.an('object');",
+                  "  pm.expect(body.error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Dashboard 응답 형식과 공개 필드', () => {",
+              "  const body = pm.response.json();",
+              "  const keys = (obj, names) => pm.expect(Object.keys(obj).sort()).to.eql(names.split(' ').sort());",
+              "  const count = n => pm.expect(Number.isSafeInteger(n) && n >= 0).to.eql(true);",
+              "  const date = d => pm.expect(typeof d === 'string' && /^\\d{4}-\\d{2}-\\d{2}$/.test(d)).to.eql(true);",
+              "  keys(body, 'status data error');",
+              "  pm.expect(body.status).to.eql(pm.response.code);",
+              "  if (body.status !== 200) {",
+              "    keys(body.error, 'code message');",
+              "    pm.expect(body.data).to.eql(null);",
+              "    return;",
+              "  }",
+              "  pm.expect(body.error).to.eql(null);",
+              "  pm.expect(body.data).to.be.an('object');",
+              "  const data = body.data;",
+              "  const path = pm.request.url.path.slice(-1)[0];",
+              "  if (path === 'summary') {",
+              "    keys(data, 'totalUsers todayRegistrations yesterdayRegistrations monthlyRegistrations todayLoginUsers totalAdmins');",
+              "    Object.values(data).forEach(count);",
+              "    return;",
+              "  }",
+              "  pm.expect(data.items).to.be.an('array');",
+              "  const items = data.items;",
+              "  const states = ['CREATED', 'ACTIVE', 'PAUSED'];",
+              "  if (path === 'user-status' || path === 'registrations') {",
+              "    count(data.total);",
+              "    items.forEach(item => count(item.count));",
+              "    pm.expect(data.total).to.eql(items.reduce((sum, item) => sum + item.count, 0));",
+              "    if (path === 'user-status') {",
+              "      keys(data, 'total items');",
+              "      items.forEach(item => keys(item, 'status count'));",
+              "      pm.expect(items.map(item => item.status)).to.eql(states);",
+              "    } else {",
+              "      keys(data, 'days startDate endDate total items');",
+              "      count(data.days);",
+              "      pm.expect(items.length).to.eql(data.days);",
+              "      items.forEach((item, i) => {",
+              "        keys(item, 'date count');",
+              "        date(item.date);",
+              "        if (i) pm.expect(Date.parse(item.date) - Date.parse(items[i-1].date)).to.eql(86400000);",
+              "      });",
+              "      pm.expect(data.startDate).to.eql(items[0].date);",
+              "      pm.expect(data.endDate).to.eql(items[items.length - 1].date);",
+              "    }",
+              "    return;",
+              "  }",
+              "  keys(data, 'items');",
+              "  const time = path === 'recent-users' ? 'createdAt' : 'lastLoginAt';",
+              "  pm.expect(items.length <= Number(pm.variables.get('dashboardLimit'))).to.eql(true);",
+              "  pm.expect(new Set(items.map(item => item.userId)).size).to.eql(items.length);",
+              "  items.forEach(item => {",
+              "    keys(item, 'userId loginId name role status ' + time);",
+              "    pm.expect(Number.isSafeInteger(item.userId) && item.userId > 0).to.eql(true);",
+              "    pm.expect(item.loginId).to.be.a('string');",
+              "    pm.expect(item.name).to.be.a('string');",
+              "    pm.expect(states.includes(item.status)).to.eql(true);",
+              "    pm.expect(['MEMBER', 'ADMIN'].includes(item.role)).to.eql(true);",
+              "    pm.expect(new Date(item[time]).toISOString()).to.eql(item[time]);",
+              "  });",
+              "});"
+            ]
+          }
         }
       ]
     }

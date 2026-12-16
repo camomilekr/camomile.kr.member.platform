@@ -312,6 +312,12 @@ Postman에서 필요할 때마다 ADMIN을 생성하거나 기존 회원을 승�
 비밀번호는 모든 응답에서 제외합니다. 회원 목록·단건·수정 응답은 동일한 공개 프로필을 사용합니다.
 공개 회원가입은 `role: "MEMBER"`만 허용합니다. 관리자 생성과 승급은 [운영자 API](#운영자-관리자-계정-관리)를 사용합니다.
 
+### 관리자 Dashboard
+
+`/api/dashboard` 아래에 독립적인 GET 경로 5개를 제공합니다. `summary`는 조건부 집계, `user-status`는 상태별 집계, `registrations?days=7`은 서울 날짜별 집계와 빈 날짜 보정, `recent-users?limit=5`와 `recent-logins?limit=5`는 최신순 회원 목록입니다. [조회 조건과 응답 예시](docs/frontend-integration.md#관리자-dashboard)를 참고하세요.
+
+DashboardGuard가 IdentityService로 Bearer와 Redis 세션을 검증하고 DB에서 현재 권한·상태만 조회합니다. ACTIVE ADMIN이면 영역별로 SQL 한 번을 더 실행합니다. 탈퇴 회원을 제외하고 두 역할과 세 상태를 포함합니다. 별도 캐시·환경변수·마이그레이션은 필요 없습니다.
+
 ### 브라우저 보호와 요청 제한
 
 [Frontend 연동 가이드](docs/frontend-integration.md)에 API별 요청·응답과 Vite, Nginx 설정 예시가 있습니다. 브라우저는 `/api` 상대경로를 사용합니다. 프록시에서 경로와 Origin을 보존합니다.
@@ -685,6 +691,7 @@ LIVE_TEST_PORT=3002 pnpm test:live
 ```
 
 `test/verify-user-live.cjs`는 전용 개발 PostgreSQL·Redis와 실제 Nest HTTP 서버를 사용합니다. `DB_POOL_SIZE`는 2 이상이어야 합니다.
+Dashboard 5개 경로의 ADMIN·MEMBER·미인증 응답과 잘못된 조회 조건도 검사합니다.
 제한 키는 실행별로 분리해 각 시나리오 전에 정리하고 종료 시 제거합니다.
 MailService를 테스트 프로세스에서 대체하므로 --keep-running에서도 실제 메일은 발송되지 않습니다. 가입·인증 재개·동시 활성화·정지·해제, 가입 중복 경쟁, 동시 로그인·갱신, 지연 로그아웃, 실제 권한 변경, 탈퇴와 활성 세션 폐기를 확인합니다.
 비밀번호 찾기 응답의 일관성, 동시 검증·재설정, 변경 알림, 이전 토큰·쿠키 거부와 새 비밀번호 로그인도 확인합니다.
@@ -699,13 +706,14 @@ MailService를 테스트 프로세스에서 대체하므로 --keep-running에서
 [User API 컬렉션](postman/user-api.postman_collection.json)을 Postman의 **Import**로 가져오세요.
 01~08은 별도 Environment 파일 없이 사용할 수 있습니다. 컬렉션의 **Variables**에서 `baseUrl`을 확인하세요.
 기본 주소는 `http://127.0.0.1:3001`입니다. `appOrigin`을 BE의 APP_ORIGIN에 맞추세요.
-현재 83개 요청입니다. 09 폴더는 [별도 설정](#postman-09-폴더) 후 선택적으로 실행합니다. 가입·활성화는 수동 진행하세요. 실제 메일은 승인된 테스트 환경에서만 발송하고 자동 회귀에는 메일 대체가 적용된 E2E 또는 test:live를 사용하세요.
+현재 95개 요청입니다. 09 폴더는 [별도 설정](#postman-09-폴더) 후 선택적으로 실행합니다. 가입·활성화는 수동 진행하세요. 실제 메일은 승인된 테스트 환경에서만 발송하고 자동 회귀에는 메일 대체가 적용된 E2E 또는 test:live를 사용하세요.
 
 1. Cookie Jar를 켜고 loginId와 otherLoginIdOverride에 서로 다른 테스트 수신 주소, passwordPlain과 newPasswordPlain에 전용 비밀번호를 입력하세요.
 2. 01에서 가입 후 메일의 6자리를 verificationCode에 넣고 활성화하세요. 두 번째 가입에도 같은 절차가 필요합니다. 07은 활성화 전 재개·재발송 전용입니다. 자동 로그인 성공 시 userId·accessToken을 저장하고 두 번째 회원은 otherUserId를 저장합니다. 활성화가 403 PASSWORD_LOCKED이면 소비된 인증 정보만 지웁니다. 08에서 비밀번호를 재설정하세요.
 3. 02~06을 순차 검증합니다. 04는 기존 ADMIN 설정 시에만 실행하며 해당 관리자의 이전 세션을 폐기합니다. 06은 첫 계정을 soft delete합니다. 두 번째 계정은 남습니다.
 4. 08은 별도 테스트 계정의 비밀번호를 바꿉니다. recoveryLoginId를 설정하고 찾기 요청 후 메일 번호를 resetCode에 입력하세요. 재발송은 선택 사항입니다. 번호 확인 후 newPasswordPlain을 확인하고 재설정을 실행하세요. 새 찾기 성공 시 이전 토큰·만료 시각·번호를 지우고 resetAccount에 정규화한 주소를 보관합니다. 찾기·재발송 실패 시 기존 값은 유지합니다. 주소가 바뀌면 후속 요청을 건너뛰므로 찾기부터 다시 진행하세요. 재설정 성공 시 임시 변수는 모두 제거됩니다. 직접 입력한 주소와 비밀번호는 사용 후 지우세요.
 5. 전용 서버에서 오류 폴더를 연속 실행하려면 RATE_REGISTER=30 등으로 조정하세요. 기본 설정에서는 429의 Retry-After를 따릅니다. 실행 후 비밀번호·인증번호·토큰·쿠키를 공유하지 마세요.
+6. `10. Dashboard`는 독립 실행합니다. 01과 04에서 각각 ACTIVE MEMBER와 ADMIN으로 로그인해 유효한 accessToken과 adminAccessToken을 준비하세요. 03 요청은 dashboardDays(기본 7), 07·08은 dashboardLimit(기본 5)을 사용합니다. 폴더 단위로 실행하면 12개 요청에서 공개 필드, 집계 합계, 입력·권한 오류를 확인합니다.
 
 ### 공통 날짜 컬럼 및 soft delete
 
@@ -738,6 +746,27 @@ MEMBER는 본인만, ADMIN은 본인과 다른 사용자를 삭제할 수 있습
 사용자 도메인 행의 soft delete와 세션의 자격 증명 폐기 정책은 구분합니다.
 
 ## Redis 세션 관리
+
+Dashboard와 공통 Bearer 인증은 DB 회원 조회 후 최초 요청의 userId·sessionHash를 Redis에서 재검증합니다. 그 사이 폐기·교체된 세션은 401, Redis 검사 장애는 503이며 새 로그인 세션을 삭제하지 않습니다. Dashboard 권한 확인용 회원 조회는 한 번입니다.
+
+`test/dashboard-session.e2e-spec.ts`의 기본값은 PGlite와 세션 대역입니다. URL만 있거나 `PR15_USE_REAL_DATABASE=false`이면 외부 PostgreSQL에 접속하지 않습니다. 실제 DB는 `PR15_USE_REAL_DATABASE=true`와 `PR15_TEST_DATABASE_URL`을 함께 지정한 경우에만 허용합니다. 기존 `DB_CONNECTION_STRING`은 사용하거나 대체 연결하지 않습니다.
+
+실제 DB 대상은 `127.0.0.1`, 포트 49152~65535, 사용자 `pr15_test`, DB 이름 `pr15_test_<소문자 hex 32자리>`로 제한합니다. 비밀번호는 실행 전용 임의 값이며 URL의 쿼리·fragment는 금지합니다. 기존 서버를 가져오는 옵션이 아닙니다. 테스트가 로컬 Docker daemon과 캐시된 `postgres:17` 이미지로 **새 일회성 컨테이너를 직접 생성**합니다. 포트가 이미 사용 중이면 실패하며 기존 DB에 접속하지 않습니다. 원격 Docker daemon·기존 컨테이너·호스트 데이터 마운트는 허용하지 않습니다.
+
+실행별 무작위 소유 라벨과 생성 ID·루프백 포트 바인딩을 확인하고, 연결 후 READ ONLY 트랜잭션에서 실제 DB·사용자·DB 소유자·서버 주소/포트 및 사용자 객체·추가 스키마 부재를 확인합니다. 이 모든 확인 뒤에만 기존 마이그레이션을 실행합니다. Nest 초기화까지 성공해야 정리를 허용합니다. 매 테스트 전과 종료 시 같은 DB 연결의 트랜잭션에서 실행별 식별자, DB·소유자·사용자, 주소·포트와 추가 스키마 여부를 재검증한 뒤 users만 초기화합니다. 설정 거부·대상/소유권 확인 실패·초기화 실패에는 데이터 삭제 SQL을 실행하지 않고 열린 연결과 직접 소유한 일회성 자원만 닫습니다. 오류에는 URL·비밀값을 출력하지 않습니다.
+
+루트에서 전용 값을 프로세스에만 주입하여 실행합니다. URL을 출력하거나 저장하지 마세요. PostgreSQL 컨테이너는 테스트가 생성·정리하며 기존 서버 URL은 사용할 수 없습니다. 실제 Redis를 사용할 경우에도 별도로 직접 생성한 전용 로컬 일회성 Redis만 `AUTH_TEST_REDIS_URL`에 지정합니다. Redis namespace는 실행별 무작위 값으로 유지합니다.
+
+```bash
+PR15_USE_REAL_DATABASE=true PR15_WITH_OPS=1 \
+  PR15_TEST_DATABASE_URL="postgresql://pr15_test:$(openssl rand -hex 32)@127.0.0.1:55439/pr15_test_$(openssl rand -hex 16)" \
+  AUTH_TEST_REDIS_URL="${AUTH_TEST_REDIS_URL:?전용 Redis URL을 설정하세요}" \
+  pnpm --filter @member-platform/be test:e2e --runInBand dashboard-session
+# 안전 거부 경로는 실제 잘못된 DB에 연결하지 않고 모의 객체로만 검증합니다.
+pnpm --filter @member-platform/be test:e2e --runInBand dashboard-database
+```
+
+`PR15_WITH_OPS=1`로 운영자 API와 Dashboard의 통합 사례 8개를 추가합니다. G1~G7의 경합은 최초 인증 성공 후 DB 조회 전 신호로 제어합니다. Redis 장애 검증은 메서드 예외 주입입니다.
 
 `SessionModule`은 `cookie-parser`로 서명 쿠키를 검증하고 `redis` 클라이언트로 직접 세션을 관리합니다.
 사용자별 키 `member-platform:<NODE_ENV>:active:<userId>`에 `userId`, 무작위 세션 ID의 SHA-256 해시인 `sessionHash`, 절대 만료 시각 `expiresAt`(Unix 밀리초)을 저장합니다.

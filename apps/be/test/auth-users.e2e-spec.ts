@@ -17,7 +17,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { AppModule } from '../src/app.module';
-import { User, UserStatus } from '../src/user/user.entity';
+import { User, UserStatus, UserRole } from '../src/user/user.entity';
 import { UserRepository } from '../src/user/user.repository';
 import { createTestDatabase } from './helpers/test-database';
 
@@ -135,6 +135,142 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     const req = request(app.getHttpServer()).get('/api/users' + path);
     return token ? req.set('Authorization', `Bearer ${token}`) : req;
   };
+
+  describe('Dashboard authorization and query contracts', () => {
+    const paths = [
+      'summary',
+      'user-status',
+      'registrations',
+      'recent-users',
+      'recent-logins',
+    ];
+    const get = (path: string, token?: string) => {
+      const req = request(app.getHttpServer()).get('/api/dashboard/' + path);
+      return token ? req.auth(token, { type: 'bearer' }) : req;
+    };
+
+    it.each(paths)(
+      'checks the session and current DB permissions on %s',
+      async (path) => {
+        const registered = await register();
+        const { userId, accessToken } = registered.body.data;
+        const denied = async (status: number, code: string, token?: string) => {
+          const result = await get(path, token)
+            .expect(status)
+            .expect('Cache-Control', 'no-store');
+          expect(result.body).toEqual({
+            status,
+            data: null,
+            error: { code, message: expect.any(String) },
+          });
+        };
+        await denied(401, 'UNAUTHORIZED');
+        await denied(401, 'UNAUTHORIZED', 'invalid');
+        await denied(403, 'FORBIDDEN', accessToken);
+        await db.manager.update(User, userId, { role: UserRole.ADMIN });
+        const jwt = app.get(JwtService);
+        const expired = jwt.sign(
+          { ...jwt.decode<Record<string, unknown>>(accessToken), exp: 1 },
+          { secret: process.env.JWT_SECRET },
+        );
+        await denied(401, 'UNAUTHORIZED', expired);
+        const result = await get(path, accessToken)
+          .expect(200)
+          .expect('Cache-Control', 'no-store');
+        expect(result.body).toEqual({
+          status: 200,
+          error: null,
+          data: expect.any(Object),
+        });
+        const read = jest
+          .spyOn(store, 'read')
+          .mockRejectedValueOnce(new ServiceUnavailableException());
+        try {
+          await denied(503, 'SERVICE_UNAVAILABLE', accessToken);
+        } finally {
+          read.mockRestore();
+        }
+        await db.manager.update(User, userId, { role: UserRole.MEMBER });
+        await denied(403, 'FORBIDDEN', accessToken);
+        await db.manager.update(User, userId, {
+          role: UserRole.ADMIN,
+          status: UserStatus.PAUSED,
+        });
+        await denied(401, 'UNAUTHORIZED', accessToken);
+        await db.manager.update(User, userId, { status: UserStatus.ACTIVE });
+        await db.manager.softDelete(User, userId);
+        await denied(401, 'UNAUTHORIZED', accessToken);
+        await db.manager.restore(User, userId);
+        await get(path, accessToken).expect(200);
+        await logout(cookieOf(registered)).expect(200);
+        await denied(401, 'UNAUTHORIZED', accessToken);
+      },
+    );
+
+    it('validates days and limits and exposes only the selected fields', async () => {
+      const { userId, accessToken } = (await register()).body.data;
+      await db.manager.update(User, userId, { role: UserRole.ADMIN });
+      await db.query(`INSERT INTO users (login_id,name,phone,password,role,status,last_login_at)
+        SELECT n || '@example.org','회원','123','unused','MEMBER','ACTIVE',now() FROM generate_series(1,21) n`);
+      const invalid = async (path: string) => {
+        const result = await get(path, accessToken).expect(400);
+        expect(result.body).toMatchObject({
+          status: 400,
+          data: null,
+          error: { code: 'BAD_REQUEST' },
+        });
+      };
+      await invalid('summary?days=7');
+      await invalid('user-status?limit=1');
+      for (const days of [undefined, 7, 14, 30, 90]) {
+        const { body } = await get(
+          days ? 'registrations?days=' + days : 'registrations',
+          accessToken,
+        ).expect(200);
+        expect(body.data.days).toBe(days ?? 7);
+        expect(body.data.items).toHaveLength(days ?? 7);
+      }
+      for (const value of [
+        '',
+        '0',
+        '-1',
+        '7.1',
+        '7e0',
+        '07',
+        '8',
+        '7&days=7',
+        'abc',
+      ])
+        await invalid('registrations?days=' + value);
+      for (const path of ['recent-users', 'recent-logins']) {
+        for (const value of [
+          '',
+          '0',
+          '-1',
+          '1.5',
+          '01',
+          '21',
+          '5&limit=5',
+          'abc',
+        ])
+          await invalid(path + '?limit=' + value);
+        for (const limit of [undefined, 1, 20]) {
+          const { body } = await get(
+            limit ? path + '?limit=' + limit : path,
+            accessToken,
+          ).expect(200);
+          expect(body.data.items).toHaveLength(limit ?? 5);
+          const field = path === 'recent-users' ? 'createdAt' : 'lastLoginAt';
+          for (const item of body.data.items) {
+            expect(Object.keys(item).sort()).toEqual(
+              ['userId', 'loginId', 'name', 'role', 'status', field].sort(),
+            );
+            expect(new Date(item[field]).toISOString()).toBe(item[field]);
+          }
+        }
+      }
+    });
+  });
 
   it('sets a signed cookie with a 30-day deadline and a read-only Bearer me', async () => {
     const r = await register();
