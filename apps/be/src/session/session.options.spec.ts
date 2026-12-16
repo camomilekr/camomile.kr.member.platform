@@ -6,11 +6,9 @@ const options = (values: Record<string, unknown>) =>
   getSessionOptions(new ConfigService({ SESSION_SECRET: secret, ...values }));
 
 describe('Session configuration', () => {
-  it('defaults to one day / thirty days with secure cookies in production', () => {
+  it('uses secure cookies in production', () => {
     expect(options({ NODE_ENV: 'production' })).toMatchObject({
       secure: true,
-      ttlSeconds: 86400,
-      rememberTtlSeconds: 2592000,
       trustProxyHops: 0,
     });
   });
@@ -24,17 +22,6 @@ describe('Session configuration', () => {
     'rejects invalid Redis URLs',
     (REDIS_URL) => {
       expect(() => options({ REDIS_URL })).toThrow('REDIS_URL');
-    },
-  );
-  it.each(['0', '-1', '1.5', 'NaN', '31536001'])(
-    'rejects invalid TTLs',
-    (value) => {
-      expect(() => options({ SESSION_TTL_SECONDS: value })).toThrow(
-        'SESSION_TTL_SECONDS',
-      );
-      expect(() => options({ SESSION_REMEMBER_TTL_SECONDS: value })).toThrow(
-        'SESSION_REMEMBER_TTL_SECONDS',
-      );
     },
   );
   it('validates proxy hops and separates keys by environment', () => {

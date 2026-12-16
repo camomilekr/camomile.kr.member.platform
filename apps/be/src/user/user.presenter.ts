@@ -22,14 +22,3 @@ export function presentUserProfile(user: User) {
     deletedAt,
   };
 }
-
-export function presentAuthenticatedUser(user: User) {
-  const { accessToken, refreshToken, lastLoginAt, passwordChangedAt } = user;
-  return {
-    ...presentUserProfile(user),
-    accessToken,
-    refreshToken,
-    lastLoginAt,
-    passwordChangedAt,
-  };
-}

@@ -5,10 +5,10 @@ import {
   type OnApplicationShutdown,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { RedisStore } from 'connect-redis';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { createClient } from 'redis';
 import { getSessionOptions } from './session.options';
-import './session-data';
+import type { ActiveSession } from './session-data';
 
 @Injectable()
 export class SessionRedisService
@@ -17,10 +17,11 @@ export class SessionRedisService
   private readonly logger = new Logger(SessionRedisService.name);
   private connectedOnce = false;
   readonly client: ReturnType<typeof createClient>;
-  readonly store: RedisStore;
+  private readonly prefix: string;
 
   constructor(config: ConfigService) {
     const options = getSessionOptions(config);
+    this.prefix = options.prefix;
     this.client = createClient({
       url: options.redisUrl,
       disableOfflineQueue: true,
@@ -38,15 +39,52 @@ export class SessionRedisService
     this.client.on('error', () =>
       this.logger.error('Redis session connection failed'),
     );
-    this.store = new RedisStore({
-      client: this.client,
-      prefix: options.prefix,
-      disableTouch: true,
-      ttl: (data) =>
-        data.auth
-          ? Math.ceil((data.auth.expiresAt - Date.now()) / 1000)
-          : options.ttlSeconds,
+  }
+
+  private async run<T>(operation: () => Promise<T>) {
+    try {
+      return await operation();
+    } catch {
+      throw new ServiceUnavailableException('Session storage is unavailable');
+    }
+  }
+
+  async read(userId: number): Promise<ActiveSession | null> {
+    return this.run(async () => {
+      const raw = await this.client.get(this.prefix + userId);
+      if (!raw) return null;
+      const session = JSON.parse(raw) as ActiveSession;
+      if (
+        session.userId !== userId ||
+        !Number.isSafeInteger(session.expiresAt) ||
+        typeof session.sessionHash !== 'string' ||
+        !/^[a-f0-9]{64}$/.test(session.sessionHash)
+      )
+        throw new Error('Invalid session record');
+      return session;
     });
+  }
+
+  async replace(session: ActiveSession) {
+    await this.run(() =>
+      this.client.set(this.prefix + session.userId, JSON.stringify(session), {
+        expiration: { type: 'PXAT', value: session.expiresAt },
+      }),
+    );
+  }
+
+  // An old logout or post-commit cleanup must never remove a newer login.
+  async revoke(userId: number, sessionHash: string) {
+    const result = await this.run(() =>
+      this.client.eval(
+        `local current = redis.call('GET', KEYS[1])
+       if not current then return 0 end
+       if cjson.decode(current).sessionHash ~= ARGV[1] then return -1 end
+       return redis.call('DEL', KEYS[1])`,
+        { keys: [this.prefix + userId], arguments: [sessionHash] },
+      ),
+    );
+    return result !== -1;
   }
 
   async onModuleInit() {

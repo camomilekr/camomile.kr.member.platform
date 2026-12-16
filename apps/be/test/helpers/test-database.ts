@@ -5,7 +5,7 @@ import { EventEmitter } from 'node:events';
 import { PGlite } from '@electric-sql/pglite';
 import { DataSource } from 'typeorm';
 import { User } from '../../src/user/user.entity';
-import { UserRefreshSession } from '../../src/auth/auth-session.entity';
+import { RedisAuth1797408000000 } from '../../src/database/migrations/1797408000000-RedisAuth';
 import { CreateUsers1797292800000 } from '../../src/database/migrations/1797292800000-CreateUsers';
 
 // Only the pg transport is adapted. PostgreSQL executes the real migrations and
@@ -48,12 +48,13 @@ export function createTestDatabase() {
     type: 'postgres',
     driver: { Pool },
     database: 'postgres',
-    entities: [User, UserRefreshSession],
+    entities: [User],
     migrations: [
       CreateUsers1797292800000,
       AddEntityLifecycleColumns1797318000000,
       AddSessionIdentifier1797321600000,
       LinkRedisSessions1797330000000,
+      RedisAuth1797408000000,
     ],
     synchronize: false,
     installExtensions: false,
