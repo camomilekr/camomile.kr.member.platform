@@ -41,6 +41,13 @@ class LoggerTestController {
     throw new BadRequestException('Invalid input');
   }
 
+  @Get('database-error')
+  databaseError() {
+    throw Object.assign(new Error('private-failing-row'), {
+      parameters: ['private-password-hash'],
+    });
+  }
+
   @Get('error')
   error() {
     throw new Error('Test failure');
@@ -109,6 +116,7 @@ describe('HTTP body logging (e2e)', () => {
   it('masks nested credentials and headers without mutating the payload', async () => {
     const body = {
       password: 'private-password',
+      passwordHash: 'private-hash',
       users: [{ access_token: 'private-token', name: 'member' }],
       nested: { clientSecret: 'private-secret' },
     };
@@ -121,6 +129,7 @@ describe('HTTP body logging (e2e)', () => {
 
     const masked = {
       password: '[Redacted]',
+      passwordHash: '[Redacted]',
       users: [{ access_token: '[Redacted]', name: 'member' }],
       nested: { clientSecret: '[Redacted]' },
     };
@@ -157,6 +166,14 @@ describe('HTTP body logging (e2e)', () => {
       req: { body },
       res: { statusCode: 400, body: response.body },
     });
+  });
+
+  it('omits failing row details and password parameters from database errors', async () => {
+    await request(app.getHttpServer())
+      .get('/logger-test/database-error')
+      .expect(500);
+    expect(lastLog().err?.message).toBe('Database operation failed');
+    expect(lines.join('')).not.toContain('private-');
   });
 
   it('logs unhandled errors and their final response bodies', async () => {

@@ -3,6 +3,7 @@ packages:
   - 'packages/*'
 
 allowBuilds:
+  argon2: true
   '@nestjs/core': true
   electron: true
   '@parcel/watcher': true

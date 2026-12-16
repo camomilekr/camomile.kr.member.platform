@@ -1,58 +1,36 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import {
-  createCipheriv,
-  createDecipheriv,
-  randomBytes,
-  randomUUID,
-  timingSafeEqual,
-} from 'node:crypto';
+import { randomUUID } from 'node:crypto';
+import * as argon2 from 'argon2';
 
 @Injectable()
 export class AuthCryptoService {
-  private readonly key: Buffer;
   private readonly secret: string;
   constructor(
     config: ConfigService,
     private readonly jwt: JwtService,
   ) {
-    const key = config.getOrThrow<string>('ENCRYPTION_KEY');
-    if (!/^[a-fA-F0-9]{64}$/.test(key))
-      throw new Error('ENCRYPTION_KEY must be 64 hexadecimal characters');
-    this.key = Buffer.from(key, 'hex');
     this.secret = config.getOrThrow<string>('JWT_SECRET');
     if (Buffer.byteLength(this.secret) < 32)
       throw new Error('JWT_SECRET must be at least 32 bytes');
   }
-  encrypt(password: string): string {
-    const iv = randomBytes(16);
-    const cipher = createCipheriv('aes-256-cbc', this.key, iv);
-    return (
-      iv.toString('hex') +
-      ':' +
-      Buffer.concat([
-        cipher.update(password.toLowerCase(), 'utf8'),
-        cipher.final(),
-      ]).toString('hex')
-    );
+
+  hash(password: string) {
+    return argon2.hash(password, {
+      type: argon2.argon2id,
+      memoryCost: 19456,
+      timeCost: 2,
+      parallelism: 1,
+      hashLength: 32,
+    });
   }
-  matches(password: string, stored: string): boolean {
-    const [iv, encrypted] = stored.split(':');
-    const decipher = createDecipheriv(
-      'aes-256-cbc',
-      this.key,
-      Buffer.from(iv, 'hex'),
-    );
-    const actual = Buffer.concat([
-      decipher.update(Buffer.from(encrypted, 'hex')),
-      decipher.final(),
-    ]);
-    const expected = Buffer.from(password.toLowerCase(), 'utf8');
-    return (
-      actual.length === expected.length && timingSafeEqual(actual, expected)
-    );
+
+  async matches(password: string, stored: string) {
+    if (!stored.startsWith('$argon2id$')) return false;
+    return argon2.verify(stored, password);
   }
+
   issue(userId: number, type: 'access' | 'refresh') {
     return this.jwt.signAsync(
       { userId, type },

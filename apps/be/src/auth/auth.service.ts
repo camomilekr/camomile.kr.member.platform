@@ -29,13 +29,14 @@ export class AuthService {
     // Public registration cannot grant administrator privileges.
     if (body.role !== UserRole.MEMBER)
       throw new BadRequestException('입력한 정보가 잘못되었습니다.');
+    const password = await this.crypto.hash(body.password);
     try {
       return await this.users.transaction(async (manager) => {
         if (await this.users.findByLoginId(manager, body.loginId, true))
           throw new ConflictException('이미 존재하는 회원입니다.');
         const user = manager.create(User, {
           ...body,
-          password: this.crypto.encrypt(body.password),
+          password,
           lastLoginAt: new Date(),
           passwordChangedAt: new Date(),
           accessToken: null,
@@ -64,7 +65,7 @@ export class AuthService {
     return this.users.transaction(async (manager) => {
       const user = await this.users.findByLoginId(manager, body.loginId);
       if (!user) throw new NotFoundException('로그인 정보가 잘못되었습니다.');
-      if (!this.crypto.matches(body.password, user.password))
+      if (!(await this.crypto.matches(body.password, user.password)))
         throw new UnauthorizedException('비밀번호가 잘못되었습니다.');
       await this.identity.rotateTokens(user, false);
       user.lastLoginAt = new Date();
@@ -84,7 +85,7 @@ export class AuthService {
       if (!user) throw new NotFoundException('사용자가 존재하지 않습니다.');
       if (
         user.userId !== actor.userId ||
-        !this.crypto.matches(body.password, user.password)
+        !(await this.crypto.matches(body.password, user.password))
       )
         throw new UnauthorizedException('권한이 없습니다.');
       user.accessToken = null;

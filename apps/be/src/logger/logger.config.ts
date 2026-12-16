@@ -4,6 +4,7 @@ import { type LoggedResponse, responseBody } from './response-body.middleware';
 
 const sensitiveKeys = new Set([
   'password',
+  'passwordhash',
   'passwordconfirmation',
   'currentpassword',
   'newpassword',
@@ -53,7 +54,11 @@ export const loggerOptions: Options = {
       headers: maskSensitiveValues(res.getHeaders()),
       body: maskSensitiveValues(res[responseBody]),
     }),
-    err: stdSerializers.err,
+    // Database errors can include password hashes in query parameters or failing rows.
+    err: (error: Error) =>
+      'parameters' in error || 'driverError' in error
+        ? { type: error.name, message: 'Database operation failed' }
+        : stdSerializers.err(error),
   },
   customSuccessObject: (req, _res, value: Record<string, unknown>) => ({
     ...value,

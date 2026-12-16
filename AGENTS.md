@@ -18,6 +18,12 @@
 - 이미 적용한 마이그레이션은 수정하지 않고 새 마이그레이션을 추가합니다. DB 자동 동기화는 활성화하지 않습니다.
 - 새 엔티티의 마이그레이션에도 공통 세 컬럼을 포함하고, 생성·수정 시각 및 soft delete 후 조회 제외를 검증합니다.
 
+## 비밀번호 처리
+
+- 비밀번호는 HTTPS JSON 본문으로 원문을 받습니다. 회원가입과 변경은 유니코드 코드 포인트 15~128자이며, 공백·대소문자·유니코드를 그대로 유지합니다.
+- `argon2`의 비동기 Argon2id hash·verify와 자동 Salt를 사용합니다. memoryCost 19456 KiB, timeCost 2, parallelism 1, hashLength 32로 생성한 PHC 문자열만 `users.password`에 저장합니다.
+- 비밀번호와 해시는 응답·로그에 노출하지 않습니다. 이전 비밀번호 형식은 지원하지 않습니다. 공유 DB와 Redis는 별도 요청 없이 초기화하지 않습니다.
+
 ## API 모듈 및 인증 정책
 
 - 인증 경로는 `/api/auth`이며 register/login/logout/me는 AuthModule에 둡니다.

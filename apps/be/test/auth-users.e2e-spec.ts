@@ -14,9 +14,7 @@ import { UserRefreshSession } from '../src/auth/auth-session.entity';
 import { createTestDatabase } from './helpers/test-database';
 
 process.env.LOG_LEVEL = 'silent';
-if (process.env.AUTH_TEST_REDIS_URL)
-  process.env.REDIS_URL = process.env.AUTH_TEST_REDIS_URL;
-const password = createHash('sha256').update('password').digest('hex');
+const password = ' test password 유니코드 ';
 const body = {
   loginId: 'auth@example.com',
   password,

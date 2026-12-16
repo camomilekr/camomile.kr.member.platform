@@ -2,7 +2,6 @@ import { SessionRedisService } from '../src/session/session-redis.service';
 import { createSessionStoreStub } from './session-store.stub';
 import { Test } from '@nestjs/testing';
 import type { INestApplication } from '@nestjs/common';
-import { createHash } from 'node:crypto';
 import request from 'supertest';
 import { DataSource, EntityManager } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
@@ -14,11 +13,9 @@ import { createTestDatabase } from './helpers/test-database';
 
 process.env.LOG_LEVEL = 'silent';
 
-const hash = (value: string) =>
-  createHash('sha256').update(value).digest('hex');
 const member = {
   loginId: 'member@example.com',
-  password: hash('12345'),
+  password: 'test password 12345',
   name: '홍길동',
   phone: '01012345678',
   role: 'MEMBER',
@@ -61,7 +58,7 @@ describe('User API with PostgreSQL (e2e)', () => {
     return token ? req.set('Authorization', `Bearer ${token}`) : req;
   };
 
-  it('registers, encrypts the hash, persists refresh session and issues tokens with the specified lifetime', async () => {
+  it('registers, hashes the password, persists refresh session and issues tokens with the specified lifetime', async () => {
     const result = await register().expect(200);
     expect(result.body).toMatchObject({
       status: 200,
@@ -71,7 +68,7 @@ describe('User API with PostgreSQL (e2e)', () => {
     expect(result.body.data).not.toHaveProperty('password');
     const user = await db.manager.findOneByOrFail(User, { userId: 1 });
     expect(user.password).not.toContain(member.password);
-    expect(user.password).toMatch(/^[a-f0-9]{32}:[a-f0-9]+$/);
+    expect(user.password).toMatch(/^\$argon2id\$/);
     expect(user.passwordChangedAt).toBeInstanceOf(Date);
     const jwt = app.get(JwtService);
     for (const [token, seconds, type] of [
@@ -96,7 +93,9 @@ describe('User API with PostgreSQL (e2e)', () => {
   it.each([
     {},
     { ...member, loginId: 'invalid' },
-    { ...member, password: '12345' },
+    { ...member, password: 'a'.repeat(14) },
+    { ...member, password: '😀'.repeat(129) },
+    { ...member, password: 'a'.repeat(15) + '\ud800' },
     { ...member, name: '' },
     { ...member, phone: '010-1234-5678' },
     { ...member, role: 'UNKNOWN' },
@@ -112,6 +111,15 @@ describe('User API with PostgreSQL (e2e)', () => {
     });
   });
 
+  it.each([15, 128])(
+    'accepts %i code points including whitespace and emoji',
+    async (length) => {
+      const password = ' ' + '😀'.repeat(length - 2) + ' ';
+      await register({ ...member, password }).expect(200);
+      await login(password).expect(200);
+      await login(password.trim()).expect(401);
+    },
+  );
   it('returns conflict for existing login IDs', async () => {
     await register().expect(200);
     const result = await register().expect(409);
@@ -130,9 +138,9 @@ describe('User API with PostgreSQL (e2e)', () => {
       '로그인 정보가 잘못되었습니다.',
     );
     await register().expect(200);
-    expect((await login(hash('wrong')).expect(401)).body.error.message).toBe(
-      '비밀번호가 잘못되었습니다.',
-    );
+    expect(
+      (await login('wrong password value').expect(401)).body.error.message,
+    ).toBe('비밀번호가 잘못되었습니다.');
   });
 
   it('logs in, preserves valid refresh token and replaces the access token', async () => {
@@ -195,9 +203,10 @@ describe('User API with PostgreSQL (e2e)', () => {
         .set('Authorization', `Bearer ${user.accessToken}`)
         .send(body);
     await logout({}).expect(400);
-    await logout({ loginId: member.loginId, password: hash('wrong') }).expect(
-      401,
-    );
+    await logout({
+      loginId: member.loginId,
+      password: 'wrong password value',
+    }).expect(401);
     await logout({
       loginId: 'missing@example.com',
       password: member.password,
@@ -219,7 +228,7 @@ describe('User API with PostgreSQL (e2e)', () => {
       await update(user.userId, user.accessToken, {
         name: '홍길딩',
         phone: '01098765432',
-        password: hash('78900'),
+        password: 'new password 78900',
       }).expect(200)
     ).body.data;
     expect(result).toMatchObject({
@@ -239,7 +248,7 @@ describe('User API with PostgreSQL (e2e)', () => {
     ).toBe(result.refreshToken);
     await update(user.userId, user.accessToken).expect(401);
     await login().expect(401);
-    await login(hash('78900')).expect(200);
+    await login('new password 78900').expect(200);
   });
 
   it('denies member updates to other accounts and any role changes', async () => {
@@ -259,7 +268,7 @@ describe('User API with PostgreSQL (e2e)', () => {
     const result = (
       await update(target.userId, admin.accessToken, {
         role: 'ADMIN',
-        password: hash('new'),
+        password: 'new test password',
       }).expect(200)
     ).body.data;
     expect(result).toMatchObject({ userId: target.userId, role: 'ADMIN' });
@@ -279,7 +288,8 @@ describe('User API with PostgreSQL (e2e)', () => {
     { userId: 1, name: '이름' },
     { loginId: 'other@example.com' },
     { name: null },
-    { password: 'plain' },
+    { password: 'a'.repeat(14) },
+    { password: 'a'.repeat(129) },
     { accessToken: 'bad' },
     { phone: '1234567890123' },
   ])('rejects invalid update %j', async (body) => {
