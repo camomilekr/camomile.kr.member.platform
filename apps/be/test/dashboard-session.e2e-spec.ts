@@ -6,7 +6,7 @@ import {
   type INestApplication,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { AppModule } from '../src/app.module';
@@ -51,7 +51,7 @@ describe('Dashboard original-session consistency G1-G7', () => {
   const stub = createSessionStoreStub();
   const reads: jest.SpyInstance[] = [];
   const withOps = process.env.PR15_WITH_OPS === '1';
-  const opsKey = 'pr15-isolated-operator-only-key-32-bytes';
+  const opsKey = randomBytes(32).toString('hex');
   const get = (path: string, token: string) =>
     request(app.getHttpServer())
       .get('/api/dashboard/' + path)
