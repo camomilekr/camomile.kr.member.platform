@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   UnauthorizedException,
@@ -9,7 +10,7 @@ import { User, UserRole } from './user.entity';
 import { UserRepository } from './user.repository';
 import { AuthCryptoService } from '../auth/auth-crypto.service';
 import { IdentityService } from '../auth/identity.service';
-import { presentUser, presentUserProfile } from './user.presenter';
+import { presentUserProfile } from './user.presenter';
 import type { UpdateUserDto } from './dto/user.dto';
 
 @Injectable()
@@ -50,7 +51,10 @@ export class UserService {
         authorization,
       );
       if (actor.role !== UserRole.ADMIN && Object.hasOwn(body, 'role'))
-        throw new UnauthorizedException('권한이 없습니다.');
+        throw new ForbiddenException('권한이 없습니다.');
+      const credentialsChanged =
+        body.password !== undefined ||
+        (body.role !== undefined && body.role !== user.role);
       if (body.name !== undefined) user.name = body.name;
       if (body.phone !== undefined) user.phone = body.phone;
       if (body.role !== undefined) user.role = body.role;
@@ -58,8 +62,11 @@ export class UserService {
         user.password = await this.crypto.hash(body.password);
         user.passwordChangedAt = new Date();
       }
+      if (!credentialsChanged || !user.refreshToken)
+        return presentUserProfile(await manager.save(User, user));
+
       await this.identity.rotateTokens(user, true);
-      return presentUser(
+      return presentUserProfile(
         await this.users.save(
           manager,
           user,
@@ -103,7 +110,7 @@ export class UserService {
     if (!actor || actor.accessToken !== identity.token)
       throw new UnauthorizedException('권한이 없습니다.');
     if (actor.role !== UserRole.ADMIN && actor.userId !== userId)
-      throw new UnauthorizedException('권한이 없습니다.');
+      throw new ForbiddenException('권한이 없습니다.');
     const user = rows.find((user) => user.userId === userId);
     if (!user) throw new NotFoundException('사용자가 존재하지 않습니다.');
     return { actor, user };

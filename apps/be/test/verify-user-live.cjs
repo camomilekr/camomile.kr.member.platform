@@ -30,8 +30,7 @@ const oldPassword = 'live-test-password';
 const newPassword = 'changed-live-test-password';
 const messages = {
   login400: '로그인 정보가 잘못되었습니다.',
-  login404: '로그인 정보가 잘못되었습니다.',
-  login401: '비밀번호가 잘못되었습니다.',
+  login401: '로그인 정보가 잘못되었습니다.',
   bad: '입력한 정보가 잘못되었습니다.',
   unauthorized: '권한이 없습니다.',
   missing: '사용자가 존재하지 않습니다.',
@@ -41,10 +40,23 @@ const messages = {
 const codes = {
   400: 'BAD_REQUEST',
   401: 'UNAUTHORIZED',
+  403: 'FORBIDDEN',
   404: 'NOT_FOUND',
   409: 'CONFLICT',
   500: 'INTERNAL_SERVER_ERROR',
 };
+function assertProfile(value) {
+  assert.deepEqual(Object.keys(value).sort(), [
+    'createdAt',
+    'deletedAt',
+    'loginId',
+    'name',
+    'phone',
+    'role',
+    'updatedAt',
+    'userId',
+  ]);
+}
 function redact(value) {
   if (Array.isArray(value)) return value.map(redact);
   if (value && typeof value === 'object')
@@ -354,11 +366,11 @@ async function main() {
         messages.login401,
       ));
     const absent = fixture('absent');
-    await test('login / 404 / unknown user', () =>
+    await test('login / 401 / unknown user', () =>
       login(
         { loginId: absent.loginId, password: oldPassword },
-        404,
-        messages.login404,
+        401,
+        messages.login401,
       ));
     const first = a;
     const loggedIn =
@@ -462,14 +474,14 @@ async function main() {
         401,
         messages.unauthorized,
       ));
-    await test('logout / 401 / another user', () =>
-      logout(a, credentials(b), 401, messages.unauthorized));
-    await test('logout / 404 / nonexistent loginId', () =>
+    await test('logout / 403 / another user', () =>
+      logout(a, credentials(b), 403, messages.unauthorized));
+    await test('logout / 403 / nonexistent loginId', () =>
       logout(
         a,
         { loginId: absent.loginId, password: oldPassword },
-        404,
-        messages.missing,
+        403,
+        messages.unauthorized,
       ));
     const badUpdates = [
       ['empty body', {}],
@@ -495,12 +507,12 @@ async function main() {
     for (const id of ['invalid', '0', '-1', '1.5', '2147483648'])
       await test(`update / 400 / invalid userId ${id}`, () =>
         update(a, { name: '거부' }, 400, messages.bad, id));
-    await test('update / 401 / MEMBER edits another account', () =>
-      update(a, { name: '거부' }, 401, messages.unauthorized, b.userId));
-    await test('update / 401 / MEMBER promotes self to ADMIN', () =>
-      update(a, { role: 'ADMIN' }, 401, messages.unauthorized));
-    await test('update / 401 / MEMBER sends even MEMBER role', () =>
-      update(a, { role: 'MEMBER' }, 401, messages.unauthorized));
+    await test('update / 403 / MEMBER edits another account', () =>
+      update(a, { name: '거부' }, 403, messages.unauthorized, b.userId));
+    await test('update / 403 / MEMBER promotes self to ADMIN', () =>
+      update(a, { role: 'ADMIN' }, 403, messages.unauthorized));
+    await test('update / 403 / MEMBER sends even MEMBER role', () =>
+      update(a, { role: 'MEMBER' }, 403, messages.unauthorized));
     await test('update / 404 / ADMIN target does not exist', () =>
       update(admin, { name: '없음' }, 404, messages.missing, 2147483647));
 
@@ -551,67 +563,76 @@ async function main() {
         },
       );
     }
-    const preUpdate = a;
-    const updated =
-      await test('update / 200 / MEMBER changes own profile/password, rotates both tokens', async () => {
-        const response = await update(a, {
-          name: '정보 수정 완료',
-          phone: '01098765432',
-          password: newPassword,
-        });
-        const value = response.body.data;
-        assert.equal(value.name, '정보 수정 완료');
-        assert.equal(value.phone, '01098765432');
-        assert.equal(value.loginId, a.loginId);
-        assert.notEqual(value.accessToken, a.accessToken);
-        assert.notEqual(value.refreshToken, a.refreshToken);
-        assert.ok(
-          new Date(value.passwordChangedAt) > new Date(a.passwordChangedAt),
-        );
-        assert.equal(
-          (
-            await db.query(
-              'SELECT refresh_token FROM user_refresh_sessions WHERE user_id=$1',
-              [a.userId],
-            )
-          )[0].refresh_token,
-          value.refreshToken,
-        );
-        return response;
+    await test('update / 200 / profile changes preserve credentials', async () => {
+      const response = await update(a, {
+        name: 'profile',
+        phone: '01012345677',
       });
-    if (updated) a = updated.body.data;
+      assertProfile(response.body.data);
+      const state = await snapshot(a.userId);
+      assert.equal(state.access_token, a.accessToken);
+      assert.equal(state.refresh_token, a.refreshToken);
+      return response;
+    });
+    await test('update / 200 / MEMBER changes own profile/password, rotates both tokens', async () => {
+      const response = await update(a, {
+        name: '정보 수정 완료',
+        phone: '01098765432',
+        password: newPassword,
+      });
+      const value = response.body.data;
+      assert.equal(value.name, '정보 수정 완료');
+      assert.equal(value.phone, '01098765432');
+      assert.equal(value.loginId, a.loginId);
+      assertProfile(value);
+      const state = await snapshot(a.userId);
+      assert.notEqual(state.access_token, a.accessToken);
+      assert.notEqual(state.refresh_token, a.refreshToken);
+      assert.ok(
+        new Date(state.password_changed_at) > new Date(a.passwordChangedAt),
+      );
+      assert.equal(
+        (
+          await db.query(
+            'SELECT refresh_token FROM user_refresh_sessions WHERE user_id=$1',
+            [a.userId],
+          )
+        )[0].refresh_token,
+        state.refresh_token,
+      );
+      return response;
+    });
     await test('update / 401 / accessToken before update revoked', () =>
-      update(preUpdate, { name: '거부' }, 401, messages.unauthorized));
+      update(a, { name: '거부' }, 401, messages.unauthorized));
     await test('login / 401 / old password after update', () =>
       login(credentials(a), 401, messages.login401));
     const relogged = await test('login / 200 / new password after update', () =>
       login({ loginId: a.loginId, password: newPassword }));
     if (relogged) a = relogged.body.data;
     const adminBefore = await snapshot(admin.userId);
-    const promoted =
-      await test('update / 200 / ADMIN edits other user and promotes role', async () => {
-        const r = await update(
-          admin,
-          { role: 'ADMIN', name: '관리자 수정' },
-          200,
-          undefined,
-          b.userId,
-        );
-        assert.equal(r.body.data.userId, b.userId);
-        assert.equal(r.body.data.role, 'ADMIN');
-        assert.notEqual(r.body.data.accessToken, b.accessToken);
-        assert.deepEqual(await snapshot(admin.userId), adminBefore);
-        return r;
-      });
+    await test('update / 200 / ADMIN edits other user and promotes role', async () => {
+      const r = await update(
+        admin,
+        { role: 'ADMIN', name: '관리자 수정' },
+        200,
+        undefined,
+        b.userId,
+      );
+      assert.equal(r.body.data.userId, b.userId);
+      assert.equal(r.body.data.role, 'ADMIN');
+      assertProfile(r.body.data);
+      assert.deepEqual(await snapshot(admin.userId), adminBefore);
+      return r;
+    });
     await test('update / 401 / target previous token revoked by ADMIN edit', () =>
       update(b, { name: '거부' }, 401, messages.unauthorized));
-    if (promoted) b = promoted.body.data;
+    b = (await login(credentials(b))).body.data;
     await db.query(
       'UPDATE users SET role=$1, updated_at=CURRENT_TIMESTAMP WHERE user_id=$2',
       ['MEMBER', admin.userId],
     );
-    await test('update / 401 / current DB role overrides old administrator session', () =>
-      update(admin, { name: '거부' }, 401, messages.unauthorized, b.userId));
+    await test('update / 403 / current DB role overrides old administrator session', () =>
+      update(admin, { name: '거부' }, 403, messages.unauthorized, b.userId));
     const loggedOut =
       await test('logout / 200 / nulls both tokens and deletes refresh session', async () => {
         const r = await logout(a, {
@@ -709,9 +730,7 @@ async function main() {
         'GET',
       );
       assert.ok(r.body.data.items.some((item) => item.userId === b.userId));
-      for (const profile of r.body.data.items)
-        for (const field of ['password', 'accessToken', 'refreshToken'])
-          assert.equal(Object.hasOwn(profile, field), false);
+      for (const profile of r.body.data.items) assertProfile(profile);
       return {
         ...r,
         body: {
@@ -735,8 +754,7 @@ async function main() {
         'GET',
       );
       assert.equal(r.body.data.userId, b.userId);
-      for (const field of ['password', 'accessToken', 'refreshToken'])
-        assert.equal(Object.hasOwn(r.body.data, field), false);
+      assertProfile(r.body.data);
       return r;
     });
     await test('users list / 401 / missing accessToken', () =>
@@ -864,11 +882,11 @@ async function main() {
         undefined,
         'DELETE',
       ));
-    await test('delete / 401 / MEMBER deleting another user', () =>
+    await test('delete / 403 / MEMBER deleting another user', () =>
       expectHttp(
         `/api/users/${b.userId}`,
         undefined,
-        401,
+        403,
         messages.unauthorized,
         bearer(a),
         'DELETE',
@@ -956,11 +974,11 @@ async function main() {
         false,
         sessionCookie,
       ));
-    await test('login / 404 / soft-deleted account excluded', () =>
+    await test('login / 401 / soft-deleted account excluded', () =>
       login(
         { loginId: a.loginId, password: newPassword },
-        404,
-        messages.login404,
+        401,
+        messages.login401,
       ));
     await test('register / 409 / deleted email remains reserved', () =>
       register(aBody, 409, messages.conflict));

@@ -21,6 +21,19 @@ const member = {
   role: 'MEMBER',
 };
 
+function expectPublicProfile(profile: object) {
+  expect(Object.keys(profile).sort()).toEqual([
+    'createdAt',
+    'deletedAt',
+    'loginId',
+    'name',
+    'phone',
+    'role',
+    'updatedAt',
+    'userId',
+  ]);
+}
+
 describe('User API with PostgreSQL (e2e)', () => {
   let app: INestApplication;
   let db: DataSource;
@@ -134,13 +147,15 @@ describe('User API with PostgreSQL (e2e)', () => {
       .post('/api/auth/login')
       .send({ loginId: member.loginId })
       .expect(400);
-    expect((await login().expect(404)).body.error.message).toBe(
-      '로그인 정보가 잘못되었습니다.',
-    );
+    const missing = await login().expect(401);
+    expect(missing.body).toEqual({
+      status: 401,
+      data: null,
+      error: { code: 'UNAUTHORIZED', message: '로그인 정보가 잘못되었습니다.' },
+    });
     await register().expect(200);
-    expect(
-      (await login('wrong password value').expect(401)).body.error.message,
-    ).toBe('비밀번호가 잘못되었습니다.');
+    const wrong = await login('wrong password value').expect(401);
+    expect(wrong.body).toEqual(missing.body);
   });
 
   it('logs in, preserves valid refresh token and replaces the access token', async () => {
@@ -210,12 +225,12 @@ describe('User API with PostgreSQL (e2e)', () => {
     await logout({
       loginId: 'missing@example.com',
       password: member.password,
-    }).expect(404);
+    }).expect(403);
     await register({ ...member, loginId: 'other@example.com' });
     await logout({
       loginId: 'other@example.com',
       password: member.password,
-    }).expect(401);
+    }).expect(403);
     await request(app.getHttpServer())
       .put('/api/auth/logout')
       .send({ loginId: member.loginId, password: member.password })
@@ -237,15 +252,19 @@ describe('User API with PostgreSQL (e2e)', () => {
       loginId: member.loginId,
     });
     expect(result).not.toHaveProperty('password');
-    expect(result.accessToken).not.toBe(user.accessToken);
-    expect(result.refreshToken).not.toBe(user.refreshToken);
+    expectPublicProfile(result);
+    const stored = await db.manager.findOneByOrFail(User, {
+      userId: user.userId,
+    });
+    expect(stored.accessToken).not.toBe(user.accessToken);
+    expect(stored.refreshToken).not.toBe(user.refreshToken);
     expect(
       (
         await db.manager.findOneByOrFail(UserRefreshSession, {
           userId: user.userId,
         })
       ).refreshToken,
-    ).toBe(result.refreshToken);
+    ).toBe(stored.refreshToken);
     await update(user.userId, user.accessToken).expect(401);
     await login().expect(401);
     await login('new password 78900').expect(200);
@@ -255,9 +274,52 @@ describe('User API with PostgreSQL (e2e)', () => {
     const user = (await register()).body.data;
     const other = (await register({ ...member, loginId: 'other@example.com' }))
       .body.data;
-    await update(other.userId, user.accessToken).expect(401);
-    await update(user.userId, user.accessToken, { role: 'ADMIN' }).expect(401);
-    await update(user.userId, user.accessToken, { role: 'MEMBER' }).expect(401);
+    await update(other.userId, user.accessToken).expect(403);
+    await update(user.userId, user.accessToken, { role: 'ADMIN' }).expect(403);
+    await update(user.userId, user.accessToken, { role: 'MEMBER' }).expect(403);
+  });
+
+  it('preserves the target session for ADMIN profile edits and an unchanged role', async () => {
+    const admin = (await register()).body.data;
+    await db.manager.update(User, admin.userId, { role: UserRole.ADMIN });
+    const target = (
+      await register({ ...member, loginId: 'target@example.com' })
+    ).body.data;
+    const { body } = await update(target.userId, admin.accessToken, {
+      name: 'changed',
+      role: 'MEMBER',
+    }).expect(200);
+    expectPublicProfile(body.data);
+    await update(target.userId, target.accessToken).expect(200);
+    const promoted = await update(target.userId, admin.accessToken, {
+      role: 'ADMIN',
+    }).expect(200);
+    expectPublicProfile(promoted.body.data);
+    await update(target.userId, target.accessToken).expect(401);
+  });
+
+  it('does not create a session when ADMIN edits a logged-out member', async () => {
+    const admin = (await register()).body.data;
+    await db.manager.update(User, admin.userId, { role: UserRole.ADMIN });
+    const target = (
+      await register({ ...member, loginId: 'target@example.com' })
+    ).body.data;
+    await request(app.getHttpServer())
+      .put('/api/auth/logout')
+      .set('Authorization', 'Bearer ' + target.accessToken)
+      .send({ loginId: target.loginId, password: member.password })
+      .expect(200);
+    const response = await update(target.userId, admin.accessToken, {
+      phone: '1234',
+      role: 'ADMIN',
+    }).expect(200);
+    expectPublicProfile(response.body.data);
+    expect(
+      await db.manager.findOneByOrFail(User, { userId: target.userId }),
+    ).toMatchObject({ accessToken: null, refreshToken: null });
+    expect(
+      await db.manager.findOneBy(UserRefreshSession, { userId: target.userId }),
+    ).toBeNull();
   });
 
   it('uses the current DB role for admin updates and updates the target user tokens', async () => {
@@ -271,6 +333,7 @@ describe('User API with PostgreSQL (e2e)', () => {
         password: 'new test password',
       }).expect(200)
     ).body.data;
+    expectPublicProfile(result);
     expect(result).toMatchObject({ userId: target.userId, role: 'ADMIN' });
     expect(
       (
@@ -280,7 +343,7 @@ describe('User API with PostgreSQL (e2e)', () => {
     await update(target.userId, target.accessToken).expect(401);
     await update(9999, admin.accessToken).expect(404);
     await db.manager.update(User, admin.userId, { role: UserRole.MEMBER });
-    await update(target.userId, admin.accessToken).expect(401);
+    await update(target.userId, admin.accessToken).expect(403);
   });
 
   it.each([
@@ -442,7 +505,7 @@ describe('User API with PostgreSQL (e2e)', () => {
     expect(
       await db.manager.findOneBy(UserRefreshSession, { userId: user.userId }),
     ).toBeNull();
-    await login().expect(404);
+    await login().expect(401);
     await register().expect(409);
     await update(user.userId, user.accessToken).expect(401);
     await remove(user.userId, user.accessToken).expect(401);
@@ -470,7 +533,7 @@ describe('User API with PostgreSQL (e2e)', () => {
     );
     for (const token of [undefined, 'invalid', expired, user.refreshToken])
       await remove(user.userId, token).expect(401);
-    await remove(other.userId, user.accessToken).expect(401);
+    await remove(other.userId, user.accessToken).expect(403);
     expect(await db.manager.count(User)).toBe(2);
   });
 
@@ -489,7 +552,7 @@ describe('User API with PostgreSQL (e2e)', () => {
       .put('/api/auth/logout')
       .set('Authorization', `Bearer ${admin.accessToken}`)
       .send({ loginId: target.loginId, password: member.password })
-      .expect(404);
+      .expect(403);
     expect(
       await db.manager.findOneBy(User, { userId: admin.userId }),
     ).not.toBeNull();
@@ -500,7 +563,7 @@ describe('User API with PostgreSQL (e2e)', () => {
     await db.manager.softDelete(User, user.userId);
     await remove(user.userId, user.accessToken).expect(401);
     await update(user.userId, user.accessToken).expect(401);
-    await login().expect(404);
+    await login().expect(401);
   });
 
   it('rolls back token clearing and session removal if soft deletion fails', async () => {

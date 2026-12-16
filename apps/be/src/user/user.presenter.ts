@@ -1,20 +1,35 @@
 import type { User } from './user.entity';
 
-export function presentUser(user: User) {
-  const { password: _password, ...response } = user;
-  void _password;
-  return response;
-}
-
 export function presentUserProfile(user: User) {
   const {
-    password: _password,
-    accessToken: _accessToken,
-    refreshToken: _refreshToken,
-    ...response
+    userId,
+    loginId,
+    name,
+    phone,
+    role,
+    createdAt,
+    updatedAt,
+    deletedAt,
   } = user;
-  void _password;
-  void _accessToken;
-  void _refreshToken;
-  return response;
+  return {
+    userId,
+    loginId,
+    name,
+    phone,
+    role,
+    createdAt,
+    updatedAt,
+    deletedAt,
+  };
+}
+
+export function presentAuthenticatedUser(user: User) {
+  const { accessToken, refreshToken, lastLoginAt, passwordChangedAt } = user;
+  return {
+    ...presentUserProfile(user),
+    accessToken,
+    refreshToken,
+    lastLoginAt,
+    passwordChangedAt,
+  };
 }
