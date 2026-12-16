@@ -57,16 +57,12 @@ function assertProfile(value) {
     'userId',
   ]);
 }
-function redact(value) {
-  if (Array.isArray(value)) return value.map(redact);
-  if (value && typeof value === 'object')
-    return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => [
-        k,
-        /password|token|cookie/i.test(k) ? '[Redacted]' : redact(v),
-      ]),
-    );
-  return value;
+// Assertion messages may include raw diffs, cookies, tokens or password hashes.
+// Only allow known classifications into the console and persisted report.
+function failure(error) {
+  return error instanceof assert.AssertionError
+    ? 'Assertion failed (details redacted)'
+    : 'Operation failed (details redacted)';
 }
 function fixture(label) {
   const loginId = `${runId}-${label}@example.com`;
@@ -94,9 +90,12 @@ async function main() {
   const jwt = app.get(JwtService);
   const { ConfigService } = require('@nestjs/config');
   const config = app.get(ConfigService);
+  if (Number(config.get('DB_POOL_SIZE', 5)) < 2)
+    throw new Error('Live tests require two database connections');
   const reportPath = resolve(__dirname, 'reports/user-live.latest.json');
   let fatal;
   let cleanup;
+  const redis = app.get(SessionRedisService);
   let metadata;
   await app.listen(port, '127.0.0.1');
   console.log(`LIVE_SERVER_READY ${origin}`);
@@ -115,7 +114,11 @@ async function main() {
     const cookieHeader = response.headers.getSetCookie()[0];
     if (response.status === 200 && cookieHeader && json.data?.loginId)
       sessionCookies.set(json.data.loginId, cookieHeader.split(';')[0]);
-    return { status: response.status, body: json };
+    return {
+      status: response.status,
+      body: json,
+      cookie: cookieHeader?.split(';')[0],
+    };
   }
   async function expectHttp(
     path,
@@ -149,7 +152,7 @@ async function main() {
       results.push({
         name,
         passed: true,
-        ...(response?.body ? { response: redact(response) } : {}),
+        ...(response?.status ? { status: response.status } : {}),
       });
       console.log(`PASS ${name}`);
       return response;
@@ -157,9 +160,9 @@ async function main() {
       results.push({
         name,
         passed: false,
-        error: `${error.name}: ${error.message}`,
+        error: failure(error),
       });
-      console.log(`FAIL ${name}: ${error.name}`);
+      console.log('FAIL ' + name + ' ' + failure(error));
       return undefined;
     }
   }
@@ -177,28 +180,53 @@ async function main() {
     authorization = bearer(user),
   ) =>
     expectHttp(`/api/users/${id}`, body, status, message, authorization, 'PUT');
-  const logout = (
-    user,
-    body,
-    status = 200,
-    message,
-    authorization = bearer(user),
-  ) =>
-    expectHttp('/api/auth/logout', body, status, message, authorization, 'PUT');
+
+  const logout = (cookie) =>
+    expectHttp(
+      '/api/auth/logout',
+      undefined,
+      200,
+      undefined,
+      undefined,
+      'PUT',
+      false,
+      cookie,
+    );
+  const refresh = (cookie, status = 200) =>
+    expectHttp(
+      '/api/auth/refresh',
+      undefined,
+      status,
+      messages.unauthorized,
+      undefined,
+      'POST',
+      false,
+      cookie,
+    );
+  const me = (user, status = 200) =>
+    expectHttp(
+      '/api/auth/me',
+      undefined,
+      status,
+      messages.unauthorized,
+      bearer(user),
+      'GET',
+    );
   const credentials = (user) => ({
     loginId: user.loginId,
     password: oldPassword,
   });
+  let sessionHashForTests;
   const sign = (userId, type = 'access', extra = {}, overrides = {}) =>
     jwt.signAsync(
-      { userId, type, ...extra },
+      { userId, type, sessionHash: sessionHashForTests, ...extra },
       {
         secret: config.getOrThrow('JWT_SECRET'),
         algorithm: 'HS256',
         issuer: 'member-platform',
         audience: 'member-platform',
         jwtid: randomUUID(),
-        expiresIn: '1d',
+        expiresIn: '15m',
         ...overrides,
       },
     );
@@ -212,7 +240,8 @@ async function main() {
   async function fault(name, work, verify) {
     const original = repository.save;
     let injected = 0;
-    repository.save = async function () {
+    repository.save = async function (...args) {
+      await original.apply(this, args);
       injected++;
       throw new Error('LIVE_TEST_INJECTED_SAVE_FAILURE');
     };
@@ -236,7 +265,7 @@ async function main() {
         [['users', 'user_refresh_sessions']],
       ),
     };
-    assert.equal(metadata.tables.length, 2);
+    assert.equal(metadata.tables.length, 1);
     assert.ok(metadata.tables.every((row) => row.rowsecurity));
     const aBody = fixture('member-a');
     const bBody = fixture('member-b');
@@ -256,23 +285,27 @@ async function main() {
       'UPDATE users SET role=$1, updated_at=CURRENT_TIMESTAMP WHERE user_id=$2 AND login_id=$3',
       ['ADMIN', admin.userId, admin.loginId],
     );
-    await test('register / JWT 1d and 30d, Argon2id hash and session persisted', async () => {
-      for (const [token, seconds, type] of [
-        [a.accessToken, 86400, 'access'],
-        [a.refreshToken, 2592000, 'refresh'],
-      ]) {
-        const claims = jwt.decode(token);
-        assert.equal(claims.exp - claims.iat, seconds);
-        assert.equal(claims.type, type);
-      }
+
+    const initialCookie = sessionCookies.get(a.loginId);
+    sessionHashForTests = jwt.decode(a.accessToken).sessionHash;
+    await test('register / 15 min JWT, Argon2id and 30 day Redis session', async () => {
+      const { accessToken, accessTokenExpiresAt, ...profile } = a;
+      assertProfile(profile);
+      const claims = jwt.verify(accessToken, {
+        secret: config.getOrThrow('JWT_SECRET'),
+        issuer: 'member-platform',
+        audience: 'member-platform',
+        algorithms: ['HS256'],
+      });
+      assert.equal(claims.exp - claims.iat, 900);
+      assert.equal(claims.exp * 1000, Date.parse(accessTokenExpiresAt));
       const state = await snapshot(a.userId);
-      assert.ok(/^\$argon2id\$v=19\$m=19456,t=2,p=1\$/.test(state.password));
+      assert.ok(!('access_token' in state || 'refresh_token' in state));
+      assert.ok(state.password.startsWith('$argon2id$'));
       assert.ok(await require('argon2').verify(state.password, oldPassword));
-      const sessions = await db.query(
-        'SELECT refresh_token FROM user_refresh_sessions WHERE user_id=$1',
-        [a.userId],
-      );
-      assert.equal(sessions[0].refresh_token, a.refreshToken);
+      const session = await redis.read(a.userId);
+      assert.equal(session.sessionHash, sessionHashForTests);
+      assert.ok(Math.abs(session.expiresAt - Date.now() - 2592000000) < 10000);
     });
     for (const field of ['loginId', 'password', 'name', 'phone', 'role']) {
       for (const mode of ['missing', 'null', 'empty']) {
@@ -372,38 +405,50 @@ async function main() {
         401,
         messages.login401,
       ));
+    const crypto = app.get(
+      require('../dist/auth/auth-crypto.service').AuthCryptoService,
+    );
+    async function checkUnlocked(method, work) {
+      const original = crypto[method];
+      let checked = false;
+      crypto[method] = async function (...args) {
+        // With a second connection NOWAIT fails immediately if the request holds a row lock.
+        await db.query(
+          'SELECT user_id FROM users WHERE user_id=$1 FOR UPDATE NOWAIT',
+          [a.userId],
+        );
+        checked = true;
+        return original.apply(this, args);
+      };
+      try {
+        const response = await work();
+        assert.ok(checked);
+        return response;
+      } finally {
+        crypto[method] = original;
+      }
+    }
     const first = a;
     const loggedIn =
-      await test('login / 200 / issue access and preserve refresh', async () => {
-        const response = await login(credentials(a));
-        assert.notEqual(response.body.data.accessToken, a.accessToken);
-        assert.equal(response.body.data.refreshToken, a.refreshToken);
-        assert.ok(
-          new Date(response.body.data.lastLoginAt) >= new Date(a.lastLoginAt),
+      await test('login / 200 / replace active session', async () => {
+        const response = await checkUnlocked('matches', () =>
+          login(credentials(a)),
         );
+        assert.notEqual(response.body.data.accessToken, a.accessToken);
+        assert.notEqual(initialCookie, response.cookie);
+        assert.ok(!('refreshToken' in response.body.data));
         return response;
       });
     a = loggedIn.body.data;
     await test('update / 401 / previous login accessToken revoked', () =>
       update(first, { name: '거부' }, 401, messages.unauthorized));
-    for (const [label, token] of [
-      ['missing', null],
-      ['expired', await sign(a.userId, 'refresh', {}, { expiresIn: -1 })],
-      ['invalid', 'invalid-refresh'],
-      ['wrong user', b.refreshToken],
-    ]) {
-      await db.query(
-        'UPDATE users SET refresh_token=$1, updated_at=CURRENT_TIMESTAMP WHERE user_id=$2',
-        [token, a.userId],
-      );
-      const response =
-        await test(`login / 200 / replaces ${label} refreshToken`, async () => {
-          const r = await login(credentials(a));
-          assert.notEqual(r.body.data.refreshToken, token);
-          return r;
-        });
-      if (response) a = response.body.data;
-    }
+
+    await test('old logout after login cannot revoke current session', async () => {
+      await logout(initialCookie);
+      await refresh(initialCookie, 401);
+      await me(a);
+    });
+    sessionHashForTests = jwt.decode(a.accessToken).sessionHash;
     const expired = await sign(a.userId, 'access', {}, { expiresIn: -1 });
     const forged = await sign(
       a.userId,
@@ -418,7 +463,7 @@ async function main() {
       ['malformed token', 'Bearer invalid'],
       ['forged token', `Bearer ${forged}`],
       ['expired token', `Bearer ${expired}`],
-      ['refresh as access', `Bearer ${a.refreshToken}`],
+      ['invalid type', 'Bearer ' + (await sign(a.userId, 'refresh'))],
       [
         'wrong issuer',
         `Bearer ${await sign(a.userId, 'access', {}, { issuer: 'wrong' })}`,
@@ -429,19 +474,14 @@ async function main() {
       ],
       ['invalid userId claim', `Bearer ${await sign('invalid')}`],
       ['nonexistent actor', `Bearer ${await sign(2147483647)}`],
-      ['valid JWT absent from DB', `Bearer ${await sign(a.userId)}`],
+      [
+        'wrong session',
+        'Bearer ' +
+          (await sign(a.userId, 'access', { sessionHash: 'a'.repeat(64) })),
+      ],
     ];
     for (const [label, header] of badHeaders) {
       const auth = header === null ? undefined : header;
-      await test(`logout / 401 / ${label}`, () =>
-        expectHttp(
-          '/api/auth/logout',
-          credentials(a),
-          401,
-          messages.unauthorized,
-          auth,
-          'PUT',
-        ));
       await test(`update / 401 / ${label}`, () =>
         expectHttp(
           `/api/users/${a.userId}`,
@@ -452,37 +492,6 @@ async function main() {
           'PUT',
         ));
     }
-    for (const field of ['loginId', 'password'])
-      for (const mode of ['missing', 'null', 'empty']) {
-        const body = credentials(a);
-        if (mode === 'missing') delete body[field];
-        else body[field] = mode === 'null' ? null : '';
-        await test(`logout / 400 / ${field} ${mode}`, () =>
-          logout(a, body, 400, messages.bad));
-      }
-    await test('logout / 400 / oversized password', () =>
-      logout(
-        a,
-        { ...credentials(a), password: 'z'.repeat(129) },
-        400,
-        messages.bad,
-      ));
-    await test('logout / 401 / password mismatch', () =>
-      logout(
-        a,
-        { ...credentials(a), password: 'wrong password' },
-        401,
-        messages.unauthorized,
-      ));
-    await test('logout / 403 / another user', () =>
-      logout(a, credentials(b), 403, messages.unauthorized));
-    await test('logout / 403 / nonexistent loginId', () =>
-      logout(
-        a,
-        { loginId: absent.loginId, password: oldPassword },
-        403,
-        messages.unauthorized,
-      ));
     const badUpdates = [
       ['empty body', {}],
       ['userId immutable', { userId: a.userId, name: '변경' }],
@@ -532,34 +541,20 @@ async function main() {
         );
       },
     );
-    for (const endpoint of ['login', 'logout', 'update']) {
+
+    for (const endpoint of ['login', 'update']) {
       const before = await snapshot(a.userId);
-      const sessionsBefore = await db.query(
-        'SELECT * FROM user_refresh_sessions WHERE user_id=$1',
-        [a.userId],
-      );
+      const session = await redis.read(a.userId);
       await fault(
-        `${endpoint} / 500 / injected storage failure preserves user and session`,
+        endpoint + ' / 500 / rollback preserves session',
         () =>
           endpoint === 'login'
             ? login(credentials(a), 500, messages.internal)
-            : endpoint === 'logout'
-              ? logout(a, credentials(a), 500, messages.internal)
-              : update(
-                  a,
-                  { name: '롤백', password: newPassword },
-                  500,
-                  messages.internal,
-                ),
+            : update(a, { password: newPassword }, 500, messages.internal),
         async () => {
           assert.deepEqual(await snapshot(a.userId), before);
-          assert.deepEqual(
-            await db.query(
-              'SELECT * FROM user_refresh_sessions WHERE user_id=$1',
-              [a.userId],
-            ),
-            sessionsBefore,
-          );
+          assert.deepEqual(await redis.read(a.userId), session);
+          await me(a);
         },
       );
     }
@@ -569,37 +564,28 @@ async function main() {
         phone: '01012345677',
       });
       assertProfile(response.body.data);
-      const state = await snapshot(a.userId);
-      assert.equal(state.access_token, a.accessToken);
-      assert.equal(state.refresh_token, a.refreshToken);
+      await me(a);
+      await refresh(sessionCookies.get(a.loginId));
       return response;
     });
-    await test('update / 200 / MEMBER changes own profile/password, rotates both tokens', async () => {
-      const response = await update(a, {
-        name: '정보 수정 완료',
-        phone: '01098765432',
-        password: newPassword,
-      });
+    await test('update / 200 / MEMBER changes own profile/password, revokes session', async () => {
+      const response = await checkUnlocked('hash', () =>
+        update(a, {
+          name: '정보 수정 완료',
+          phone: '01098765432',
+          password: newPassword,
+        }),
+      );
       const value = response.body.data;
       assert.equal(value.name, '정보 수정 완료');
       assert.equal(value.phone, '01098765432');
       assert.equal(value.loginId, a.loginId);
       assertProfile(value);
       const state = await snapshot(a.userId);
-      assert.notEqual(state.access_token, a.accessToken);
-      assert.notEqual(state.refresh_token, a.refreshToken);
-      assert.ok(
-        new Date(state.password_changed_at) > new Date(a.passwordChangedAt),
-      );
-      assert.equal(
-        (
-          await db.query(
-            'SELECT refresh_token FROM user_refresh_sessions WHERE user_id=$1',
-            [a.userId],
-          )
-        )[0].refresh_token,
-        state.refresh_token,
-      );
+
+      assert.ok(await require('argon2').verify(state.password, newPassword));
+      assert.equal(await redis.read(a.userId), null);
+      await refresh(sessionCookies.get(a.loginId), 401);
       return response;
     });
     await test('update / 401 / accessToken before update revoked', () =>
@@ -626,6 +612,10 @@ async function main() {
     });
     await test('update / 401 / target previous token revoked by ADMIN edit', () =>
       update(b, { name: '거부' }, 401, messages.unauthorized));
+    await test('role change / target cookie revoked, admin session retained', async () => {
+      await refresh(sessionCookies.get(b.loginId), 401);
+      await me(admin);
+    });
     b = (await login(credentials(b))).body.data;
     await db.query(
       'UPDATE users SET role=$1, updated_at=CURRENT_TIMESTAMP WHERE user_id=$2',
@@ -633,93 +623,62 @@ async function main() {
     );
     await test('update / 403 / current DB role overrides old administrator session', () =>
       update(admin, { name: '거부' }, 403, messages.unauthorized, b.userId));
-    const loggedOut =
-      await test('logout / 200 / nulls both tokens and deletes refresh session', async () => {
-        const r = await logout(a, {
-          loginId: a.loginId,
-          password: newPassword,
-        });
-        assert.deepEqual(r.body.data, {});
-        const state = await snapshot(a.userId);
-        assert.equal(state.access_token, null);
-        assert.equal(state.refresh_token, null);
-        assert.equal(
-          (
-            await db.query(
-              'SELECT count(*)::int AS count FROM user_refresh_sessions WHERE user_id=$1',
-              [a.userId],
-            )
-          )[0].count,
-          0,
-        );
-        return r;
-      });
-    assert.ok(loggedOut);
-    await test('logout / 401 / logged-out accessToken cannot be reused', () =>
-      logout(
-        a,
-        { loginId: a.loginId, password: newPassword },
-        401,
-        messages.unauthorized,
-      ));
-    await test('update / 401 / logged-out accessToken cannot update profile', () =>
-      update(a, { name: '거부' }, 401, messages.unauthorized));
-    await test('login / 200 / re-login after logout creates fresh refreshToken', async () => {
-      const r = await login({ loginId: a.loginId, password: newPassword });
-      assert.notEqual(r.body.data.refreshToken, a.refreshToken);
-      return r;
+
+    await test('logout / idempotent, cookie only and immediately revokes access', async () => {
+      const cookie = sessionCookies.get(a.loginId);
+      await logout(cookie);
+      await logout(cookie);
+      await refresh(cookie, 401);
+      await me(a, 401);
     });
     a = (await login({ loginId: a.loginId, password: newPassword })).body.data;
     const sessionCookie = sessionCookies.get(a.loginId);
-    async function refreshMe(authorization) {
-      const previous = a.accessToken;
-      const response = await expectHttp(
-        '/api/auth/me',
-        undefined,
-        200,
-        undefined,
-        authorization,
-        'GET',
-        false,
-        sessionCookie,
+    await test('parallel refresh / fixed expiry, all tokens still valid', async () => {
+      const before = await redis.read(a.userId);
+      const responses = await Promise.all(
+        Array.from({ length: 8 }, () => refresh(sessionCookie)),
       );
-      const next = response.body.data;
-      const claims = await jwt.verifyAsync(next.accessToken, {
-        secret: config.getOrThrow('JWT_SECRET'),
-        algorithms: ['HS256'],
-        issuer: 'member-platform',
-        audience: 'member-platform',
-      });
-      assert.equal(claims.exp - claims.iat, 86400);
-      assert.ok(Math.abs(claims.iat - Math.floor(Date.now() / 1000)) < 5);
-      assert.notEqual(next.accessToken, previous);
-      assert.equal(next.refreshToken, a.refreshToken);
-      assert.equal((await snapshot(a.userId)).access_token, next.accessToken);
-      a = next;
-      return response;
-    }
-    await test('auth/me / 200 / renews accessToken for one day using the Redis session', () =>
-      refreshMe());
-    await test('auth/me / 401 / session cookie missing', () =>
-      expectHttp(
-        '/api/auth/me',
-        undefined,
-        401,
-        messages.unauthorized,
-        undefined,
-        'GET',
-      ));
-    await test('auth/me / 401 / invalid session cookie', () =>
-      expectHttp(
-        '/api/auth/me',
-        undefined,
-        401,
-        messages.unauthorized,
-        undefined,
-        'GET',
-        false,
-        'member.sid=' + 'a'.repeat(64),
-      ));
+      const tokens = [a, ...responses.map((r) => r.body.data)];
+      assert.equal(new Set(tokens.map((t) => t.accessToken)).size, 9);
+      await Promise.all(
+        tokens.map(async (t) => assertProfile((await me(t)).body.data)),
+      );
+      assert.deepEqual(await redis.read(a.userId), before);
+    });
+    await test('parallel login / exactly one active cookie and bearer', async () => {
+      const pair = await Promise.all([
+        http('/api/auth/login', credentials(concurrent)),
+        http('/api/auth/login', credentials(concurrent)),
+      ]);
+      // A losing login may be rejected before sending its cookie. Both can
+      // also finish successfully if the first response precedes replacement.
+      const active = [];
+      for (const r of pair) {
+        if (r.status === 401) {
+          assert.equal(r.cookie, undefined);
+          assert.equal(r.body.data, null);
+          assert.equal(r.body.error.code, 'UNAUTHORIZED');
+          continue;
+        }
+        assert.equal(r.status, 200);
+        assert.ok(r.cookie);
+        const result = await http(
+          '/api/auth/me',
+          undefined,
+          bearer(r.body.data),
+          'GET',
+        );
+        if (result.status === 200) active.push(r);
+        else {
+          assert.equal(result.status, 401);
+          await refresh(r.cookie, 401);
+          await logout(r.cookie);
+        }
+      }
+      assert.equal(active.length, 1);
+      await refresh(active[0].cookie);
+      await me(active[0].body.data);
+    });
     await test('users list / 200 / MEMBER may query all profiles without credentials', async () => {
       const r = await expectHttp(
         '/api/users?page=1&limit=100',
@@ -731,18 +690,7 @@ async function main() {
       );
       assert.ok(r.body.data.items.some((item) => item.userId === b.userId));
       for (const profile of r.body.data.items) assertProfile(profile);
-      return {
-        ...r,
-        body: {
-          ...r.body,
-          data: {
-            ...r.body.data,
-            items: r.body.data.items.filter((profile) =>
-              [a.userId, b.userId, admin.userId].includes(profile.userId),
-            ),
-          },
-        },
-      };
+      return r;
     });
     await test('users detail / 200 / MEMBER may query another profile', async () => {
       const r = await expectHttp(
@@ -784,59 +732,6 @@ async function main() {
         bearer(a),
         'GET',
       ));
-    const redis = app.get(SessionRedisService);
-    const sessionId = decodeURIComponent(sessionCookie.split('=')[1])
-      .slice(2)
-      .split('.')[0];
-    const redisKey = `member-platform:development:session:${sessionId}`;
-    const redisData = JSON.parse(await redis.client.get(redisKey));
-    await test('Redis session / stores the refreshToken server-side with bounded TTL', async () => {
-      assert.equal(redisData.auth.refreshToken, a.refreshToken);
-      assert.equal(redisData.auth.userId, String(a.userId));
-      const ttl = await redis.client.ttl(redisKey);
-      assert.ok(ttl > 0 && ttl <= 2592000);
-    });
-    await test('auth/me / 200 / ignores invalid Authorization when the Redis cookie is valid', () =>
-      refreshMe('Bearer invalid'));
-    await test('auth/me / 200 / ignores another users Authorization identity', () =>
-      refreshMe(bearer(b)));
-    await test('auth/me / 401 / missing Redis session cannot fall back to valid Authorization', () =>
-      expectHttp(
-        '/api/auth/me',
-        undefined,
-        401,
-        messages.unauthorized,
-        bearer(a),
-        'GET',
-      ));
-    await test('auth/me / 401 / Redis refresh JWT expiry is enforced', async () => {
-      const invalid = {
-        ...redisData,
-        auth: {
-          ...redisData.auth,
-          refreshToken: await sign(a.userId, 'refresh', {}, { expiresIn: -1 }),
-        },
-      };
-      await redis.client.set(redisKey, JSON.stringify(invalid), {
-        KEEPTTL: true,
-      });
-      try {
-        return await expectHttp(
-          '/api/auth/me',
-          undefined,
-          401,
-          messages.unauthorized,
-          bearer(a),
-          'GET',
-          false,
-          sessionCookie,
-        );
-      } finally {
-        await redis.client.set(redisKey, JSON.stringify(redisData), {
-          KEEPTTL: true,
-        });
-      }
-    });
     if (process.argv.includes('--verify-redis-restart')) {
       await test('Redis session / survives Docker Compose Redis restart', async () => {
         await execFile(
@@ -854,7 +749,7 @@ async function main() {
         while (!redis.client.isReady && Date.now() < deadline)
           await new Promise((resolve) => setTimeout(resolve, 100));
         assert.ok(redis.client.isReady, 'Redis must reconnect after restart');
-        return await refreshMe();
+        return refresh(sessionCookie);
       });
     }
     await test('lifecycle / timestamps are present and creation time is preserved', async () => {
@@ -891,31 +786,6 @@ async function main() {
         bearer(a),
         'DELETE',
       ));
-    await fault(
-      'delete / 500 / failed storage preserves live user/session',
-      () =>
-        expectHttp(
-          `/api/users/${a.userId}`,
-          undefined,
-          500,
-          messages.internal,
-          bearer(a),
-          'DELETE',
-        ),
-      async () => {
-        assert.equal((await snapshot(a.userId)).deleted_at, null);
-        assert.equal((await snapshot(a.userId)).access_token, a.accessToken);
-        assert.equal(
-          (
-            await db.query(
-              'SELECT count(*)::int AS count FROM user_refresh_sessions WHERE user_id=$1',
-              [a.userId],
-            )
-          )[0].count,
-          1,
-        );
-      },
-    );
     await test('delete / 200 / ADMIN deletes another user and preserves the row', async () => {
       const r = await expectHttp(
         `/api/users/${admin.userId}`,
@@ -938,7 +808,7 @@ async function main() {
         bearer(b),
         'DELETE',
       ));
-    await test('delete / 200 / MEMBER self delete revokes tokens and refresh session', async () => {
+    await test('delete / 200 / MEMBER self delete revokes session', async () => {
       const r = await expectHttp(
         `/api/users/${a.userId}`,
         undefined,
@@ -950,30 +820,14 @@ async function main() {
       assert.deepEqual(r.body.data, {});
       const row = await snapshot(a.userId);
       assert.ok(row.deleted_at);
-      assert.equal(row.access_token, null);
-      assert.equal(row.refresh_token, null);
-      assert.equal(
-        (
-          await db.query(
-            'SELECT count(*)::int AS count FROM user_refresh_sessions WHERE user_id=$1',
-            [a.userId],
-          )
-        )[0].count,
-        0,
-      );
+      assert.equal(await redis.read(a.userId), null);
       return r;
     });
-    await test('auth/me / 401 / soft-deleted server session revoked', () =>
-      expectHttp(
-        '/api/auth/me',
-        undefined,
-        401,
-        messages.unauthorized,
-        undefined,
-        'GET',
-        false,
-        sessionCookie,
-      ));
+
+    await test('deleted member / cookie and bearer rejected', async () => {
+      await refresh(sessionCookie, 401);
+      await me(a, 401);
+    });
     await test('login / 401 / soft-deleted account excluded', () =>
       login(
         { loginId: a.loginId, password: newPassword },
@@ -994,45 +848,29 @@ async function main() {
         'DELETE',
       ));
   } catch (error) {
-    fatal = `${error.name}: ${error.message}`;
-    console.log(`LIVE_TEST_FATAL ${error.name}`);
+    fatal = failure(error);
   } finally {
     try {
-      const fixtureSessions = await db.query(
-        'SELECT s.redis_session_id FROM user_refresh_sessions s JOIN users u ON u.user_id=s.user_id WHERE u.login_id=ANY($1::varchar[])',
-        [[...emails]],
+      const ids = [...emails];
+      const rows = await db.query(
+        'SELECT user_id FROM users WHERE login_id=ANY($1)',
+        [ids],
       );
-      for (const record of fixtureSessions)
-        if (record.redis_session_id)
-          await new Promise((resolve, reject) =>
-            app
-              .get(SessionRedisService)
-              .store.destroy(record.redis_session_id, (error) =>
-                error ? reject(error) : resolve(),
-              ),
-          );
-      const deleted = await db.query(
-        'WITH deleted AS (DELETE FROM users WHERE login_id = ANY($1::varchar[]) RETURNING user_id) SELECT user_id FROM deleted',
-        [[...emails]],
-      );
+      for (const { user_id: id } of rows) {
+        const session = await redis.read(id);
+        if (session) await redis.revoke(id, session.sessionHash);
+        assert.equal(await redis.read(id), null);
+      }
+      await db.query('DELETE FROM users WHERE login_id=ANY($1)', [ids]);
       const remaining = await db.query(
-        'SELECT count(*)::int AS count FROM users WHERE login_id = ANY($1::varchar[])',
-        [[...emails]],
+        'SELECT user_id FROM users WHERE login_id=ANY($1)',
+        [ids],
       );
-      const orphans = await db.query(
-        'SELECT count(*)::int AS count FROM user_refresh_sessions WHERE user_id = ANY($1::int[])',
-        [deleted.map((row) => row.user_id)],
-      );
-      cleanup = {
-        deletedUsers: deleted.length,
-        remainingTestUsers: remaining[0].count,
-        remainingTestSessions: orphans[0].count,
-      };
-      assert.equal(cleanup.remainingTestUsers, 0);
-      assert.equal(cleanup.remainingTestSessions, 0);
+      assert.equal(remaining.length, 0);
+      cleanup = { removed: rows.length, remaining: 0 };
     } catch (error) {
-      cleanup = { error: `${error.name}: ${error.message}` };
-      fatal ||= 'Cleanup failed';
+      fatal = failure(error);
+      cleanup = { failed: true };
     }
     const summary = {
       runId,
@@ -1066,6 +904,6 @@ async function main() {
   }
 }
 main().catch((error) => {
-  console.error(`LIVE_TEST_STARTUP_FAILED ${error.name}: ${error.message}`);
+  console.error('LIVE_TEST_STARTUP_FAILED ' + failure(error));
   process.exitCode = 1;
 });

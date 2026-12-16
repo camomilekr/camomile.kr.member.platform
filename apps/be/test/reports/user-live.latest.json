@@ -1,7 +1,7 @@
 {
-  "runId": "live-1797320638205-3ee34ce7",
-  "completedAt": "2026-12-15T07:44:24.408Z",
-  "origin": "http://127.0.0.1:3002",
+  "runId": "live-1797404810189-2dfbaa37",
+  "completedAt": "2026-12-16T07:06:50.825Z",
+  "origin": "http://127.0.0.1:55489",
   "database": "configured development PostgreSQL (real connection)",
   "failure500Method": "Temporary repository.save failure injection in this process only; restored after each case",
   "metadata": {
@@ -17,542 +17,190 @@
       },
       {
         "name": "LinkRedisSessions1797330000000"
+      },
+      {
+        "name": "RedisAuth1797408000000"
       }
     ],
     "tables": [
-      {
-        "tablename": "user_refresh_sessions",
-        "rowsecurity": true
-      },
       {
         "tablename": "users",
         "rowsecurity": true
       }
     ]
   },
-  "total": 150,
-  "passed": 150,
+  "total": 116,
+  "passed": 116,
   "failed": 0,
   "fatal": null,
   "cleanup": {
-    "deletedUsers": 4,
-    "remainingTestUsers": 0,
-    "remainingTestSessions": 0
+    "removed": 4,
+    "remaining": 0
   },
   "results": [
     {
       "name": "register / 200 / MEMBER registration",
       "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:43:59.270Z",
-            "updatedAt": "2026-12-15T07:43:59.270Z",
-            "deletedAt": null,
-            "userId": 45,
-            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
-            "name": "실제 API 검증",
-            "phone": "01012345678",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:43:59.313Z"
-          },
-          "error": null
-        }
-      }
+      "status": 200
     },
     {
       "name": "register / 200 / second MEMBER",
       "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:44:00.070Z",
-            "updatedAt": "2026-12-15T07:44:00.070Z",
-            "deletedAt": null,
-            "userId": 46,
-            "loginId": "live-1797320638205-3ee34ce7-member-b@example.com",
-            "name": "실제 API 검증",
-            "phone": "01012345678",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:00.089Z"
-          },
-          "error": null
-        }
-      }
+      "status": 200
     },
     {
       "name": "register / 200 / admin fixture initially MEMBER",
       "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:44:00.780Z",
-            "updatedAt": "2026-12-15T07:44:00.780Z",
-            "deletedAt": null,
-            "userId": 47,
-            "loginId": "live-1797320638205-3ee34ce7-admin@example.com",
-            "name": "실제 API 검증",
-            "phone": "01012345678",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:00.804Z"
-          },
-          "error": null
-        }
-      }
+      "status": 200
     },
     {
-      "name": "register / JWT 1d and 30d, ciphertext and session persisted",
+      "name": "register / 15 min JWT, Argon2id and 30 day Redis session",
       "passed": true
     },
     {
       "name": "register / 400 / loginId missing",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / loginId null",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / loginId empty",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / password missing",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / password null",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / password empty",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / name missing",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / name null",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / name empty",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / phone missing",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / phone null",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / phone empty",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / role missing",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / role null",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / role empty",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / invalid email",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / email too long",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
-      "name": "register / 400 / plain password",
+      "name": "register / 400 / short password",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
-      "name": "register / 400 / invalid SHA256",
+      "name": "register / 400 / password too long",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / long name",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / phone with dashes",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / long phone",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / invalid role",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / public ADMIN denied",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / numeric phone",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / unknown field",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / array body",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 400 / malformed JSON",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "register / 409 / duplicate loginId",
       "passed": true,
-      "response": {
-        "status": 409,
-        "body": {
-          "status": 409,
-          "data": null,
-          "error": {
-            "code": "CONFLICT",
-            "message": "이미 존재하는 회원입니다."
-          }
-        }
-      }
+      "status": 409
     },
     {
       "name": "register / concurrent identical IDs / one 200 and one 409",
@@ -561,1700 +209,347 @@
     {
       "name": "login / 400 / loginId missing",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "로그인 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "login / 400 / loginId null",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "로그인 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "login / 400 / loginId empty",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "로그인 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "login / 400 / password missing",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "로그인 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "login / 400 / password null",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "로그인 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "login / 400 / password empty",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "로그인 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
-      "name": "login / 400 / plaintext password",
+      "name": "login / 400 / oversized password",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "로그인 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "login / 400 / malformed JSON",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "로그인 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "login / 401 / password mismatch",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "비밀번호가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
-      "name": "login / 404 / unknown user",
+      "name": "login / 401 / unknown user",
       "passed": true,
-      "response": {
-        "status": 404,
-        "body": {
-          "status": 404,
-          "data": null,
-          "error": {
-            "code": "NOT_FOUND",
-            "message": "로그인 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
-      "name": "login / 200 / issue access and preserve refresh",
+      "name": "login / 200 / replace active session",
       "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:43:59.270Z",
-            "updatedAt": "2026-12-15T07:44:03.221Z",
-            "deletedAt": null,
-            "userId": 45,
-            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
-            "name": "실제 API 검증",
-            "phone": "01012345678",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:03.250Z"
-          },
-          "error": null
-        }
-      }
+      "status": 200
     },
     {
       "name": "update / 401 / previous login accessToken revoked",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
-      "name": "login / 200 / replaces missing refreshToken",
-      "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:43:59.270Z",
-            "updatedAt": "2026-12-15T07:44:04.086Z",
-            "deletedAt": null,
-            "userId": 45,
-            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
-            "name": "실제 API 검증",
-            "phone": "01012345678",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:04.115Z"
-          },
-          "error": null
-        }
-      }
-    },
-    {
-      "name": "login / 200 / replaces expired refreshToken",
-      "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:43:59.270Z",
-            "updatedAt": "2026-12-15T07:44:04.841Z",
-            "deletedAt": null,
-            "userId": 45,
-            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
-            "name": "실제 API 검증",
-            "phone": "01012345678",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:04.865Z"
-          },
-          "error": null
-        }
-      }
-    },
-    {
-      "name": "login / 200 / replaces invalid refreshToken",
-      "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:43:59.270Z",
-            "updatedAt": "2026-12-15T07:44:05.576Z",
-            "deletedAt": null,
-            "userId": 45,
-            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
-            "name": "실제 API 검증",
-            "phone": "01012345678",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:05.603Z"
-          },
-          "error": null
-        }
-      }
-    },
-    {
-      "name": "login / 200 / replaces wrong user refreshToken",
-      "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:43:59.270Z",
-            "updatedAt": "2026-12-15T07:44:06.281Z",
-            "deletedAt": null,
-            "userId": 45,
-            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
-            "name": "실제 API 검증",
-            "phone": "01012345678",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:06.301Z"
-          },
-          "error": null
-        }
-      }
-    },
-    {
-      "name": "logout / 401 / missing header",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "name": "old logout after login cannot revoke current session",
+      "passed": true
     },
     {
       "name": "update / 401 / missing header",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 401 / wrong scheme",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "update / 401 / wrong scheme",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 401 / empty bearer",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "update / 401 / empty bearer",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 401 / malformed token",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "update / 401 / malformed token",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 401 / forged token",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "update / 401 / forged token",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 401 / expired token",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "update / 401 / expired token",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
-      "name": "logout / 401 / refresh as access",
+      "name": "update / 401 / invalid type",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "update / 401 / refresh as access",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 401 / wrong issuer",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "update / 401 / wrong issuer",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 401 / wrong audience",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "update / 401 / wrong audience",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 401 / invalid userId claim",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "update / 401 / invalid userId claim",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 401 / nonexistent actor",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "update / 401 / nonexistent actor",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
-      "name": "logout / 401 / valid JWT absent from DB",
+      "name": "update / 401 / wrong session",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "update / 401 / valid JWT absent from DB",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 400 / loginId missing",
-      "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 400 / loginId null",
-      "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 400 / loginId empty",
-      "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 400 / password missing",
-      "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 400 / password null",
-      "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 400 / password empty",
-      "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 400 / plaintext password",
-      "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 401 / password mismatch",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 401 / another user",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "logout / 404 / nonexistent loginId",
-      "passed": true,
-      "response": {
-        "status": 404,
-        "body": {
-          "status": 404,
-          "data": null,
-          "error": {
-            "code": "NOT_FOUND",
-            "message": "사용자가 존재하지 않습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "update / 400 / empty body",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / userId immutable",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / loginId immutable",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / null name",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / empty name",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / long name",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / null password",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
-      "name": "update / 400 / plaintext password",
+      "name": "update / 400 / short password",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
-      "name": "update / 400 / invalid SHA256",
+      "name": "update / 400 / password too long",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / empty phone",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / dashed phone",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / long phone",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / invalid role",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / null role",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / token field denied",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / array body",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / invalid userId invalid",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / invalid userId 0",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / invalid userId -1",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / invalid userId 1.5",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "update / 400 / invalid userId 2147483648",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
-      "name": "update / 401 / MEMBER edits another account",
+      "name": "update / 403 / MEMBER edits another account",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 403
     },
     {
-      "name": "update / 401 / MEMBER promotes self to ADMIN",
+      "name": "update / 403 / MEMBER promotes self to ADMIN",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 403
     },
     {
-      "name": "update / 401 / MEMBER sends even MEMBER role",
+      "name": "update / 403 / MEMBER sends even MEMBER role",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 403
     },
     {
       "name": "update / 404 / ADMIN target does not exist",
       "passed": true,
-      "response": {
-        "status": 404,
-        "body": {
-          "status": 404,
-          "data": null,
-          "error": {
-            "code": "NOT_FOUND",
-            "message": "사용자가 존재하지 않습니다."
-          }
-        }
-      }
+      "status": 404
     },
     {
       "name": "register / 500 / injected storage failure rolls back insert",
       "passed": true,
-      "response": {
-        "status": 500,
-        "body": {
-          "status": 500,
-          "data": null,
-          "error": {
-            "code": "INTERNAL_SERVER_ERROR",
-            "message": "서버에서 오류가 발생했습니다."
-          }
-        }
-      }
+      "status": 500
     },
     {
-      "name": "login / 500 / injected storage failure preserves user and session",
+      "name": "login / 500 / rollback preserves session",
       "passed": true,
-      "response": {
-        "status": 500,
-        "body": {
-          "status": 500,
-          "data": null,
-          "error": {
-            "code": "INTERNAL_SERVER_ERROR",
-            "message": "서버에서 오류가 발생했습니다."
-          }
-        }
-      }
+      "status": 500
     },
     {
-      "name": "logout / 500 / injected storage failure preserves user and session",
+      "name": "update / 500 / rollback preserves session",
       "passed": true,
-      "response": {
-        "status": 500,
-        "body": {
-          "status": 500,
-          "data": null,
-          "error": {
-            "code": "INTERNAL_SERVER_ERROR",
-            "message": "서버에서 오류가 발생했습니다."
-          }
-        }
-      }
+      "status": 500
     },
     {
-      "name": "update / 500 / injected storage failure preserves user and session",
+      "name": "update / 200 / profile changes preserve credentials",
       "passed": true,
-      "response": {
-        "status": 500,
-        "body": {
-          "status": 500,
-          "data": null,
-          "error": {
-            "code": "INTERNAL_SERVER_ERROR",
-            "message": "서버에서 오류가 발생했습니다."
-          }
-        }
-      }
+      "status": 200
     },
     {
-      "name": "update / 200 / MEMBER changes own profile/password, rotates both tokens",
+      "name": "update / 200 / MEMBER changes own profile/password, revokes session",
       "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:43:59.270Z",
-            "updatedAt": "2026-12-15T07:44:13.836Z",
-            "deletedAt": null,
-            "userId": 45,
-            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
-            "name": "정보 수정 완료",
-            "phone": "01098765432",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:06.301Z"
-          },
-          "error": null
-        }
-      }
+      "status": 200
     },
     {
       "name": "update / 401 / accessToken before update revoked",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "login / 401 / old password after update",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "비밀번호가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "login / 200 / new password after update",
       "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:43:59.270Z",
-            "updatedAt": "2026-12-15T07:44:14.816Z",
-            "deletedAt": null,
-            "userId": 45,
-            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
-            "name": "정보 수정 완료",
-            "phone": "01098765432",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:14.846Z"
-          },
-          "error": null
-        }
-      }
+      "status": 200
     },
     {
       "name": "update / 200 / ADMIN edits other user and promotes role",
       "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:44:00.070Z",
-            "updatedAt": "2026-12-15T07:44:15.486Z",
-            "deletedAt": null,
-            "userId": 46,
-            "loginId": "live-1797320638205-3ee34ce7-member-b@example.com",
-            "name": "관리자 수정",
-            "phone": "01012345678",
-            "role": "ADMIN",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:00.089Z"
-          },
-          "error": null
-        }
-      }
+      "status": 200
     },
     {
       "name": "update / 401 / target previous token revoked by ADMIN edit",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
-      "name": "update / 401 / current DB role overrides old administrator session",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "name": "role change / target cookie revoked, admin session retained",
+      "passed": true
     },
     {
-      "name": "logout / 200 / nulls both tokens and deletes refresh session",
+      "name": "update / 403 / current DB role overrides old administrator session",
       "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {},
-          "error": null
-        }
-      }
+      "status": 403
     },
     {
-      "name": "logout / 401 / logged-out accessToken cannot be reused",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "name": "logout / idempotent, cookie only and immediately revokes access",
+      "passed": true
     },
     {
-      "name": "update / 401 / logged-out accessToken cannot update profile",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "name": "parallel refresh / fixed expiry, all tokens still valid",
+      "passed": true
     },
     {
-      "name": "login / 200 / re-login after logout creates fresh refreshToken",
-      "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:43:59.270Z",
-            "updatedAt": "2026-12-15T07:44:17.611Z",
-            "deletedAt": null,
-            "userId": 45,
-            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
-            "name": "정보 수정 완료",
-            "phone": "01098765432",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:17.629Z"
-          },
-          "error": null
-        }
-      }
-    },
-    {
-      "name": "auth/me / 200 / renews accessToken for one day using the Redis session",
-      "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:43:59.270Z",
-            "updatedAt": "2026-12-15T07:44:18.896Z",
-            "deletedAt": null,
-            "userId": 45,
-            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
-            "name": "정보 수정 완료",
-            "phone": "01098765432",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:18.280Z"
-          },
-          "error": null
-        }
-      }
-    },
-    {
-      "name": "auth/me / 401 / session cookie missing",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "auth/me / 401 / invalid session cookie",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "name": "parallel login / exactly one active cookie and bearer",
+      "passed": true
     },
     {
       "name": "users list / 200 / MEMBER may query all profiles without credentials",
       "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "items": [
-              {
-                "createdAt": "2026-12-15T07:43:59.270Z",
-                "updatedAt": "2026-12-15T07:44:18.896Z",
-                "deletedAt": null,
-                "userId": 45,
-                "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
-                "name": "정보 수정 완료",
-                "phone": "01098765432",
-                "role": "MEMBER",
-                "passwordChangedAt": "[Redacted]",
-                "lastLoginAt": "2026-12-15T07:44:18.280Z"
-              },
-              {
-                "createdAt": "2026-12-15T07:44:00.070Z",
-                "updatedAt": "2026-12-15T07:44:15.486Z",
-                "deletedAt": null,
-                "userId": 46,
-                "loginId": "live-1797320638205-3ee34ce7-member-b@example.com",
-                "name": "관리자 수정",
-                "phone": "01012345678",
-                "role": "ADMIN",
-                "passwordChangedAt": "[Redacted]",
-                "lastLoginAt": "2026-12-15T07:44:00.089Z"
-              },
-              {
-                "createdAt": "2026-12-15T07:44:00.780Z",
-                "updatedAt": "2026-12-15T07:44:16.296Z",
-                "deletedAt": null,
-                "userId": 47,
-                "loginId": "live-1797320638205-3ee34ce7-admin@example.com",
-                "name": "실제 API 검증",
-                "phone": "01012345678",
-                "role": "MEMBER",
-                "passwordChangedAt": "[Redacted]",
-                "lastLoginAt": "2026-12-15T07:44:00.804Z"
-              }
-            ],
-            "total": 5,
-            "page": 1,
-            "limit": 100
-          },
-          "error": null
-        }
-      }
+      "status": 200
     },
     {
       "name": "users detail / 200 / MEMBER may query another profile",
       "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:44:00.070Z",
-            "updatedAt": "2026-12-15T07:44:15.486Z",
-            "deletedAt": null,
-            "userId": 46,
-            "loginId": "live-1797320638205-3ee34ce7-member-b@example.com",
-            "name": "관리자 수정",
-            "phone": "01012345678",
-            "role": "ADMIN",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:00.089Z"
-          },
-          "error": null
-        }
-      }
+      "status": 200
     },
     {
       "name": "users list / 401 / missing accessToken",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "users detail / 404 / missing target",
       "passed": true,
-      "response": {
-        "status": 404,
-        "body": {
-          "status": 404,
-          "data": null,
-          "error": {
-            "code": "NOT_FOUND",
-            "message": "사용자가 존재하지 않습니다."
-          }
-        }
-      }
+      "status": 404
     },
     {
       "name": "users list / 400 / invalid pagination",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "Redis session / stores the refreshToken server-side with bounded TTL",
-      "passed": true
-    },
-    {
-      "name": "auth/me / 200 / ignores invalid Authorization when the Redis cookie is valid",
-      "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:43:59.270Z",
-            "updatedAt": "2026-12-15T07:44:20.321Z",
-            "deletedAt": null,
-            "userId": 45,
-            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
-            "name": "정보 수정 완료",
-            "phone": "01098765432",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:18.280Z"
-          },
-          "error": null
-        }
-      }
-    },
-    {
-      "name": "auth/me / 200 / ignores another users Authorization identity",
-      "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {
-            "createdAt": "2026-12-15T07:43:59.270Z",
-            "updatedAt": "2026-12-15T07:44:20.836Z",
-            "deletedAt": null,
-            "userId": 45,
-            "loginId": "live-1797320638205-3ee34ce7-member-a@example.com",
-            "name": "정보 수정 완료",
-            "phone": "01098765432",
-            "role": "MEMBER",
-            "accessToken": "[Redacted]",
-            "refreshToken": "[Redacted]",
-            "passwordChangedAt": "[Redacted]",
-            "lastLoginAt": "2026-12-15T07:44:18.280Z"
-          },
-          "error": null
-        }
-      }
-    },
-    {
-      "name": "auth/me / 401 / missing Redis session cannot fall back to valid Authorization",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "auth/me / 401 / Redis refresh JWT expiry is enforced",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "lifecycle / timestamps are present and creation time is preserved",
@@ -2263,176 +558,56 @@
     {
       "name": "delete / 400 / invalid userId",
       "passed": true,
-      "response": {
-        "status": 400,
-        "body": {
-          "status": 400,
-          "data": null,
-          "error": {
-            "code": "BAD_REQUEST",
-            "message": "입력한 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 400
     },
     {
       "name": "delete / 401 / missing authorization",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
-      "name": "delete / 401 / MEMBER deleting another user",
+      "name": "delete / 403 / MEMBER deleting another user",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
-    },
-    {
-      "name": "delete / 500 / failed storage preserves live user/session",
-      "passed": true,
-      "response": {
-        "status": 500,
-        "body": {
-          "status": 500,
-          "data": null,
-          "error": {
-            "code": "INTERNAL_SERVER_ERROR",
-            "message": "서버에서 오류가 발생했습니다."
-          }
-        }
-      }
+      "status": 403
     },
     {
       "name": "delete / 200 / ADMIN deletes another user and preserves the row",
       "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {},
-          "error": null
-        }
-      }
+      "status": 200
     },
     {
       "name": "delete / 404 / ADMIN target already deleted",
       "passed": true,
-      "response": {
-        "status": 404,
-        "body": {
-          "status": 404,
-          "data": null,
-          "error": {
-            "code": "NOT_FOUND",
-            "message": "사용자가 존재하지 않습니다."
-          }
-        }
-      }
+      "status": 404
     },
     {
-      "name": "delete / 200 / MEMBER self delete revokes tokens and refresh session",
+      "name": "delete / 200 / MEMBER self delete revokes session",
       "passed": true,
-      "response": {
-        "status": 200,
-        "body": {
-          "status": 200,
-          "data": {},
-          "error": null
-        }
-      }
+      "status": 200
     },
     {
-      "name": "auth/me / 401 / soft-deleted server session revoked",
-      "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "name": "deleted member / cookie and bearer rejected",
+      "passed": true
     },
     {
-      "name": "login / 404 / soft-deleted account excluded",
+      "name": "login / 401 / soft-deleted account excluded",
       "passed": true,
-      "response": {
-        "status": 404,
-        "body": {
-          "status": 404,
-          "data": null,
-          "error": {
-            "code": "NOT_FOUND",
-            "message": "로그인 정보가 잘못되었습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "register / 409 / deleted email remains reserved",
       "passed": true,
-      "response": {
-        "status": 409,
-        "body": {
-          "status": 409,
-          "data": null,
-          "error": {
-            "code": "CONFLICT",
-            "message": "이미 존재하는 회원입니다."
-          }
-        }
-      }
+      "status": 409
     },
     {
       "name": "update / 401 / deleted actor token rejected",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     },
     {
       "name": "delete / 401 / deleted actor token rejected",
       "passed": true,
-      "response": {
-        "status": 401,
-        "body": {
-          "status": 401,
-          "data": null,
-          "error": {
-            "code": "UNAUTHORIZED",
-            "message": "권한이 없습니다."
-          }
-        }
-      }
+      "status": 401
     }
   ]
 }

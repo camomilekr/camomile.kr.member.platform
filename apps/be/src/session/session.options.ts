@@ -18,27 +18,16 @@ export function getSessionOptions(config: ConfigService) {
     throw new Error('SESSION_SECRET must contain at least 32 bytes');
   }
 
-  const integer = (key: string, fallback: number, min = 1, max = 31536000) => {
-    const raw = config.get<string>(key) ?? String(fallback);
-    const value = Number(raw);
-    if (
-      !/^\d+$/.test(raw) ||
-      !Number.isSafeInteger(value) ||
-      value < min ||
-      value > max
-    ) {
-      throw new Error(`${key} must be an integer between ${min} and ${max}`);
-    }
-    return value;
-  };
+  const raw = config.get<string>('TRUST_PROXY_HOPS') ?? '0';
+  const trustProxyHops = Number(raw);
+  if (!/^\d+$/.test(raw) || trustProxyHops > 10)
+    throw new Error('TRUST_PROXY_HOPS must be an integer between 0 and 10');
 
   return {
     redisUrl,
     secret,
-    prefix: `member-platform:${config.get<string>('NODE_ENV') ?? 'development'}:session:`,
+    prefix: `member-platform:${config.get<string>('NODE_ENV') ?? 'development'}:active:`,
     secure: config.get<string>('NODE_ENV') === 'production',
-    ttlSeconds: integer('SESSION_TTL_SECONDS', 86400),
-    rememberTtlSeconds: integer('SESSION_REMEMBER_TTL_SECONDS', 2592000),
-    trustProxyHops: integer('TRUST_PROXY_HOPS', 0, 0, 10),
+    trustProxyHops,
   };
 }

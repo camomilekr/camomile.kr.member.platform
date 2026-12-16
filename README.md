@@ -183,9 +183,10 @@ TypeORM으로 Supabase PostgreSQL에 연결하며 스키마 자동 동기화는 
 실행 전 JWT·세션 환경 변수 설정 및 명시적인 마이그레이션 적용이 필요합니다. [사용자 API 안내](apps/be/README.md#인증-및-사용자-api)를 참고하세요.
 Docker·Kubernetes 배포 설정은 구현하지 않았습니다.
 
-Redis 세션 저장소와 로그인 연동용 SessionService·SessionAuthGuard를 추가했습니다.
-일반 세션은 기본 1일, 자동 로그인용 영속 세션은 기본 30일로 만료됩니다.
-실행 시 Redis와 SESSION_SECRET 설정이 필요하며, 설정과 로그인 연동 방법은 [BE README의 Redis 세션](apps/be/README.md#redis-세션--자동-로그인-연동-기반)을 참고하세요.
+인증은 사용자당 하나의 Redis 세션(30일 고정)과 메모리에 보관하는 JWT Access Token(최대 15분)을 사용합니다.
+브라우저 새로고침 후에는 HttpOnly 쿠키로 `POST /api/auth/refresh`를 호출하고 받은 Bearer 토큰으로 `GET /api/auth/me`를 조회합니다.
+`PUT /api/auth/logout`은 쿠키만 사용합니다. 비밀번호·실제 권한 변경 및 탈퇴 시 대상 세션을 폐기합니다.
+기존 DB 토큰과 세션 테이블을 제거하므로 [마이그레이션 안내](apps/be/README.md#환경-설정-및-마이그레이션)와 [인증 흐름](apps/be/README.md#브라우저-인증-흐름)을 먼저 확인하세요.
 
 접속 문자열, TLS 인증서와 연결 풀 설정은 [BE README](apps/be/README.md)의 DB 설정을 참고하세요.
 
@@ -237,6 +238,11 @@ BE 환경 변수는 전역 `ConfigModule`과 `ConfigService`로 관리합니다.
 | be              | @nestjs/common              | 11.2.12   |
 | be              | @nestjs/config              | 4.0.4     |
 | be              | @nestjs/core                | 11.2.12   |
+| be              | @nestjs/jwt                 | 11.0.2    |
+| be              | argon2                      | 0.45.3    |
+| be              | cookie-parser               | 1.4.7     |
+| be              | redis                       | 5.12.5    |
+| be              | @types/cookie-parser        | 1.4.10    |
 | be              | @nestjs/platform-express    | 11.2.12   |
 | be              | @nestjs/typeorm             | 11.0.3    |
 | be              | typeorm                     | 0.3.31    |

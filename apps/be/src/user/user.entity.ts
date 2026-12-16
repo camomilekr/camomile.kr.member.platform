@@ -21,20 +21,6 @@ export class User extends BaseEntity {
   @Column({ type: 'varchar', length: 12 }) phone!: string;
   @Column({ type: 'enum', enum: UserRole, enumName: 'user_role' })
   role!: UserRole;
-  @Column({
-    name: 'access_token',
-    type: 'varchar',
-    length: 400,
-    nullable: true,
-  })
-  accessToken!: string | null;
-  @Column({
-    name: 'refresh_token',
-    type: 'varchar',
-    length: 400,
-    nullable: true,
-  })
-  refreshToken!: string | null;
   @Column({ name: 'password_changed_at', type: 'timestamptz', nullable: true })
   passwordChangedAt!: Date | null;
   @Column({ name: 'last_login_at', type: 'timestamptz', nullable: true })

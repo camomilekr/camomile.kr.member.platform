@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import type { ActiveSession } from '../session/session-data';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
@@ -31,23 +32,28 @@ export class AuthCryptoService {
     return argon2.verify(stored, password);
   }
 
-  issue(userId: number, type: 'access' | 'refresh') {
-    return this.jwt.signAsync(
-      { userId, type },
+  async issue({ userId, sessionHash, expiresAt }: ActiveSession) {
+    const now = Math.floor(Date.now() / 1000);
+    const exp = Math.min(now + 900, Math.floor(expiresAt / 1000));
+    if (exp <= now) throw new UnauthorizedException('권한이 없습니다.');
+    const accessToken = await this.jwt.signAsync(
+      { userId, sessionHash, type: 'access', iat: now, exp },
       {
         secret: this.secret,
         algorithm: 'HS256',
         issuer: 'member-platform',
         audience: 'member-platform',
         jwtid: randomUUID(),
-        expiresIn: type === 'access' ? '1d' : '30d',
       },
     );
+    return { accessToken, accessTokenExpiresAt: new Date(exp * 1000) };
   }
-  async verify(token: string, type: 'access' | 'refresh'): Promise<number> {
+  async verify(token: string) {
     const payload = await this.jwt.verifyAsync<{
       userId: number;
+      sessionHash: string;
       type: string;
+      exp: number;
     }>(token, {
       secret: this.secret,
       algorithms: ['HS256'],
@@ -55,14 +61,15 @@ export class AuthCryptoService {
       audience: 'member-platform',
     });
     if (
-      payload.type !== type ||
-      !Number.isInteger(payload.userId) ||
-      payload.userId < 1
+      payload.type !== 'access' ||
+      !Number.isSafeInteger(payload.exp) ||
+      !Number.isSafeInteger(payload.userId) ||
+      payload.userId < 1 ||
+      payload.userId > 2147483647 ||
+      typeof payload.sessionHash !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(payload.sessionHash)
     )
       throw new Error('Invalid token claims');
-    return payload.userId;
-  }
-  expiresAt(token: string): Date {
-    return new Date(this.jwt.decode<{ exp: number }>(token).exp * 1000);
+    return payload;
   }
 }

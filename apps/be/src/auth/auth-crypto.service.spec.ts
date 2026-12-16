@@ -28,12 +28,53 @@ describe('User cryptography', () => {
     expect(await crypto.matches(password.toLowerCase(), first)).toBe(false);
     expect(await crypto.matches(password, 'legacy')).toBe(false);
   });
-  it('separates token types and produces distinct tokens even within the same second', async () => {
+
+  it('issues distinct 15 minute tokens bounded by session expiry', async () => {
     const crypto = create();
-    const access = await crypto.issue(1, 'access');
-    expect(await crypto.verify(access, 'access')).toBe(1);
-    expect(await crypto.issue(1, 'access')).not.toBe(access);
-    await expect(crypto.verify(access, 'refresh')).rejects.toThrow();
-    await expect(crypto.verify(access + 'invalid', 'access')).rejects.toThrow();
+    const session = {
+      userId: 1,
+      sessionHash: 'a'.repeat(64),
+      expiresAt: Date.now() + 3600000,
+    };
+    const { accessToken } = await crypto.issue(session);
+    const claims = await crypto.verify(accessToken);
+    expect(claims).toMatchObject({
+      userId: 1,
+      type: 'access',
+      sessionHash: session.sessionHash,
+      iss: 'member-platform',
+      aud: 'member-platform',
+    });
+    expect(claims.exp - new JwtService().decode(accessToken).iat).toBe(900);
+    expect((await crypto.issue(session)).accessToken).not.toBe(accessToken);
+    await expect(crypto.verify(accessToken + 'invalid')).rejects.toThrow();
+    const expiresAt = Math.floor(Date.now() / 1000) * 1000 + 5000;
+    const short = await crypto.issue({ ...session, expiresAt });
+    expect(short.accessTokenExpiresAt.getTime()).toBe(expiresAt);
+    await expect(
+      crypto.issue({ ...session, expiresAt: Date.now() }),
+    ).rejects.toThrow();
+  });
+  it.each([
+    { type: 'refresh' },
+    { iss: 'wrong' },
+    { aud: 'wrong' },
+    { sessionHash: 'bad' },
+    { userId: 0 },
+    { exp: 1 },
+  ])('rejects invalid claims %j', async (overrides) => {
+    const payload = new JwtService().sign(
+      {
+        type: 'access',
+        iss: 'member-platform',
+        aud: 'member-platform',
+        sessionHash: 'b'.repeat(64),
+        userId: 1,
+        exp: Math.floor(Date.now() / 1000) + 300,
+        ...overrides,
+      },
+      { secret: settings.JWT_SECRET },
+    );
+    await expect(create().verify(payload)).rejects.toThrow();
   });
 });

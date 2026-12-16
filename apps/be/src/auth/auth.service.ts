@@ -1,20 +1,17 @@
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { SessionService } from '../session/session.service';
 import {
   BadRequestException,
   ConflictException,
   Injectable,
-  ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { EntityManager, QueryFailedError } from 'typeorm';
-import { createHash } from 'node:crypto';
+import { QueryFailedError } from 'typeorm';
 import { User, UserRole } from '../user/user.entity';
 import { UserRepository } from '../user/user.repository';
-import { presentAuthenticatedUser } from '../user/user.presenter';
+import { presentUserProfile } from '../user/user.presenter';
 import { AuthCryptoService } from './auth-crypto.service';
 import { IdentityService } from './identity.service';
-import { UserRefreshSession } from './auth-session.entity';
 import type { LoginDto, RegisterDto } from './dto/auth.dto';
 
 @Injectable()
@@ -25,13 +22,13 @@ export class AuthService {
     private readonly identity: IdentityService,
     private readonly sessions: SessionService,
   ) {}
-  async register(body: RegisterDto, request: Request) {
+  async register(body: RegisterDto, response: Response) {
     // Public registration cannot grant administrator privileges.
     if (body.role !== UserRole.MEMBER)
       throw new BadRequestException('입력한 정보가 잘못되었습니다.');
     const password = await this.crypto.hash(body.password);
     try {
-      return await this.users.transaction(async (manager) => {
+      const created = await this.users.transaction(async (manager) => {
         if (await this.users.findByLoginId(manager, body.loginId, true))
           throw new ConflictException('이미 존재하는 회원입니다.');
         const user = manager.create(User, {
@@ -39,18 +36,10 @@ export class AuthService {
           password,
           lastLoginAt: new Date(),
           passwordChangedAt: new Date(),
-          accessToken: null,
-          refreshToken: null,
         });
-        await manager.save(User, user);
-        await this.identity.rotateTokens(user, true);
-        await this.users.save(
-          manager,
-          user,
-          this.crypto.expiresAt(user.refreshToken!),
-        );
-        return this.bindSession(manager, user, request);
+        return this.users.save(manager, user);
       });
+      return this.startSession(created, null, response);
     } catch (error) {
       if (
         error instanceof QueryFailedError &&
@@ -61,102 +50,78 @@ export class AuthService {
     }
   }
 
-  login(body: LoginDto, request: Request) {
-    return this.users.transaction(async (manager) => {
-      const user = await this.users.findByLoginId(manager, body.loginId);
-      if (!user || !(await this.crypto.matches(body.password, user.password)))
-        throw new UnauthorizedException('로그인 정보가 잘못되었습니다.');
-      await this.identity.rotateTokens(user, false);
-      user.lastLoginAt = new Date();
-      await this.users.save(
-        manager,
-        user,
-        this.crypto.expiresAt(user.refreshToken!),
-      );
-      return this.bindSession(manager, user, request);
-    });
-  }
-
-  logout(body: LoginDto, authorization?: string) {
-    return this.users.transaction(async (manager) => {
-      const user = await this.identity.authenticate(manager, authorization);
-      if (user.loginId !== body.loginId)
-        throw new ForbiddenException('권한이 없습니다.');
-      if (!(await this.crypto.matches(body.password, user.password)))
-        throw new UnauthorizedException('권한이 없습니다.');
-      user.accessToken = null;
-      user.refreshToken = null;
-      await this.users.save(manager, user);
-      return user.userId;
-    });
-  }
-
-  async me(request: Request) {
-    // Only express-session data loaded from Redis is trusted; Authorization is ignored.
-    const auth = request.session?.auth;
+  async login(body: LoginDto, response: Response) {
+    const credentials = await this.users.findCredentials(body.loginId);
     if (
-      !auth?.refreshToken ||
-      auth.expiresAt <= Date.now() ||
-      !/^[1-9][0-9]*$/.test(auth.userId)
+      !credentials ||
+      !(await this.crypto.matches(body.password, credentials.password))
     )
-      throw new UnauthorizedException('권한이 없습니다.');
-    let userId: number;
-    try {
-      userId = await this.crypto.verify(auth.refreshToken, 'refresh');
-    } catch {
-      throw new UnauthorizedException('권한이 없습니다.');
-    }
-    if (String(userId) !== auth.userId || userId > 2147483647)
-      throw new UnauthorizedException('권한이 없습니다.');
-    const token = auth.refreshToken;
-    return this.users.transaction(async (manager) => {
-      const user = await this.users.findById(manager, userId);
-      const session = await manager.findOne(UserRefreshSession, {
-        where: { userId },
-        lock: { mode: 'pessimistic_write' },
-      });
-      if (
-        !user ||
-        !session ||
-        session.redisSessionId !== request.sessionID ||
-        session.expiresAt.getTime() <= Date.now() ||
-        session.refreshToken !== token ||
-        user.refreshToken !== token
-      )
-        throw new UnauthorizedException('권한이 없습니다.');
-      user.accessToken = await this.crypto.issue(user.userId, 'access');
-      await this.users.save(manager, user);
-      return presentAuthenticatedUser(user);
-    });
-  }
-
-  private async bindSession(
-    manager: EntityManager,
-    user: User,
-    request: Request,
-  ) {
-    const previous = await manager.findOneBy(UserRefreshSession, {
-      userId: user.userId,
-    });
-    if (previous?.redisSessionId)
-      await this.sessions.revoke(previous.redisSessionId);
-    const expiresAt = this.crypto.expiresAt(user.refreshToken!);
-    await this.sessions.establishRefresh(
-      request,
-      user.userId,
-      user.refreshToken!,
-      expiresAt,
-    );
-    await manager.update(
-      UserRefreshSession,
-      { userId: user.userId },
-      {
-        redisSessionId: request.sessionID,
-        sessionIdHash: createHash('sha256')
-          .update(request.sessionID)
-          .digest('hex'),
+      throw new UnauthorizedException('로그인 정보가 잘못되었습니다.');
+    // Recheck the verified hash under lock before updating lastLoginAt.
+    const { authenticated, previousHash } = await this.users.transaction(
+      async (manager) => {
+        const user = await this.users.findByLoginId(manager, body.loginId);
+        if (
+          !user ||
+          user.userId !== credentials.userId ||
+          user.password !== credentials.password
+        )
+          throw new UnauthorizedException('로그인 정보가 잘못되었습니다.');
+        // Capture the expected session while the verified user row is locked.
+        // A delayed login must not take a fresh snapshot after another login wins.
+        const previous = await this.sessions.current(user.userId);
+        user.lastLoginAt = new Date();
+        return {
+          authenticated: await this.users.save(manager, user),
+          previousHash: previous?.sessionHash ?? null,
+        };
       },
     );
-    return presentAuthenticatedUser(user);
+    return this.startSession(authenticated, previousHash, response);
+  }
+
+  me(authorization?: string) {
+    return this.users.transaction(async (manager) =>
+      presentUserProfile(
+        await this.identity.authenticate(manager, authorization),
+      ),
+    );
+  }
+
+  async refresh(request: Request) {
+    const session = await this.sessions.fromCookie(request);
+    if (!(await this.users.findById(session.userId)))
+      throw new UnauthorizedException('권한이 없습니다.');
+    return this.crypto.issue(session);
+  }
+
+  private async startSession(
+    user: User,
+    previousHash: string | null,
+    response: Response,
+  ) {
+    const { session, id } = await this.sessions.establish(
+      user.userId,
+      previousHash,
+    );
+    // Wait for any concurrent credential change which captured the previous
+    // session before our Redis write. An unlocked read could see stale data.
+    const current = await this.users.transaction((manager) =>
+      this.users.findByLoginId(manager, user.loginId),
+    );
+    if (
+      !current ||
+      current.userId !== user.userId ||
+      current.password !== user.password ||
+      current.role !== user.role
+    ) {
+      await this.sessions.revoke(session);
+      throw new UnauthorizedException('권한이 없습니다.');
+    }
+    const tokens = await this.crypto.issue(session);
+    // A concurrent login or logout may have won while we were signing.
+    await this.sessions.requireActive(session.userId, session.sessionHash);
+    this.sessions.setCookie(response, session, id);
+    return { ...presentUserProfile(current), ...tokens };
   }
 }

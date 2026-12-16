@@ -1,12 +1,5 @@
-import 'express-session';
-
-declare module 'express-session' {
-  interface SessionData {
-    auth?: {
-      userId: string;
-      expiresAt: number;
-      rememberMe: boolean;
-      refreshToken?: string;
-    };
-  }
+export interface ActiveSession {
+  userId: number;
+  sessionHash: string;
+  expiresAt: number;
 }

@@ -2,7 +2,7 @@ import { LinkRedisSessions1797330000000 } from './migrations/1797330000000-LinkR
 import { AddSessionIdentifier1797321600000 } from './migrations/1797321600000-AddSessionIdentifier';
 import { AddEntityLifecycleColumns1797318000000 } from './migrations/1797318000000-AddEntityLifecycleColumns';
 import { User } from '../user/user.entity';
-import { UserRefreshSession } from '../auth/auth-session.entity';
+import { RedisAuth1797408000000 } from './migrations/1797408000000-RedisAuth';
 import { CreateUsers1797292800000 } from './migrations/1797292800000-CreateUsers';
 import { ConfigService } from '@nestjs/config';
 import type { TypeOrmModuleOptions } from '@nestjs/typeorm';
@@ -62,12 +62,13 @@ export function createDatabaseOptions(config: ConfigService) {
     connectTimeoutMS: 5000,
     extra: { idleTimeoutMillis: 30000 },
     autoLoadEntities: true,
-    entities: [User, UserRefreshSession],
+    entities: [User],
     migrations: [
       CreateUsers1797292800000,
       AddEntityLifecycleColumns1797318000000,
       AddSessionIdentifier1797321600000,
       LinkRedisSessions1797330000000,
+      RedisAuth1797408000000,
     ],
     synchronize: false,
     dropSchema: false,

@@ -1,3 +1,4 @@
+import { SessionService } from '../session/session.service';
 import {
   BadRequestException,
   ForbiddenException,
@@ -16,6 +17,7 @@ import type { UpdateUserDto } from './dto/user.dto';
 @Injectable()
 export class UserService {
   constructor(
+    private readonly sessions: SessionService,
     private readonly users: UserRepository,
     private readonly crypto: AuthCryptoService,
     private readonly identity: IdentityService,
@@ -42,9 +44,22 @@ export class UserService {
       return presentUserProfile(user);
     });
   }
-  update(rawUserId: string, body: UpdateUserDto, authorization?: string) {
+  async update(rawUserId: string, body: UpdateUserDto, authorization?: string) {
     const userId = this.parseUserId(rawUserId);
-    return this.users.transaction(async (manager) => {
+    let passwordHash: string | undefined;
+    if (body.password !== undefined) {
+      // Reject unauthorized work before hashing. Check again under lock below.
+      const session = await this.identity.identity(authorization);
+      const actor = await this.users.findById(session.userId);
+      if (!actor) throw new UnauthorizedException('권한이 없습니다.');
+      if (
+        actor.role !== UserRole.ADMIN &&
+        (actor.userId !== userId || body.role !== undefined)
+      )
+        throw new ForbiddenException('권한이 없습니다.');
+      passwordHash = await this.crypto.hash(body.password);
+    }
+    const result = await this.users.transaction(async (manager) => {
       const { actor, user } = await this.authorizedTarget(
         manager,
         userId,
@@ -58,34 +73,35 @@ export class UserService {
       if (body.name !== undefined) user.name = body.name;
       if (body.phone !== undefined) user.phone = body.phone;
       if (body.role !== undefined) user.role = body.role;
-      if (body.password !== undefined) {
-        user.password = await this.crypto.hash(body.password);
+      if (passwordHash !== undefined) {
+        user.password = passwordHash;
         user.passwordChangedAt = new Date();
       }
-      if (!credentialsChanged || !user.refreshToken)
-        return presentUserProfile(await manager.save(User, user));
-
-      await this.identity.rotateTokens(user, true);
-      return presentUserProfile(
-        await this.users.save(
-          manager,
-          user,
-          this.crypto.expiresAt(user.refreshToken!),
-        ),
-      );
+      const previous = credentialsChanged
+        ? await this.sessions.current(userId)
+        : null;
+      return {
+        profile: presentUserProfile(await this.users.save(manager, user)),
+        previous,
+      };
     });
+    await this.sessions.revoke(result.previous);
+    return result.profile;
   }
 
-  remove(rawUserId: string, authorization?: string) {
+  async remove(rawUserId: string, authorization?: string) {
     const userId = this.parseUserId(rawUserId);
-    return this.users.transaction(async (manager) => {
+    const previous = await this.users.transaction(async (manager) => {
       const { user } = await this.authorizedTarget(
         manager,
         userId,
         authorization,
       );
-      await this.users.softDelete(manager, user);
+      const session = await this.sessions.current(user.userId);
+      await manager.softDelete(User, { userId });
+      return session;
     });
+    await this.sessions.revoke(previous);
   }
 
   private parseUserId(rawUserId: string): number {
@@ -107,8 +123,8 @@ export class UserService {
       lock: { mode: 'pessimistic_write' },
     });
     const actor = rows.find((user) => user.userId === identity.userId);
-    if (!actor || actor.accessToken !== identity.token)
-      throw new UnauthorizedException('권한이 없습니다.');
+    await this.sessions.requireActive(identity.userId, identity.sessionHash);
+    if (!actor) throw new UnauthorizedException('권한이 없습니다.');
     if (actor.role !== UserRole.ADMIN && actor.userId !== userId)
       throw new ForbiddenException('권한이 없습니다.');
     const user = rows.find((user) => user.userId === userId);
