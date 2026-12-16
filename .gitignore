@@ -8,3 +8,6 @@ coverage/
 .env.*
 !.env.example
 !.env.*.example
+
+# Local seed ownership journal
+apps/be/.seed/
