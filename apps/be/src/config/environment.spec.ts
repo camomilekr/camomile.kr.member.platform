@@ -43,6 +43,7 @@ describe('Environment validation', () => {
     expect(validateEnvironment({ PORT: '3100', EXAMPLE: 'value' })).toEqual({
       NODE_ENV: 'development',
       PORT: 3100,
+      opsPolicy: {},
       LOGIN_MAX_FAILED_ATTEMPTS: 5,
       ratePolicy: ratePolicy({}),
       verificationPolicy: { ttl: 3600, resend: 60, resetTtl: 600, attempts: 5 },
@@ -174,4 +175,26 @@ describe('Verification settings', () => {
       /VERIFICATION|PASSWORD_RESET/,
     );
   });
+});
+
+it('only enables ops with an independent 32-byte hex key', () => {
+  const key = 'ab'.repeat(32);
+  expect(validateEnvironment({ OPS_API_KEY: key }).opsPolicy).toEqual({});
+  expect(() => validateEnvironment({ OPS_API_ENABLED: 'yes' })).toThrow(
+    'OPS_API_ENABLED',
+  );
+  const enabled = { OPS_API_ENABLED: 'true', OPS_API_KEY: key };
+  expect(validateEnvironment(enabled).opsPolicy.key).toBe(key);
+  for (const patch of [
+    { OPS_API_KEY: undefined },
+    { OPS_API_KEY: '' },
+    { OPS_API_KEY: key.slice(1) },
+    { OPS_API_KEY: 'x'.repeat(64) },
+    { JWT_SECRET: key },
+    { SESSION_SECRET: key },
+    { VERIFICATION_SECRET: key },
+  ])
+    expect(() => validateEnvironment({ ...enabled, ...patch })).toThrow(
+      'OPS_API_KEY',
+    );
 });

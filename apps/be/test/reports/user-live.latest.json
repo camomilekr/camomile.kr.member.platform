@@ -1,7 +1,7 @@
 {
-  "runId": "live-1797412001691-f3847262",
-  "completedAt": "2026-12-16T09:06:43.072Z",
-  "origin": "http://127.0.0.1:3001",
+  "runId": "live-1797427242565-cdf0a9e0",
+  "completedAt": "2026-12-16T13:20:44.398Z",
+  "origin": "http://127.0.0.1:60503",
   "database": "configured development PostgreSQL (real connection)",
   "failure500Method": "Temporary repository.save failure injection in this process only; restored after each case",
   "metadata": {
@@ -32,12 +32,12 @@
       }
     ]
   },
-  "total": 122,
-  "passed": 122,
+  "total": 128,
+  "passed": 128,
   "failed": 0,
   "fatal": null,
   "cleanup": {
-    "removed": 4,
+    "removed": 12,
     "remaining": 0
   },
   "results": [
@@ -63,6 +63,32 @@
     },
     {
       "name": "register / 200 / admin fixture initially MEMBER",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "name": "ops / in-flight list cannot acquire ADMIN visibility through a replacement session",
+      "passed": true
+    },
+    {
+      "name": "ops / in-flight detail cannot acquire ADMIN visibility through a replacement session",
+      "passed": true
+    },
+    {
+      "name": "ops / concurrent creation reserves one login ID without verification or session",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "name": "ops / revocation failure preserves MEMBER and retry invalidates only target credentials",
+      "passed": true
+    },
+    {
+      "name": "ops / delayed login with no previous session cannot inherit promoted authority",
+      "passed": true
+    },
+    {
+      "name": "ops / concurrent promotions revoke old credentials once and preserve subsequent login",
       "passed": true,
       "status": 200
     },

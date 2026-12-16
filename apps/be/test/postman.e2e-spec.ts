@@ -368,3 +368,82 @@ it('validates the login lock envelope and leaves variables intact', () => {
     '오류 응답 형식',
   );
 });
+
+it('stores operator workflow variables only after validating profile, role and authentication state', () => {
+  const [create, login, me, promote, relogin, check, demote] =
+    collection.item[8].item;
+  const profile = {
+    userId: 2,
+    loginId: 'admin@example.org',
+    role: 'ADMIN',
+    status: 'ACTIVE',
+    name: '테스트',
+    phone: '01012345678',
+    createdAt: metadata.expiresAt,
+    updatedAt: metadata.expiresAt,
+    deletedAt: null,
+  };
+  const initial = {
+    adminLoginId: profile.loginId,
+    targetUserId: '3',
+    adminUserId: 1,
+    adminAccessToken: 'previous',
+    targetAccessToken: 'previous',
+  };
+  const created = run(create, ok(profile), false, initial);
+  expect(created).toEqual({ failed: [], vars: { ...initial, adminUserId: 2 } });
+  const authenticated = run(
+    login,
+    ok({ ...active, ...profile }),
+    true,
+    created.vars,
+  );
+  expect(authenticated).toEqual({
+    failed: [],
+    vars: { ...created.vars, adminAccessToken: active.accessToken },
+  });
+  expect(run(me, ok(profile), false, authenticated.vars).failed).toEqual([]);
+  const target = { ...profile, userId: 3, loginId: 'other@example.org' };
+  const promoted = run(promote, ok(target), false, authenticated.vars);
+  expect(promoted).toEqual({
+    failed: [],
+    vars: { ...authenticated.vars, targetLoginId: target.loginId },
+  });
+  const renewed = run(
+    relogin,
+    ok({ ...active, ...target }),
+    true,
+    promoted.vars,
+  );
+  expect(renewed).toEqual({
+    failed: [],
+    vars: { ...promoted.vars, targetAccessToken: active.accessToken },
+  });
+  expect(run(check, ok(target), false, renewed.vars).failed).toEqual([]);
+  const released = run(
+    demote,
+    ok({ ...target, role: 'MEMBER' }),
+    false,
+    renewed.vars,
+  );
+  expect(released.failed).toEqual([]);
+  expect(released.vars).not.toHaveProperty('targetAccessToken');
+  for (const item of collection.item[8].item)
+    expect(
+      run(item, failure(401, 'UNAUTHORIZED'), false, initial).vars,
+    ).toEqual(initial);
+  for (const [item, data] of [
+    [create, profile],
+    [promote, target],
+  ] as const) {
+    for (const patch of [
+      { accessToken: 'unexpected' },
+      { role: 'MEMBER' },
+      { status: 'CREATED' },
+    ]) {
+      const invalid = run(item, ok({ ...data, ...patch }), false, initial);
+      expect(invalid.failed).toHaveLength(1);
+      expect(invalid.vars).toEqual(initial);
+    }
+  }
+});

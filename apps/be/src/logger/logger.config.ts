@@ -26,6 +26,7 @@ const sensitiveKeys = new Set([
   'sessionsecret',
   'clientsecret',
   'apikey',
+  'opsapikey',
 ]);
 
 function maskSensitiveValues(value: unknown, request = false): unknown {
@@ -46,6 +47,8 @@ function maskSensitiveValues(value: unknown, request = false): unknown {
   return value;
 }
 
+const isOps = (req: Request) => /^\/api\/ops(?:\/|$)/i.test(req.path);
+
 export const loggerOptions: Options = {
   level: process.env.LOG_LEVEL ?? 'info',
   // Serialize the request at completion, when its parsed body is available.
@@ -55,10 +58,11 @@ export const loggerOptions: Options = {
   serializers: {
     req: (req: Request) => ({
       ...stdSerializers.req(req),
-      url: req.originalUrl.split('?')[0],
-      query: maskSensitiveValues(req.query, true),
+      url: isOps(req) ? '/api/ops' : req.originalUrl.split('?')[0],
+      ...(isOps(req) ? { params: '[Redacted]' } : {}),
+      query: isOps(req) ? '[Redacted]' : maskSensitiveValues(req.query, true),
       headers: maskSensitiveValues(req.headers, true),
-      body: /^(?:\/api\/auth\/(?:activate|password)|\/api\/verification)(?:\/|$)/i.test(
+      body: /^(?:\/api\/auth\/(?:activate|password)|\/api\/verification|\/api\/ops)(?:\/|$)/i.test(
         req.path,
       )
         ? '[Redacted]'
@@ -67,7 +71,9 @@ export const loggerOptions: Options = {
     res: (res: LoggedResponse) => ({
       ...stdSerializers.res(res),
       headers: maskSensitiveValues(res.getHeaders()),
-      body: maskSensitiveValues(res[responseBody]),
+      body: isOps(res.req)
+        ? '[Redacted]'
+        : maskSensitiveValues(res[responseBody]),
     }),
     // Database errors can include password hashes in query parameters or failing rows.
     err: (error: Error) =>

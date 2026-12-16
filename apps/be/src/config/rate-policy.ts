@@ -1,5 +1,6 @@
 const defaults = {
   REGISTER: [5, 600],
+  OPS: [30, 60],
   LOGIN: [100, 60],
   REFRESH: [30, 60],
   INVALID_REFRESH: [30, 60],

@@ -96,6 +96,16 @@ describe('HTTP body logging (e2e)', () => {
     await app.close();
   });
 
+  it('redacts operator authorization, query keys and request bodies', async () => {
+    await request(app.getHttpServer())
+      .post('/api/ops/admins?opsApiKey=private-query')
+      .set('Authorization', 'ApiKey private-header')
+      .send({ password: 'private-password', extra: 'private-body' })
+      .expect(404);
+    expect(lines.join('')).not.toContain('private-');
+    expect(lastLog().req.headers.authorization).toBe('[Redacted]');
+  });
+
   it('omits activation and password recovery credentials from request and response logs', async () => {
     const payload = {
       verificationId: 'private-id',

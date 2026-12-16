@@ -12,6 +12,7 @@ const environmentFiles = {
 export interface EnvironmentVariables {
   NODE_ENV: keyof typeof environmentFiles;
   PORT: number;
+  opsPolicy: { key?: string };
   LOGIN_MAX_FAILED_ATTEMPTS: number;
   browserPolicy: ReturnType<typeof browserPolicy>;
   ratePolicy: ReturnType<typeof ratePolicy>;
@@ -63,6 +64,28 @@ export function validateEnvironment(config: Record<string, unknown>) {
   )
     throw new Error('LOGIN_MAX_FAILED_ATTEMPTS must be a positive integer');
 
+  const enabled = config.OPS_API_ENABLED ?? 'false';
+  if (enabled !== 'true' && enabled !== 'false')
+    throw new Error('OPS_API_ENABLED must be true or false');
+  const key = config.OPS_API_KEY;
+  const opsPolicy: EnvironmentVariables['opsPolicy'] = {};
+  if (enabled === 'true') {
+    if (
+      typeof key !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(key) ||
+      [
+        config.JWT_SECRET,
+        config.SESSION_SECRET,
+        config.VERIFICATION_SECRET,
+        config.BREVO_API_KEY,
+      ].includes(key)
+    )
+      throw new Error(
+        'OPS_API_KEY must be an independent 64-character hex key',
+      );
+    opsPolicy.key = key;
+  }
+
   const browser = browserPolicy(config);
   const secret = config.VERIFICATION_SECRET;
   if (secret !== undefined || environment === 'production') {
@@ -93,6 +116,7 @@ export function validateEnvironment(config: Record<string, unknown>) {
 
   return {
     ...config,
+    opsPolicy,
     browserPolicy: browser,
     verificationPolicy: verificationPolicy(config),
     ratePolicy: ratePolicy(config),

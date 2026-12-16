@@ -4,7 +4,7 @@ import { VerificationRepository } from '../src/verification/verification.reposit
 import { testMailbox, verificationStub } from './helpers/verification';
 import { AuthCryptoService } from '../src/auth/auth-crypto.service';
 import { ConfigService } from '@nestjs/config';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { SessionRedisService } from '../src/session/session-redis.service';
 import { createSessionStoreStub } from './session-store.stub';
 import { Test } from '@nestjs/testing';
@@ -17,7 +17,7 @@ import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { AppModule } from '../src/app.module';
-import { User } from '../src/user/user.entity';
+import { User, UserStatus } from '../src/user/user.entity';
 import { UserRepository } from '../src/user/user.repository';
 import { createTestDatabase } from './helpers/test-database';
 
@@ -561,6 +561,252 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       .send({ loginId, password });
   const count = (userId: number) => store.loginFailures(userId, 5, 'check');
 
+  describe('operator admin API', () => {
+    const path = '/api/ops/admins';
+    const key = randomBytes(32).toString('hex');
+    const authorization = 'ApiKey ' + key;
+    const admin = {
+      loginId: ' Admin+1@Example.com ',
+      password,
+      name: body.name,
+      phone: body.phone,
+    };
+    const post = () => request(app.getHttpServer()).post(path);
+    const create = (data: object = admin) =>
+      post().set('Authorization', authorization).send(data);
+    const promote = (id: number) =>
+      request(app.getHttpServer())
+        .put(path + '/' + id)
+        .set('Authorization', authorization);
+    const policy = () =>
+      app.get(ConfigService).getOrThrow<{ key?: string }>('opsPolicy');
+    beforeEach(() => {
+      policy().key = key;
+    });
+    afterEach(() => {
+      delete policy().key;
+    });
+
+    it('hides disabled endpoints and only accepts the dedicated Authorization scheme', async () => {
+      const missing = await request(app.getHttpServer())
+        .get('/api/ops/invalid')
+        .query({ opsApiKey: key })
+        .expect(404);
+      expect(JSON.stringify(missing.body).includes(key)).toBe(false);
+      delete policy().key;
+      await create()
+        .expect(404)
+        .expect((r) => expect(r.body.error.code).toBe('NOT_FOUND'));
+      await promote(1).expect(404);
+      policy().key = key;
+      const member = (await register()).body.data;
+      await post()
+        .query({ opsApiKey: key })
+        .send({ ...admin, apiKey: key })
+        .expect(401);
+      for (const value of [
+        'ApiKey ' + randomBytes(32).toString('hex'),
+        'Bearer ' + member.accessToken,
+        'ApiKey ' + member.accessToken,
+        'Bearer ' + key,
+      ]) {
+        const r = await post()
+          .set('Authorization', value)
+          .send(admin)
+          .expect(401);
+        expect(r.body.error.code).toBe('UNAUTHORIZED');
+        expect(JSON.stringify(r.body).includes(key)).toBe(false);
+      }
+      await users('').set('Authorization', authorization).expect(401);
+      await me(key).expect(401);
+    });
+
+    it('counts even rejected requests across both routes separately from login and fails closed', async () => {
+      const spy = jest
+        .spyOn(store, 'consume')
+        .mockRejectedValueOnce(new ServiceUnavailableException());
+      try {
+        await create().expect(503);
+      } finally {
+        spy.mockRestore();
+      }
+      for (let i = 0; i < 30; i++) await post().expect(401);
+      const r = await promote(1).expect(429);
+      expect(r.body.error.code).toBe('TOO_MANY_REQUESTS');
+      expect(Number(r.headers['retry-after'])).toBeGreaterThan(0);
+      await login(body.loginId, password).expect(401);
+    });
+
+    it('creates multiple active admins without verification or session and permits normal admin login', async () => {
+      for (const patch of [
+        { role: 'ADMIN' },
+        { role: 'MEMBER' },
+        { status: 'ACTIVE' },
+        { phone: 'x' },
+        { password: 'short' },
+        { loginId: 'invalid' },
+      ])
+        await create({ ...admin, ...patch }).expect(400);
+      const r = await create().expect(200);
+      const { userId, loginId } = r.body.data;
+      expect(r.body.data).toMatchObject({
+        loginId: 'admin+1@example.com',
+        role: 'ADMIN',
+        status: 'ACTIVE',
+      });
+      expect(Object.keys(r.body.data).sort()).toEqual([
+        'createdAt',
+        'deletedAt',
+        'loginId',
+        'name',
+        'phone',
+        'role',
+        'status',
+        'updatedAt',
+        'userId',
+      ]);
+      expect(r.headers['set-cookie']).toBeUndefined();
+      expect(await store.read(userId)).toBeNull();
+      expect(
+        await app
+          .get(VerificationRepository)
+          .current(userId, VerificationPurpose.ACCOUNT_ACTIVATION),
+      ).toBeNull();
+      expect(mailbox.codes.size).toBe(0);
+      const row = await db.manager.findOneByOrFail(User, { userId });
+      expect(row.password.startsWith('$argon2id$')).toBe(true);
+      expect(row.passwordChangedAt).toBeInstanceOf(Date);
+      expect(row.lastLoginAt).toBeNull();
+      await create({ ...admin, loginId, name: 'overwrite' }).expect(409);
+      expect(await db.manager.findOneByOrFail(User, { userId })).toEqual(row);
+      await create({ ...admin, loginId: 'second@example.com' }).expect(200);
+      const actor = (await login(loginId, password).expect(200)).body.data;
+      expect(actor.role).toBe('ADMIN');
+      const member = (await register()).body.data;
+      await request(app.getHttpServer())
+        .put('/api/users/' + member.userId)
+        .auth(actor.accessToken, { type: 'bearer' })
+        .send({ role: 'ADMIN' })
+        .expect(200);
+    });
+
+    it('rejects invalid ids, bodies, inactive and deleted targets and reserves deleted addresses', async () => {
+      await promote(0).expect(400);
+      await promote(1).send({ role: 'ADMIN' }).expect(400);
+      await promote(1).expect(404);
+      const { userId } = (await register()).body.data;
+      for (const status of [UserStatus.CREATED, UserStatus.PAUSED]) {
+        await db.manager.update(User, { userId }, { status });
+        const r = await promote(userId).expect(409);
+        expect(r.body.error.code).toBe('INVALID_ADMIN_TARGET');
+        expect((await db.manager.findOneByOrFail(User, { userId })).role).toBe(
+          'MEMBER',
+        );
+      }
+      await db.manager.softDelete(User, { userId });
+      await promote(userId).expect(404);
+      await create({ ...admin, loginId: body.loginId }).expect(409);
+    });
+
+    it('rolls back a failed revocation and safely retries without touching other sessions', async () => {
+      const first = await register();
+      const { userId, accessToken } = first.body.data;
+      const other = (await register('other@example.com')).body.data;
+      const before = await db.manager.findOneByOrFail(User, { userId });
+      const previous = await store.read(userId);
+      const spy = jest
+        .spyOn(store, 'revoke')
+        .mockRejectedValueOnce(new ServiceUnavailableException());
+      try {
+        const failed = await promote(userId).expect(503);
+        expect(failed.body.error.code).toBe('SERVICE_UNAVAILABLE');
+        expect(failed.body.data).toBeNull();
+        expect(await db.manager.findOneByOrFail(User, { userId })).toEqual(
+          before,
+        );
+        expect(await store.read(userId)).toEqual(previous);
+        await me(accessToken).expect(200);
+        await refresh(cookieOf(first)).expect(200);
+        await promote(userId).expect(200);
+        await me(accessToken).expect(401);
+        await refresh(cookieOf(first)).expect(401);
+        await me(other.accessToken).expect(200);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('rejects a delayed pre-promotion login and serializes simultaneous promotions', async () => {
+      const first = await register();
+      const { userId } = first.body.data;
+      const replace = store.replace.bind(store);
+      let entered!: () => void;
+      let resume!: () => void;
+      const waiting = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const gate = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      const spy = jest
+        .spyOn(store, 'replace')
+        .mockImplementationOnce(async (...args) => {
+          entered();
+          await gate;
+          return replace(...args);
+        });
+      const pending = login(body.loginId, password).then((r) => r);
+      try {
+        await waiting;
+        await Promise.all([
+          promote(userId).expect(200),
+          promote(userId).expect(200),
+        ]);
+        resume();
+        const delayed = await pending;
+        expect(delayed.status).toBe(401);
+        expect(delayed.headers['set-cookie']).toBeUndefined();
+        expect(await store.read(userId)).toBeNull();
+        const fresh = await login(body.loginId, password).expect(200);
+        expect(fresh.body.data.role).toBe('ADMIN');
+        await promote(userId).expect(200);
+        await me(fresh.body.data.accessToken).expect(200);
+        await refresh(cookieOf(fresh)).expect(200);
+      } finally {
+        resume();
+        await pending;
+        spy.mockRestore();
+      }
+    });
+
+    it('changes only role, revokes only the old target session and leaves repeated promotions untouched', async () => {
+      const first = await register();
+      const { userId, accessToken } = first.body.data;
+      const other = (await register('other@example.com')).body.data;
+      await login(body.loginId, 'wrong').expect(401);
+      const row = () => db.manager.findOneByOrFail(User, { userId });
+      const before = await row();
+      const r = await promote(userId).expect(200);
+      expect(r.headers['set-cookie']).toBeUndefined();
+      expect(r.body.data).not.toHaveProperty('accessToken');
+      expect(await row()).toEqual({
+        ...before,
+        role: 'ADMIN',
+        updatedAt: expect.any(Date),
+      });
+      expect(await count(userId)).toBe(1);
+      expect(await store.read(userId)).toBeNull();
+      await me(accessToken).expect(401);
+      await refresh(cookieOf(first)).expect(401);
+      await me(other.accessToken).expect(200);
+      const actor = (await login(body.loginId, password).expect(200)).body.data;
+      expect(actor.role).toBe('ADMIN');
+      const current = await row();
+      await promote(userId).expect(200);
+      expect(await row()).toEqual(current);
+      await me(actor.accessToken).expect(200);
+    });
+  });
   it('counts concurrent mismatches exactly once up to the lock and leaves the current session intact', async () => {
     const active = await register();
     const responses = await Promise.all(
