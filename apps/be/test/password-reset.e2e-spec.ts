@@ -166,6 +166,81 @@ describe('Password recovery', () => {
     if (redis) expect(await redis.client.ttl(failureKey())).toBe(-1);
   }
 
+  it.each([0, 4])(
+    'activates, signs in and preserves %i prior password failures',
+    async (failures) => {
+      const { verificationId } = (
+        await post('auth/register', member).expect(200)
+      ).body.data;
+      for (let i = 0; i < failures; i++) await login('wrong').expect(401);
+      const activated = await post('auth/activate', {
+        verificationId,
+        code: mailbox.codes.get(loginId),
+      }).expect(200);
+      expect(activated.body.data).toMatchObject({
+        result: 'AUTHENTICATED',
+        status: 'ACTIVE',
+      });
+      expect(activated.headers['set-cookie']).toBeDefined();
+      await me(activated.body.data.accessToken).expect(200);
+      expect(
+        (await db.manager.findOneByOrFail(User, { userId: 1 })).lastLoginAt,
+      ).toBeInstanceOf(Date);
+      expect(await failureCount()).toBe(failures || undefined);
+      await login(password).expect(200);
+      expect(await failureCount()).toBeUndefined();
+    },
+  );
+
+  it.each([false, true])(
+    'commits activation while locked and preserves any existing session (prior session %s)',
+    async (existing) => {
+      const { verificationId } = (
+        await post('auth/register', member).expect(200)
+      ).body.data;
+      const proof = { verificationId, code: mailbox.codes.get(loginId) };
+      const store = app.get(SessionRedisService);
+      // Migrated CREATED accounts may have a session and a previous login timestamp.
+      const lastLoginAt = existing ? new Date('2026-01-01T00:00:00Z') : null;
+      if (existing) {
+        await db.manager.update(User, 1, { lastLoginAt });
+        await store.replace(
+          {
+            userId: 1,
+            sessionHash: 'a'.repeat(64),
+            expiresAt: Date.now() + 60000,
+          },
+          null,
+        );
+      }
+      const prior = await store.read(1);
+      await lock();
+      const locked = await login(password).expect(403);
+      const issueJwt = jest.spyOn(app.get(AuthCryptoService), 'issue');
+      const response = await post('auth/activate', proof).expect(403);
+      expect(response.body).toEqual(locked.body);
+      expect(response.body.error.code).toBe('PASSWORD_LOCKED');
+      expect(response.body.data).toBeNull();
+      expect(response.headers['set-cookie']).toBeUndefined();
+      expect(issueJwt).not.toHaveBeenCalled();
+      expect(await store.read(1)).toEqual(prior);
+      expect(await failureCount()).toBe(5);
+      expect(await records.find(verificationId)).toBeNull();
+      expect(
+        (await post('auth/activate', proof).expect(400)).body.error.code,
+      ).toBe('VERIFICATION_EXPIRED');
+      const user = await db.manager.findOneByOrFail(User, { userId: 1 });
+      expect(user.status).toBe(UserStatus.ACTIVE);
+      expect(user.lastLoginAt).toEqual(lastLoginAt);
+      await reset(await issue()).expect(200);
+      expect(await failureCount()).toBeUndefined();
+      expect((await login(next).expect(200)).body.data).toMatchObject({
+        result: 'AUTHENTICATED',
+        status: 'ACTIVE',
+      });
+    },
+  );
+
   it.each(['ACTIVE', 'CREATED'])(
     'unlocks %s via recovery without changing status',
     async (status) => {

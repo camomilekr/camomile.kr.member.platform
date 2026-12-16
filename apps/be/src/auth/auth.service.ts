@@ -68,14 +68,14 @@ export class AuthService {
         // Existing development accounts may still have a pre-migration session.
         const previous = await this.sessions.current(user.userId);
         user.status = UserStatus.ACTIVE;
-        user.lastLoginAt = new Date();
         return {
           user: await this.users.save(manager, user),
           previousHash: previous?.sessionHash ?? null,
         };
       },
     );
-    return this.startSession(user, previousHash, response);
+    // A locked session attempt must not roll back the completed activation.
+    return this.startSession(user, previousHash, response, 'activation');
   }
 
   async resetPassword(token: string, newPassword: string) {
@@ -157,12 +157,7 @@ export class AuthService {
       await this.failures.check(authenticated.userId, 'success');
       return this.verification.begin(authenticated);
     }
-    return this.startSession(
-      authenticated,
-      previousHash,
-      response,
-      this.failures.limit,
-    );
+    return this.startSession(authenticated, previousHash, response, 'login');
   }
 
   me(authorization?: string) {
@@ -203,25 +198,32 @@ export class AuthService {
     user: User,
     previousHash: string | null,
     response: Response,
-    loginLimit?: number,
+    source: 'activation' | 'login',
   ) {
     const { session, id } = await this.sessions.establish(
       user.userId,
       previousHash,
-      loginLimit,
+      { limit: this.failures.limit, clearFailures: source === 'login' },
     );
     // Wait for any concurrent credential change which captured the previous
     // session before our Redis write. An unlocked read could see stale data.
-    const current = await this.users.transaction((manager) =>
-      this.users.findByLoginId(manager, user.loginId),
-    );
-    if (
-      !current ||
-      current.userId !== user.userId ||
-      current.password !== user.password ||
-      current.status !== UserStatus.ACTIVE ||
-      current.role !== user.role
-    ) {
+    const current = await this.users.transaction(async (manager) => {
+      const latest = await this.users.findByLoginId(manager, user.loginId);
+      if (
+        !latest ||
+        latest.userId !== user.userId ||
+        latest.password !== user.password ||
+        latest.status !== UserStatus.ACTIVE ||
+        latest.role !== user.role
+      )
+        return null;
+      if (source === 'activation') {
+        latest.lastLoginAt = new Date();
+        return this.users.save(manager, latest);
+      }
+      return latest;
+    });
+    if (!current) {
       await this.sessions.revoke(session);
       throw new UnauthorizedException('권한이 없습니다.');
     }

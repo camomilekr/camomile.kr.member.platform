@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import type { ActiveSession } from './session-data';
 import { passwordLocked } from './login-failure.service';
-import { SessionRedisService } from './session-redis.service';
+import { type LoginPolicy, SessionRedisService } from './session-redis.service';
 import { getSessionOptions, SESSION_COOKIE_NAME } from './session.options';
 
 const lifetimeSeconds = 30 * 24 * 60 * 60;
@@ -27,7 +27,7 @@ export class SessionService {
   async establish(
     userId: number,
     previousHash: string | null,
-    loginLimit?: number,
+    policy?: LoginPolicy,
   ) {
     const id = randomBytes(32).toString('base64url');
     const session = {
@@ -35,9 +35,8 @@ export class SessionService {
       sessionHash: digest(id),
       expiresAt: (Math.floor(Date.now() / 1000) + lifetimeSeconds) * 1000,
     };
-    const result = await this.redis.replace(session, previousHash, loginLimit);
-    if (result === 'locked' && loginLimit !== undefined)
-      throw passwordLocked(loginLimit);
+    const result = await this.redis.replace(session, previousHash, policy);
+    if (result === 'locked' && policy) throw passwordLocked(policy.limit);
     if (result !== true) throw new UnauthorizedException('권한이 없습니다.');
     return { session, id };
   }

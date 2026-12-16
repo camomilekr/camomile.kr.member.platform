@@ -10,6 +10,11 @@ import { createClient } from 'redis';
 import { getSessionOptions } from './session.options';
 import type { ActiveSession } from './session-data';
 
+export interface LoginPolicy {
+  limit: number;
+  clearFailures: boolean;
+}
+
 @Injectable()
 export class SessionRedisService
   implements OnModuleInit, OnApplicationShutdown
@@ -127,12 +132,12 @@ export class SessionRedisService
     });
   }
 
-  // Login must check the lock and clear the counter in the same operation as
-  // the session swap. Email activation passes no limit and leaves the counter alone.
+  // Both paths check the lock before swapping sessions. Only a successful
+  // password login clears failures, in the same atomic operation.
   async replace(
     session: ActiveSession,
     previousHash: string | null,
-    loginLimit?: number,
+    policy?: LoginPolicy,
   ) {
     const result = await this.run(() =>
       this.client.eval(
@@ -144,18 +149,19 @@ export class SessionRedisService
            return 0
          end
          redis.call('SET', KEYS[1], ARGV[2], 'PXAT', ARGV[3])
-         if KEYS[2] then redis.call('DEL', KEYS[2]) end
+         if KEYS[2] and ARGV[5] == '1' then redis.call('DEL', KEYS[2]) end
          return 1`,
         {
           keys: [
             this.prefix + session.userId,
-            ...(loginLimit ? [this.loginFailurePrefix + session.userId] : []),
+            ...(policy ? [this.loginFailurePrefix + session.userId] : []),
           ],
           arguments: [
             previousHash ?? '',
             JSON.stringify(session),
             String(session.expiresAt),
-            String(loginLimit ?? ''),
+            String(policy?.limit ?? ''),
+            policy?.clearFailures ? '1' : '0',
           ],
         },
       ),

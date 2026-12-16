@@ -317,7 +317,7 @@
                 }
               }
             },
-            "description": "가입 후 메일로 받은 6자리 verificationCode를 입력하세요."
+            "description": "가입 후 메일로 받은 6자리 verificationCode를 입력하세요. 403 PASSWORD_LOCKED도 이메일 인증은 완료된 상태입니다. 인증번호를 다시 제출하지 말고 08에서 비밀번호를 재설정하세요."
           },
           "event": [
             {
@@ -325,7 +325,16 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 403) pm.test('이메일 인증 완료 후 로그인 잠금', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response.status).to.eql(403);",
+                  "  pm.expect(response.data).to.eql(null);",
+                  "  pm.expect(response.error).to.be.an('object');",
+                  "  pm.expect(response.error.code).to.eql('PASSWORD_LOCKED');",
+                  "  pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false);",
+                  "  for (const key of ['verificationCode', 'verificationId', 'expiresAt', 'resendAvailableAt']) pm.collectionVariables.unset(key);",
+                  "});",
+                  "else pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
                   "  const response = pm.response.json();",
                   "  pm.expect(response).to.be.an('object');",
@@ -747,7 +756,7 @@
                 }
               }
             },
-            "description": "가입 후 메일로 받은 6자리 verificationCode를 입력하세요."
+            "description": "가입 후 메일로 받은 6자리 verificationCode를 입력하세요. 403 PASSWORD_LOCKED도 이메일 인증은 완료된 상태입니다. 인증번호를 다시 제출하지 말고 08에서 비밀번호를 재설정하세요."
           },
           "event": [
             {
@@ -755,7 +764,16 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 403) pm.test('이메일 인증 완료 후 로그인 잠금', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response.status).to.eql(403);",
+                  "  pm.expect(response.data).to.eql(null);",
+                  "  pm.expect(response.error).to.be.an('object');",
+                  "  pm.expect(response.error.code).to.eql('PASSWORD_LOCKED');",
+                  "  pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false);",
+                  "  for (const key of ['verificationCode', 'verificationId', 'expiresAt', 'resendAvailableAt']) pm.collectionVariables.unset(key);",
+                  "});",
+                  "else pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
                   "  const response = pm.response.json();",
                   "  pm.expect(response).to.be.an('object');",

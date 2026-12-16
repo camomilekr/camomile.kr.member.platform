@@ -265,7 +265,7 @@ Kubernetes 클러스터에서의 Pod 종료·트래픽 제외는 검증하지 �
 | ------ | ---------------------------- | ------------------------- | --------------------------------------------- |
 | POST   | `/api/auth/register`         | 없음                      | MEMBER 회원가입, 이메일 인증 대기             |
 | POST   | `/api/auth/login`            | 없음                      | 인증 재개, 로그인, 잠금 또는 정지 안내        |
-| POST   | `/api/auth/activate`         | 인증 요청 ID와 6자리 번호 | ACTIVE 전환 및 로그인                         |
+| POST   | `/api/auth/activate`         | 인증 요청 ID와 6자리 번호 | ACTIVE 전환 후 잠금이 없을 때만 자동 로그인   |
 | POST   | `/api/verification/resend`   | 인증 요청 ID              | 유효한 요청 교체 및 재발송                    |
 | POST   | `/api/auth/password/forgot`  | 없음                      | 이메일로 재설정 번호 요청                     |
 | POST   | `/api/auth/password/verify`  | 인증 요청 ID와 6자리 번호 | 일회용 resetToken 발급                        |
@@ -445,9 +445,13 @@ ADMIN은 `PUT /api/users/:userId`로 ACTIVE ↔ PAUSED만 전환합니다. 본�
 기존 Redis 연결에서 `member-platform:<NODE_ENV>:verification:` 아래 `current:ACCOUNT_ACTIVATION:<userId>`와 `request:<verificationId>`에 같은 절대 만료를 설정합니다.
 숫자 6자리 원문은 메일에만 사용합니다. 사용자·목적·요청별 HMAC과 발급 당시 자격 증명에 대한 별도 HMAC을 기록합니다. 메일에는 요청 ID를 넣지 않습니다.
 Lua로 재발송 시 요청과 번호를 교체하고, 검증 시 오답 횟수 갱신 또는 일회성 소비를 처리합니다. 번호를 바꿔도 누적 제한은 유지됩니다.
-인증 성공 후 회원 행을 잠그고 CREATED 및 발급 당시 자격 증명을 다시 확인합니다. 커밋 후 조건부 세션 교체와 쿠키 발급을 진행합니다.
+번호를 검증하고 소비한 뒤 회원 행을 잠그고 CREATED 및 발급 당시 자격 증명을 다시 확인합니다. ACTIVE 전환을 먼저 커밋한 후 Redis Lua에서 비밀번호 잠금 확인과 조건부 세션 교체를 함께 처리합니다. 이메일 인증은 비밀번호 연속 실패 횟수를 초기화하지 않습니다.
+
+- 비밀번호 실패 횟수가 잠금 기준 미만이면 자동 로그인하고 `lastLoginAt`을 갱신합니다. 200 AUTHENTICATED와 Access Token, 세션 쿠키를 반환합니다.
+- `LOGIN_MAX_FAILED_ATTEMPTS`에 도달했다면 403 PASSWORD_LOCKED를 반환합니다. 이메일 인증과 ACTIVE 전환은 완료됐습니다. 기존 세션과 `lastLoginAt`은 유지하고 새 세션·토큰·쿠키를 발급하지 않습니다. 비밀번호를 재설정한 뒤 다시 로그인하세요.
+
 실패 1~4회는 400 INVALID_VERIFICATION_CODE, 5회째·만료·교체·소비된 요청은 400 VERIFICATION_EXPIRED입니다. 대기시간이나 누적 한도 초과 시 429 및 Retry-After를 따르세요.
-활성화 메일 발송 실패 시 해당 요청만 폐기하고 503을 반환합니다. 가입을 반복하지 말고 로그인으로 복구하세요. 인증번호 소비 후 DB 저장 실패 시에도 로그인으로 다시 발급받습니다. 활성화 커밋 후 세션 생성에 실패했다면 다음 로그인에서 정상 인증할 수 있습니다.
+활성화 메일 발송 실패 시 해당 요청만 폐기하고 503을 반환합니다. 가입을 반복하지 말고 로그인으로 복구하세요. 인증번호 소비 후 DB 저장 실패 시에도 로그인으로 다시 발급받습니다. 활성화 커밋 후 저장소 장애로 세션 발급이 실패했다면 복구 후 로그인하세요.
 활성화·재발송 본문과 verificationId, codeHash, credentialBinding 및 VERIFICATION_SECRET은 로그에서 가립니다.
 
 ### 비밀번호 찾기와 변경 알림
@@ -495,7 +499,7 @@ await this.mail.send({
 ### 브라우저 인증 흐름
 
 회원가입과 로그인은 위 JSON 예시를 `Content-Type: application/json`으로 전송합니다.
-가입과 CREATED 로그인은 이메일 인증이 필요합니다. 활성화 성공과 ACTIVE 로그인은 공개 프로필 9개 필드에 result, Access Token과 UTC 만료 시각을 더해 반환합니다.
+가입과 CREATED 로그인은 이메일 인증이 필요합니다. 활성화 후 자동 로그인 또는 ACTIVE 회원의 일반 로그인이 성공하면 공개 프로필 9개 필드에 result, Access Token과 UTC 만료 시각을 더해 반환합니다.
 
 ```json
 {
@@ -667,7 +671,7 @@ MailService를 테스트 프로세스에서 대체하므로 --keep-running에서
 현재 76개 요청입니다. 가입·활성화는 수동 진행하세요. 실제 메일은 승인된 테스트 환경에서만 발송하고 자동 회귀에는 메일 대체가 적용된 E2E 또는 test:live를 사용하세요.
 
 1. Cookie Jar를 켜고 loginId와 otherLoginIdOverride에 서로 다른 테스트 수신 주소, passwordPlain과 newPasswordPlain에 전용 비밀번호를 입력하세요.
-2. 01에서 가입 후 메일의 6자리를 verificationCode에 넣고 활성화하세요. 두 번째 가입에도 같은 절차가 필요합니다. 07은 활성화 전 재개·재발송 전용입니다. 활성화 성공 시 userId·accessToken을 저장하고 두 번째 회원은 otherUserId를 저장합니다.
+2. 01에서 가입 후 메일의 6자리를 verificationCode에 넣고 활성화하세요. 두 번째 가입에도 같은 절차가 필요합니다. 07은 활성화 전 재개·재발송 전용입니다. 자동 로그인 성공 시 userId·accessToken을 저장하고 두 번째 회원은 otherUserId를 저장합니다. 활성화가 403 PASSWORD_LOCKED이면 소비된 인증 정보만 지웁니다. 08에서 비밀번호를 재설정하세요.
 3. 02~06을 순차 검증합니다. 04는 기존 ADMIN 설정 시에만 실행하며 해당 관리자의 이전 세션을 폐기합니다. 06은 첫 계정을 soft delete합니다. 두 번째 계정은 남습니다.
 4. 08은 별도 테스트 계정의 비밀번호를 바꿉니다. recoveryLoginId를 설정하고 찾기 요청 후 메일 번호를 resetCode에 입력하세요. 재발송은 선택 사항입니다. 번호 확인 후 newPasswordPlain을 확인하고 재설정을 실행하세요. 새 찾기 성공 시 이전 토큰·만료 시각·번호를 지우고 resetAccount에 정규화한 주소를 보관합니다. 찾기·재발송 실패 시 기존 값은 유지합니다. 주소가 바뀌면 후속 요청을 건너뛰므로 찾기부터 다시 진행하세요. 재설정 성공 시 임시 변수는 모두 제거됩니다. 직접 입력한 주소와 비밀번호는 사용 후 지우세요.
 5. 전용 서버에서 오류 폴더를 연속 실행하려면 RATE_REGISTER=30 등으로 조정하세요. 기본 설정에서는 429의 Retry-After를 따릅니다. 실행 후 비밀번호·인증번호·토큰·쿠키를 공유하지 마세요.

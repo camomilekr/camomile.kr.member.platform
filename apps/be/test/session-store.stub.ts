@@ -1,3 +1,4 @@
+import type { LoginPolicy } from '../src/session/session-redis.service';
 import type { ActiveSession } from '../src/session/session-data';
 
 // E2E override only. No in-memory fallback in the application.
@@ -59,13 +60,13 @@ export function createSessionStoreStub() {
     async replace(
       session: ActiveSession,
       previousHash: string | null,
-      loginLimit?: number,
+      policy?: LoginPolicy,
     ) {
-      if (loginLimit && (failures.get(session.userId) ?? 0) >= loginLimit)
+      if (policy && (failures.get(session.userId) ?? 0) >= policy.limit)
         return 'locked';
       if ((records.get(session.userId)?.sessionHash ?? null) !== previousHash)
         return false;
-      if (loginLimit) failures.delete(session.userId);
+      if (policy?.clearFailures) failures.delete(session.userId);
       records.set(session.userId, session);
       return true;
     },

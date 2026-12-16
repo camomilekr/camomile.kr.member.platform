@@ -224,6 +224,31 @@ it('keeps pending and authenticated login fields separate', () => {
   ).not.toHaveProperty('verificationId');
 });
 
+it.each(['01b 이메일 활성화', '06b 두 번째 회원 이메일 활성화'])(
+  'clears only consumed activation data on PASSWORD_LOCKED for %s',
+  (name) => {
+    const item = byName(name);
+    const locked = failure(
+      403,
+      'PASSWORD_LOCKED',
+      '비밀번호를 5회 연속 잘못 입력하여 로그인이 제한되었습니다. 비밀번호를 재설정해 주세요.',
+    );
+    const remaining = { ...original } as Record<string, unknown>;
+    for (const key of [
+      'verificationId',
+      'verificationCode',
+      'expiresAt',
+      'resendAvailableAt',
+    ])
+      delete remaining[key];
+    expect(run(item, locked)).toEqual({ failed: [], vars: remaining });
+    expect(run(item, locked, true).vars).toEqual(original);
+    const forbidden = run(item, failure(403, 'FORBIDDEN'));
+    expect(forbidden.failed).toHaveLength(1);
+    expect(forbidden.vars).toEqual(original);
+  },
+);
+
 it('only replaces the access token on a valid refresh response', () => {
   const refresh = byName('04 쿠키로 Access Token 갱신');
   expect(run(refresh, ok({ accessToken: active.accessToken })).vars).toEqual(
