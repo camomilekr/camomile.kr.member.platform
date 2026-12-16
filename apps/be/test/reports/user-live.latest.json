@@ -1,7 +1,7 @@
 {
-  "runId": "live-1797426733597-b3f931e2",
-  "completedAt": "2026-12-16T13:12:15.142Z",
-  "origin": "http://127.0.0.1:56529",
+  "runId": "live-1797427242565-cdf0a9e0",
+  "completedAt": "2026-12-16T13:20:44.398Z",
+  "origin": "http://127.0.0.1:60503",
   "database": "configured development PostgreSQL (real connection)",
   "failure500Method": "Temporary repository.save failure injection in this process only; restored after each case",
   "metadata": {
@@ -32,12 +32,12 @@
       }
     ]
   },
-  "total": 126,
-  "passed": 126,
+  "total": 128,
+  "passed": 128,
   "failed": 0,
   "fatal": null,
   "cleanup": {
-    "removed": 8,
+    "removed": 12,
     "remaining": 0
   },
   "results": [
@@ -65,6 +65,14 @@
       "name": "register / 200 / admin fixture initially MEMBER",
       "passed": true,
       "status": 200
+    },
+    {
+      "name": "ops / in-flight list cannot acquire ADMIN visibility through a replacement session",
+      "passed": true
+    },
+    {
+      "name": "ops / in-flight detail cannot acquire ADMIN visibility through a replacement session",
+      "passed": true
     },
     {
       "name": "ops / concurrent creation reserves one login ID without verification or session",

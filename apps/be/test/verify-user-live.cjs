@@ -384,6 +384,120 @@ async function main() {
       });
     } else {
       const auth = 'ApiKey ' + key;
+      for (const route of ['list', 'detail']) {
+        await test(`ops / in-flight ${route} cannot acquire ADMIN visibility through a replacement session`, async () => {
+          const input = fixture('ops-read-' + route);
+          const original = (await signupAndActivate(input)).body.data;
+          const hidden = fixture('hidden-' + route);
+          await register(hidden);
+          const hiddenId = (
+            await db.query('SELECT user_id FROM users WHERE login_id=$1', [
+              hidden.loginId,
+            ])
+          )[0].user_id;
+          const path =
+            route === 'list'
+              ? '/api/users?limit=100'
+              : '/api/users/' + hiddenId;
+          const normal = await http(path, undefined, bearer(original), 'GET');
+          if (route === 'list') {
+            assert.equal(normal.status, 200);
+            assert.ok(
+              normal.body.data.items.every((item) => item.status === 'ACTIVE'),
+            );
+            assert.equal(
+              normal.body.data.total,
+              Number(
+                (
+                  await db.query(
+                    "SELECT count(*) FROM users WHERE deleted_at IS NULL AND status='ACTIVE'",
+                  )
+                )[0].count,
+              ),
+            );
+          } else assert.equal(normal.status, 404);
+          const identity = app.get(
+            require('../dist/auth/identity.service').IdentityService,
+          );
+          const authenticateSession = identity.identity;
+          let entered;
+          let resume;
+          const waiting = new Promise((resolve) => {
+            entered = resolve;
+          });
+          const gate = new Promise((resolve) => {
+            resume = resolve;
+          });
+          let paused = false;
+          identity.identity = async (...args) => {
+            const session = await authenticateSession.apply(identity, args);
+            if (!paused && session.userId === original.userId) {
+              paused = true;
+              entered();
+              await gate;
+            }
+            return session;
+          };
+          const pending = http(path, undefined, bearer(original), 'GET');
+          try {
+            await waiting;
+            assert.equal(
+              (
+                await http(
+                  opsPath + '/' + original.userId,
+                  undefined,
+                  auth,
+                  'PUT',
+                )
+              ).status,
+              200,
+            );
+            const fresh = (await login(credentials(input))).body.data;
+            const current = await redis.read(original.userId);
+            resume();
+            const stale = await pending;
+            if (stale.status === 200) {
+              const exposed =
+                route === 'list'
+                  ? stale.body.data.items.some(
+                      (item) => item.userId === hiddenId,
+                    )
+                  : stale.body.data.userId === hiddenId;
+              console.log(
+                `READ_RACE_REPRO ${route} status=200 hiddenVisible=${exposed}`,
+              );
+            }
+            assert.equal(stale.status, 401);
+            assert.equal(stale.body.data, null);
+            assert.equal(stale.body.error.code, 'UNAUTHORIZED');
+            assert.deepEqual(await redis.read(original.userId), current);
+            const allowed = await http(path, undefined, bearer(fresh), 'GET');
+            assert.equal(allowed.status, 200);
+            if (route === 'list') {
+              assert.ok(
+                allowed.body.data.items.some(
+                  (item) => item.userId === hiddenId,
+                ),
+              );
+              assert.equal(
+                allowed.body.data.total,
+                Number(
+                  (
+                    await db.query(
+                      'SELECT count(*) FROM users WHERE deleted_at IS NULL',
+                    )
+                  )[0].count,
+                ),
+              );
+            } else assert.equal(allowed.body.data.userId, hiddenId);
+            await me(fresh);
+          } finally {
+            resume();
+            await pending;
+            identity.identity = authenticateSession;
+          }
+        });
+      }
       await test('ops / concurrent creation reserves one login ID without verification or session', async () => {
         const input = fixture('ops-admin');
         delete input.role;

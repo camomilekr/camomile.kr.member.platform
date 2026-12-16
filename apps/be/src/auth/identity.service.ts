@@ -19,10 +19,13 @@ export class IdentityService {
     return this.sessions.requireActive(claims.userId, claims.sessionHash);
   }
   async authenticate(manager: EntityManager, authorization?: string) {
-    const { userId } = await this.identity(authorization);
+    const { userId, sessionHash } = await this.identity(authorization);
     const actor = await manager.findOneBy(User, { userId });
     if (actor?.status !== UserStatus.ACTIVE)
       throw new UnauthorizedException('권한이 없습니다.');
+    // A concurrent role change can revoke this session before the account
+    // lookup observes its new authority. Recheck the original session only.
+    await this.sessions.requireActive(userId, sessionHash);
     return actor;
   }
 }
