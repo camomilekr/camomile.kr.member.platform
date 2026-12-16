@@ -19,12 +19,13 @@ export class DashboardGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext) {
     const http = context.switchToHttp();
-    const { userId } = await this.identity.identity(
+    const session = await this.identity.identity(
       http.getRequest<Request>().headers.authorization,
     );
-    const actor = await this.repository.actor(userId);
+    const actor = await this.repository.actor(session.userId);
     if (actor?.status !== UserStatus.ACTIVE)
       throw new UnauthorizedException('권한이 없습니다.');
+    await this.identity.revalidate(session);
     if (actor.role !== UserRole.ADMIN)
       throw new ForbiddenException('권한이 없습니다.');
     http.getResponse<Response>().setHeader('Cache-Control', 'no-store');

@@ -716,6 +716,10 @@ MEMBER는 본인만, ADMIN은 본인과 다른 사용자를 삭제할 수 있습
 
 ## Redis 세션 관리
 
+Dashboard와 공통 Bearer 인증은 DB 회원 조회 후 최초 요청의 userId·sessionHash를 Redis에서 재검증합니다. 그 사이 폐기·교체된 세션은 401, Redis 검사 장애는 503이며 새 로그인 세션을 삭제하지 않습니다. Dashboard 권한 확인용 회원 조회는 한 번입니다.
+
+`test/dashboard-session.e2e-spec.ts`는 G1~G7을 반복 검증합니다. 기본은 PGlite와 세션 대역입니다. `AUTH_TEST_REDIS_URL`과 `PR15_TEST_DATABASE_URL`을 함께 지정하면 실제 Redis와 PostgreSQL을 사용합니다. **PR15_TEST_DATABASE_URL은 이 테스트만 소유한 빈 전용 DB에만 지정하세요. 매 사례 전후 users를 초기화합니다.** 운영자 API는 이 브랜치에 포함하지 않으며, #14 승인본과의 임시 로컬 통합본에서만 `PR15_WITH_OPS=1`로 15-01~07을 실행합니다. 15-06 두 방향은 각각 독립 초기화합니다. 15-03은 보고 기준 시각만 고정하고 HTTP·SQL·인증을 유지합니다. 경합은 최초 인증 성공 후 DB 조회 전 신호로 정지·재개하며 임의 지연을 사용하지 않습니다. Redis 장애는 검사·폐기에 대한 예외 주입입니다.
+
 `SessionModule`은 `cookie-parser`로 서명 쿠키를 검증하고 `redis` 클라이언트로 직접 세션을 관리합니다.
 사용자별 키 `member-platform:<NODE_ENV>:active:<userId>`에 `userId`, 무작위 세션 ID의 SHA-256 해시인 `sessionHash`, 절대 만료 시각 `expiresAt`(Unix 밀리초)을 저장합니다.
 쿠키에만 사용자 번호와 32바이트 무작위 ID를 서명해 전달합니다. JWT나 JSON 응답에 쿠키용 ID를 넣지 않습니다.
