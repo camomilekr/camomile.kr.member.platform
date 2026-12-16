@@ -2,7 +2,7 @@ import { Store, type SessionData } from 'express-session';
 import { SessionRedisService } from '../src/session/session-redis.service';
 import { createSessionStoreStub } from './session-store.stub';
 import { Test } from '@nestjs/testing';
-import type { INestApplication } from '@nestjs/common';
+import { HttpException, type INestApplication } from '@nestjs/common';
 import { createHash } from 'node:crypto';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
@@ -332,15 +332,25 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     await me(cookieOf(response)).expect(401);
   });
 
-  it('profile/token updates keep the browser session bound to its newly rotated refreshToken', async () => {
+  it('profile changes preserve the access token and the Redis session', async () => {
     const response = await register();
-    await request(app.getHttpServer())
-      .put(`/api/users/${response.body.data.userId}`)
-      .set('Authorization', `Bearer ${response.body.data.accessToken}`)
-      .send({ name: '수정' })
+    const { userId, accessToken, refreshToken } = response.body.data;
+    const cookie = cookieOf(response);
+    const id = sessionIdOf(cookie);
+    const before = await readSession(id);
+    const changed = await request(app.getHttpServer())
+      .put('/api/users/' + userId)
+      .set('Authorization', 'Bearer ' + accessToken)
+      .send({ name: '수정', phone: '12345678' })
       .expect(200);
-    expect((await me(cookieOf(response)).expect(200)).body.data.name).toBe(
-      '수정',
+    expect(changed.headers['set-cookie']).toBeUndefined();
+    const profile = (await users('/' + userId, accessToken).expect(200)).body
+      .data;
+    expect(profile).toMatchObject({ name: '수정', phone: '12345678' });
+    expect(changed.body.data).toEqual(profile);
+    expect(await readSession(id)).toEqual(before);
+    expect((await me(cookie).expect(200)).body.data.refreshToken).toBe(
+      refreshToken,
     );
   });
 
@@ -388,20 +398,36 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       await users(`/${second.userId}`, first.accessToken).expect(200)
     ).body.data;
     expect(detail.userId).toBe(second.userId);
-    for (const profile of [...list.items, detail]) {
-      expect(profile).not.toHaveProperty('password');
-      expect(profile).not.toHaveProperty('accessToken');
-      expect(profile).not.toHaveProperty('refreshToken');
-    }
+    for (const profile of [...list.items, detail])
+      expect(Object.keys(profile).sort()).toEqual([
+        'createdAt',
+        'deletedAt',
+        'loginId',
+        'name',
+        'phone',
+        'role',
+        'updatedAt',
+        'userId',
+      ]);
     await request(app.getHttpServer())
       .put(`/api/users/${second.userId}`)
       .set('Authorization', `Bearer ${first.accessToken}`)
       .send({ name: '거부' })
-      .expect(401);
+      .expect(403)
+      .expect({
+        status: 403,
+        data: null,
+        error: { code: 'FORBIDDEN', message: '권한이 없습니다.' },
+      });
     await request(app.getHttpServer())
       .delete(`/api/users/${second.userId}`)
       .set('Authorization', `Bearer ${first.accessToken}`)
-      .expect(401);
+      .expect(403)
+      .expect({
+        status: 403,
+        data: null,
+        error: { code: 'FORBIDDEN', message: '권한이 없습니다.' },
+      });
   });
 
   it('paginates deterministically, excludes deleted users and returns detail 404', async () => {
@@ -452,6 +478,58 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       await users(path, 'invalid').expect(401);
       await users(path, response.body.data.refreshToken).expect(401);
       await users(path).set('Cookie', cookieOf(response)).expect(401);
+    }
+  });
+
+  it.each(['ECONNREFUSED', '08006', '57P01', 'ETIMEDOUT'])(
+    'maps database outages to a masked 503 (%s)',
+    async (code) => {
+      const spy = jest
+        .spyOn(app.get(UserRepository), 'transaction')
+        .mockRejectedValueOnce(
+          Object.assign(new Error('private host'), { code }),
+        );
+      try {
+        const response = await request(app.getHttpServer())
+          .post('/api/auth/login')
+          .send({ loginId: body.loginId, password })
+          .expect(503);
+        expect(response.body).toEqual({
+          status: 503,
+          data: null,
+          error: {
+            code: 'SERVICE_UNAVAILABLE',
+            message: '인증 저장소에 연결할 수 없습니다.',
+          },
+        });
+        expect(response.headers['cache-control']).toBe('no-store');
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+
+  it('preserves a 429 from the application in the common envelope', async () => {
+    const spy = jest
+      .spyOn(app.get(UserRepository), 'transaction')
+      .mockRejectedValueOnce(
+        new HttpException('요청 횟수를 초과했습니다.', 429),
+      );
+    try {
+      await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ loginId: body.loginId, password })
+        .expect(429)
+        .expect({
+          status: 429,
+          data: null,
+          error: {
+            code: 'TOO_MANY_REQUESTS',
+            message: '요청 횟수를 초과했습니다.',
+          },
+        });
+    } finally {
+      spy.mockRestore();
     }
   });
 

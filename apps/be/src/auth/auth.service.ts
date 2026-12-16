@@ -4,14 +4,14 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
-  NotFoundException,
+  ForbiddenException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { EntityManager, QueryFailedError } from 'typeorm';
 import { createHash } from 'node:crypto';
 import { User, UserRole } from '../user/user.entity';
 import { UserRepository } from '../user/user.repository';
-import { presentUser } from '../user/user.presenter';
+import { presentAuthenticatedUser } from '../user/user.presenter';
 import { AuthCryptoService } from './auth-crypto.service';
 import { IdentityService } from './identity.service';
 import { UserRefreshSession } from './auth-session.entity';
@@ -64,9 +64,8 @@ export class AuthService {
   login(body: LoginDto, request: Request) {
     return this.users.transaction(async (manager) => {
       const user = await this.users.findByLoginId(manager, body.loginId);
-      if (!user) throw new NotFoundException('로그인 정보가 잘못되었습니다.');
-      if (!(await this.crypto.matches(body.password, user.password)))
-        throw new UnauthorizedException('비밀번호가 잘못되었습니다.');
+      if (!user || !(await this.crypto.matches(body.password, user.password)))
+        throw new UnauthorizedException('로그인 정보가 잘못되었습니다.');
       await this.identity.rotateTokens(user, false);
       user.lastLoginAt = new Date();
       await this.users.save(
@@ -80,13 +79,10 @@ export class AuthService {
 
   logout(body: LoginDto, authorization?: string) {
     return this.users.transaction(async (manager) => {
-      const actor = await this.identity.authenticate(manager, authorization);
-      const user = await manager.findOneBy(User, { loginId: body.loginId });
-      if (!user) throw new NotFoundException('사용자가 존재하지 않습니다.');
-      if (
-        user.userId !== actor.userId ||
-        !(await this.crypto.matches(body.password, user.password))
-      )
+      const user = await this.identity.authenticate(manager, authorization);
+      if (user.loginId !== body.loginId)
+        throw new ForbiddenException('권한이 없습니다.');
+      if (!(await this.crypto.matches(body.password, user.password)))
         throw new UnauthorizedException('권한이 없습니다.');
       user.accessToken = null;
       user.refreshToken = null;
@@ -130,7 +126,7 @@ export class AuthService {
         throw new UnauthorizedException('권한이 없습니다.');
       user.accessToken = await this.crypto.issue(user.userId, 'access');
       await this.users.save(manager, user);
-      return presentUser(user);
+      return presentAuthenticatedUser(user);
     });
   }
 
@@ -161,6 +157,6 @@ export class AuthService {
           .digest('hex'),
       },
     );
-    return presentUser(user);
+    return presentAuthenticatedUser(user);
   }
 }

@@ -274,7 +274,7 @@ Kubernetes 클러스터에서의 Pod 종료·트래픽 제외는 검증하지 �
 
 정상 응답은 `{ status: 200, data: ..., error: null }`, 오류 응답은
 `{ status: HTTP상태, data: null, error: { code, message } }`입니다.
-비밀번호는 모든 응답에서 제외합니다. 사용자 목록·단건 응답에서는 accessToken과 refreshToken도 제외합니다.
+비밀번호는 모든 응답에서 제외합니다. 회원 목록·단건·수정 응답은 동일한 공개 프로필을 사용합니다.
 공개 회원가입은 `role: "MEMBER"`만 허용합니다. 최초 ADMIN은 신뢰할 수 있는 DB 관리 절차로 지정합니다.
 
 ### 비밀번호 입력과 저장
@@ -298,6 +298,66 @@ Kubernetes 클러스터에서의 Pod 종료·트래픽 제외는 검증하지 �
 memoryCost 19456 KiB, timeCost 2, parallelism 1, hashLength 32바이트로 생성한 PHC 문자열을 기존 `users.password`에 저장하고 `verify`로 대조합니다.
 추가 DB 마이그레이션은 없습니다. 네이티브 모듈이므로 대상 환경에서 루트 `pnpm install --frozen-lockfile`을 실행하세요.
 
+### 회원 응답과 오류 처리
+
+`GET /api/users`의 각 항목, `GET /api/users/:userId`와 `PUT /api/users/:userId`의 `data`는 아래 8개 필드만 반환합니다.
+관리자가 다른 회원을 수정할 때도 동일합니다. 비밀번호 변경일·마지막 로그인 시각·토큰·세션 정보는 포함하지 않습니다.
+
+```http
+PUT /api/users/1
+Authorization: Bearer <accessToken>
+Content-Type: application/json
+
+{"name":"김회원","phone":"01012345678"}
+```
+
+```json
+{
+  "status": 200,
+  "data": {
+    "userId": 1,
+    "loginId": "demo@example.com",
+    "name": "김회원",
+    "phone": "01012345678",
+    "role": "MEMBER",
+    "createdAt": "2026-12-15T00:00:00.000Z",
+    "updatedAt": "2026-12-16T00:00:00.000Z",
+    "deletedAt": null
+  },
+  "error": null
+}
+```
+
+이름·전화번호를 수정하거나 ADMIN이 기존과 같은 role을 보내면 **프로필만 갱신하고 기존 Access Token을 유지**하세요.
+수정 응답으로 인증 상태 전체를 덮어쓰면 토큰을 잃게 됩니다. 다른 회원의 수정 결과는 대상 회원 캐시에만 반영하세요.
+
+로그인 시 미가입 계정, 삭제 계정, 비밀번호 불일치에는 모두 아래와 같은 응답을 반환합니다.
+
+```json
+{
+  "status": 401,
+  "data": null,
+  "error": {
+    "code": "UNAUTHORIZED",
+    "message": "로그인 정보가 잘못되었습니다."
+  }
+}
+```
+
+| HTTP | error.code            | 클라이언트 처리                                                                                                            |
+| ---- | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 400  | BAD_REQUEST           | 요청 본문, 필드 형식, ID, 페이지 값을 확인합니다.                                                                          |
+| 401  | UNAUTHORIZED          | 로그인 실패 시 입력을 다시 확인합니다. 보호된 회원 API에서는 세션 복구를 한 번 시도하고 실패하면 로그인 화면을 표시합니다. |
+| 403  | FORBIDDEN             | 로그인 상태를 유지하고 권한 부족을 안내합니다. 토큰을 갱신하며 재시도하지 않습니다.                                        |
+| 404  | NOT_FOUND             | 접근 가능한 대상이 없거나 삭제되었습니다. 목록을 갱신합니다.                                                               |
+| 409  | CONFLICT              | 이미 가입했거나 삭제 이력으로 예약된 loginId입니다.                                                                        |
+| 429  | TOO_MANY_REQUESTS     | 재시도를 늦춥니다. 현재는 응답 형식만 지원하며 제한 적용은 후속 작업입니다.                                                |
+| 500  | INTERNAL_SERVER_ERROR | 예상하지 못한 서버 오류입니다. 처리 결과를 확인합니다.                                                                     |
+| 503  | SERVICE_UNAVAILABLE   | Redis 장애나 DB 연결 오류입니다. 로그아웃으로 단정하지 말고 잠시 뒤 다시 시도합니다.                                       |
+
+MEMBER가 타인의 정보를 수정·삭제하거나 본인 요청에 role을 포함하면 403입니다. 현재 로그아웃에서도 Bearer 사용자의 loginId와 요청 loginId가 다르면 대상의 존재 여부와 무관하게 403입니다.
+로그아웃에서 본인의 비밀번호 불일치는 401입니다.
+
 ### 회원 조회와 토큰
 
 사용자 목록의 `data`는 `{ items: [...], total, page, limit }`입니다.
@@ -308,7 +368,9 @@ memoryCost 19456 KiB, timeCost 2, parallelism 1, hashLength 32바이트로 생�
 JWT는 HS256 서명, issuer/audience, 종류, 만료를 검증하고 DB의 현재 accessToken과 대조합니다.
 권한은 DB의 현재 role을 사용합니다. accessToken은 1일, refreshToken은 30일입니다.
 로그인은 유효한 기존 refreshToken을 유지하고 누락·만료·검증 실패 시 교체합니다.
-사용자 수정 시 대상 사용자의 두 토큰을 교체하며 비밀번호 수정 시 `passwordChangedAt`도 갱신합니다.
+비밀번호를 바꾸거나 실제 role이 달라지면 기존 refreshToken이 있는 회원의 두 토큰을 서버에서 교체합니다. 로그아웃한 회원에게 새 토큰을 만들지 않습니다.
+비밀번호 변경 시 `passwordChangedAt`도 갱신합니다. 본인의 이전 Access Token은 무효가 되므로 유효한 쿠키로 `GET /api/auth/me`를 호출해 토큰을 받거나 다시 로그인하세요.
+현재 단계에서는 비밀번호·권한 변경 후에도 연결된 쿠키 세션이 유지됩니다.
 마지막 발급 accessToken만 유효하며 로그아웃·삭제·토큰 교체는 즉시 반영됩니다.
 refreshToken으로 accessToken을 재발급하는 별도 API는 제공하지 않습니다.
 
@@ -488,7 +550,7 @@ DB 연결을 중단하거나 다른 서버 프로세스에 실패를 주입하�
 
 1. `01 정상 흐름` → `02 오류 응답 검증` → `03 로그아웃·폐기 토큰 검증` → `05 인증 세션·사용자 조회` → `06 Soft delete` 순서로 실행하거나 컬렉션 전체를 Run 하세요.
 2. `passwordPlain` / `newPasswordPlain`에 입력한 원문을 JSON 문자열로 이스케이프하여 전송합니다.
-3. 회원가입·로그인·수정 성공 시 `userId`, `accessToken`, `refreshToken`을 자동 저장합니다.
+3. 회원가입·로그인 성공 시 `userId`, `accessToken`, `refreshToken`을 자동 저장합니다.
    비밀번호 변경 후 로그인·로그아웃은 변경한 비밀번호를 자동 사용합니다.
 4. 첫 회원가입을 다시 실행하면 기본값에서 새 이메일을 생성합니다. 고정 이메일은
    `autoGenerateLoginId=false`와 `loginId`를 설정하세요.
@@ -520,12 +582,12 @@ ADMIN 4개는 기본값에서 건너뜁니다. 500 및 서명된 만료 토큰�
 `DELETE /api/users/:userId`는 본문 없이 `Authorization: Bearer <accessToken>`으로 호출합니다.
 MEMBER는 본인만, ADMIN은 본인과 다른 사용자를 삭제할 수 있습니다.
 성공 응답은 `{ status: 200, data: {}, error: null }`입니다.
-잘못된 userId는 400, 토큰·권한 실패는 401, ADMIN의 삭제 대상 부재·기삭제는 404,
+잘못된 userId는 400, 토큰 실패는 401, 권한 부족은 403, ADMIN의 삭제 대상 부재·기삭제는 404,
 예상하지 못한 서버 오류는 500으로 공통 오류 응답을 반환합니다.
 
 삭제는 같은 트랜잭션에서 토큰 두 개를 NULL로 만들고 refresh 세션을 폐기한 뒤 `deletedAt`을 기록합니다.
 사용자 행은 남고 일반 TypeORM 조회에서는 자동 제외됩니다.
-삭제된 사용자는 로그인 404, 기존 토큰 인증 401이며 ADMIN 수정·삭제 대상에서도 404입니다.
+삭제된 사용자는 로그인과 기존 토큰 인증 모두 401이며 ADMIN 수정·삭제 대상에서도 404입니다.
 삭제된 이메일도 UNIQUE 제약을 유지하므로 재가입은 409입니다. 복구 API는 제공하지 않습니다.
 세션은 임시 자격 증명 기록이므로 로그아웃·회원 삭제 시 물리 삭제합니다.
 사용자 도메인 행의 soft delete와 세션의 자격 증명 폐기 정책은 구분합니다.

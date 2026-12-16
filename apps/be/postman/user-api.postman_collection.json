@@ -2,7 +2,7 @@
   "info": {
     "name": "Member Platform · Auth & Users API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "로컬 회원 API 수동·Runner 검증용 Postman Collection v2.1입니다.\n\n1. Import 후 Collection > Variables에서 baseUrl을 확인하세요(기본 http://127.0.0.1:3001).\n2. 별도 Environment 없이 01 → 02 → 03 → 05 → 06 폴더 순서로 실행하거나 컬렉션 전체를 Run 하세요.\n3. 01 폴더의 첫 회원가입을 다시 보내면 기본값에서 새 테스트 이메일을 생성합니다.\n4. passwordPlain/newPasswordPlain에는 15~128자 원문을 입력하세요. 로컬 테스트 외에는 HTTPS를 사용하세요.\n5. 정상 응답의 userId/accessToken/refreshToken은 자동 저장됩니다. 수정 후 토큰도 교체됩니다.\n6. 오류 요청에는 예상 HTTP 상태, data=null, error.code/message 검증이 포함됩니다.\n7. 04 ADMIN 폴더는 adminLoginId/adminPasswordPlain 설정 시에만 실행합니다. 기존 관리자 로그인은 그 계정의 이전 accessToken을 교체합니다.\n8. 이 컬렉션은 테스트 회원 2명을 생성합니다. 06 폴더는 본인 계정을 soft delete하며 두 번째 계정은 그대로 남습니다. 삭제된 행과 이메일은 보존됩니다.\n9. 500과 서명된 만료 JWT는 정상 공개 API만으로 의도적으로 만들 수 없어 컬렉션에서 제외합니다. test:live 스크립트에서 별도 검증합니다.\n10. 저장된 비밀번호·토큰이 포함된 실행 후 컬렉션/환경 파일을 외부 공유하지 마세요.\n\n공식 형식: https://schema.postman.com/json/collection/v2.1.0/collection.json\n스크립트 API: https://learning.postman.com/docs/tests-and-scripts/write-scripts/postman-sandbox-reference/pm-require/\n\n\n인증 경로: /api/auth/register, /api/auth/login, /api/auth/logout, GET /api/auth/me.\n사용자 경로: GET /api/users, GET/PUT/DELETE /api/users/:userId.\n05 폴더에서 세션 및 목록·단건 조회를, 06 폴더에서 soft delete를 검증합니다.\n\n사용자 단건/수정/삭제 URL은 /api/users/:userId이며 Path Variables에는 숫자 PK만 사용합니다. 환경 변수의 동명 userId가 이메일이어도 해당 값을 사용하지 않고 컬렉션에 저장된 PK를 직접 바인딩합니다. 숫자 ID가 없으면 전송 전에 오류로 알려줍니다.\n\n/me는 Authorization을 무시하고 Redis의 express-session.auth.refreshToken만 검증합니다. 쿠키는 member.sid이며 로그인/회원가입 후 자동 저장합니다. Redis 키가 없거나 refreshToken이 만료되면 401입니다.\n"
+    "description": "로컬 회원 API 수동·Runner 검증용 Postman Collection v2.1입니다.\n\n1. Import 후 Collection > Variables에서 baseUrl을 확인하세요(기본 http://127.0.0.1:3001).\n2. 별도 Environment 없이 01 → 02 → 03 → 05 → 06 폴더 순서로 실행하거나 컬렉션 전체를 Run 하세요.\n3. 01 폴더의 첫 회원가입을 다시 보내면 기본값에서 새 테스트 이메일을 생성합니다.\n4. passwordPlain/newPasswordPlain에는 15~128자 원문을 입력하세요. 로컬 테스트 외에는 HTTPS를 사용하세요.\n5. 회원가입·로그인 응답의 userId/accessToken/refreshToken을 저장합니다. 프로필 수정 시 토큰은 유지되고 비밀번호 변경 후에는 재로그인합니다.\n6. 오류 요청에는 예상 HTTP 상태, data=null, error.code/message 검증이 포함됩니다.\n7. 04 ADMIN 폴더는 adminLoginId/adminPasswordPlain 설정 시에만 실행합니다. 기존 관리자 로그인은 그 계정의 이전 accessToken을 교체합니다.\n8. 이 컬렉션은 테스트 회원 2명을 생성합니다. 06 폴더는 본인 계정을 soft delete하며 두 번째 계정은 그대로 남습니다. 삭제된 행과 이메일은 보존됩니다.\n9. 500과 서명된 만료 JWT는 정상 공개 API만으로 의도적으로 만들 수 없어 컬렉션에서 제외합니다. test:live 스크립트에서 별도 검증합니다.\n10. 저장된 비밀번호·토큰이 포함된 실행 후 컬렉션/환경 파일을 외부 공유하지 마세요.\n\n공식 형식: https://schema.postman.com/json/collection/v2.1.0/collection.json\n스크립트 API: https://learning.postman.com/docs/tests-and-scripts/write-scripts/postman-sandbox-reference/pm-require/\n\n\n인증 경로: /api/auth/register, /api/auth/login, /api/auth/logout, GET /api/auth/me.\n사용자 경로: GET /api/users, GET/PUT/DELETE /api/users/:userId.\n05 폴더에서 세션 및 목록·단건 조회를, 06 폴더에서 soft delete를 검증합니다.\n\n사용자 단건/수정/삭제 URL은 /api/users/:userId이며 Path Variables에는 숫자 PK만 사용합니다. 환경 변수의 동명 userId가 이메일이어도 해당 값을 사용하지 않고 컬렉션에 저장된 PK를 직접 바인딩합니다. 숫자 ID가 없으면 전송 전에 오류로 알려줍니다.\n\n/me는 Authorization을 무시하고 Redis의 express-session.auth.refreshToken만 검증합니다. 쿠키는 member.sid이며 로그인/회원가입 후 자동 저장합니다. Redis 키가 없거나 refreshToken이 만료되면 401입니다.\n"
   },
   "variable": [
     {
@@ -333,9 +333,7 @@
                   "    pm.expect(response.data.deletedAt).to.eql(null);",
                   "  }",
                   "});",
-                  "if (pm.response.code === 200) {",
-                  "for (const key of ['userId', 'accessToken', 'refreshToken']) pm.collectionVariables.set(key, response.data[key]);",
-                  "}"
+                  "pm.test('수정 결과는 공개 회원 정보만 포함', () => pm.expect(response.data).to.have.all.keys('userId','loginId','name','phone','role','createdAt','updatedAt','deletedAt'));"
                 ]
               }
             }
@@ -414,9 +412,9 @@
                   "  }",
                   "});",
                   "if (pm.response.code === 200) {",
-                  "for (const key of ['userId', 'accessToken', 'refreshToken']) pm.collectionVariables.set(key, response.data[key]);",
                   "pm.collectionVariables.set(\"currentPasswordPlain\", pm.variables.get(\"newPasswordPlain\"));",
-                  "}"
+                  "}",
+                  "pm.test('수정 결과는 공개 회원 정보만 포함', () => pm.expect(response.data).to.have.all.keys('userId','loginId','name','phone','role','createdAt','updatedAt','deletedAt'));"
                 ]
               }
             }
@@ -1169,7 +1167,7 @@
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
                   "const response = pm.response.json();",
                   "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"비밀번호가 잘못되었습니다.\"}}));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));",
                   "if (pm.response.code === 200) {",
                   "  const header = pm.response.headers.get(\"Set-Cookie\");",
                   "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
@@ -1180,7 +1178,7 @@
           ]
         },
         {
-          "name": "login 404 - 사용자 없음",
+          "name": "login 401 - 사용자 없음",
           "request": {
             "method": "POST",
             "header": [
@@ -1210,10 +1208,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
                   "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(404));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 404, \"data\": null, \"error\": {\"code\": \"NOT_FOUND\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1392,7 +1390,7 @@
           ]
         },
         {
-          "name": "logout 401 - 다른 사용자",
+          "name": "logout 403 - 다른 사용자",
           "request": {
             "method": "PUT",
             "header": [
@@ -1426,17 +1424,17 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
                   "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(403));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 403, \"data\": null, \"error\": {\"code\": \"FORBIDDEN\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "logout 404 - 사용자 없음",
+          "name": "logout 403 - 사용자 없음",
           "request": {
             "method": "PUT",
             "header": [
@@ -1470,10 +1468,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
                   "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(404));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 404, \"data\": null, \"error\": {\"code\": \"NOT_FOUND\", \"message\": \"사용자가 존재하지 않습니다.\"}}));"
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(403));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 403, \"data\": null, \"error\": {\"code\": \"FORBIDDEN\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
@@ -2064,7 +2062,7 @@
           ]
         },
         {
-          "name": "update 401 - 다른 MEMBER 수정",
+          "name": "update 403 - 다른 MEMBER 수정",
           "request": {
             "method": "PUT",
             "header": [
@@ -2122,17 +2120,17 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
                   "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(403));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 403, \"data\": null, \"error\": {\"code\": \"FORBIDDEN\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
           ]
         },
         {
-          "name": "update 401 - MEMBER 역할 변경",
+          "name": "update 403 - MEMBER 역할 변경",
           "request": {
             "method": "PUT",
             "header": [
@@ -2190,10 +2188,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
                   "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(403));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 403, \"data\": null, \"error\": {\"code\": \"FORBIDDEN\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
@@ -2861,7 +2859,8 @@
                   "    pm.expect(response.data.updatedAt).to.be.a('string');",
                   "    pm.expect(response.data.deletedAt).to.eql(null);",
                   "  }",
-                  "});"
+                  "});",
+                  "pm.test('수정 결과는 공개 회원 정보만 포함', () => pm.expect(response.data).to.have.all.keys('userId','loginId','name','phone','role','createdAt','updatedAt','deletedAt'));"
                 ]
               }
             }
@@ -2949,7 +2948,8 @@
                   "    pm.expect(response.data.updatedAt).to.be.a('string');",
                   "    pm.expect(response.data.deletedAt).to.eql(null);",
                   "  }",
-                  "});"
+                  "});",
+                  "pm.test('수정 결과는 공개 회원 정보만 포함', () => pm.expect(response.data).to.have.all.keys('userId','loginId','name','phone','role','createdAt','updatedAt','deletedAt'));"
                 ]
               }
             }
@@ -3218,7 +3218,7 @@
                   "if (pm.response.code === 200) {",
                   "  const profiles = response.data.items;",
                   "  pm.test(\"조회 결과에서 비밀번호·인증 토큰 제외\", () => {",
-                  "    for (const item of profiles) for (const field of [\"password\", \"accessToken\", \"refreshToken\"]) pm.expect(item).not.to.have.property(field);",
+                  "    for (const item of profiles) pm.expect(item).to.have.all.keys('userId','loginId','name','phone','role','createdAt','updatedAt','deletedAt');",
                   "  });",
                   "}"
                 ]
@@ -3288,7 +3288,7 @@
                   "if (pm.response.code === 200) {",
                   "  const profiles = [response.data];",
                   "  pm.test(\"조회 결과에서 비밀번호·인증 토큰 제외\", () => {",
-                  "    for (const item of profiles) for (const field of [\"password\", \"accessToken\", \"refreshToken\"]) pm.expect(item).not.to.have.property(field);",
+                  "    for (const item of profiles) pm.expect(item).to.have.all.keys('userId','loginId','name','phone','role','createdAt','updatedAt','deletedAt');",
                   "  });",
                   "}"
                 ]
@@ -3358,7 +3358,7 @@
                   "if (pm.response.code === 200) {",
                   "  const profiles = [response.data];",
                   "  pm.test(\"조회 결과에서 비밀번호·인증 토큰 제외\", () => {",
-                  "    for (const item of profiles) for (const field of [\"password\", \"accessToken\", \"refreshToken\"]) pm.expect(item).not.to.have.property(field);",
+                  "    for (const item of profiles) pm.expect(item).to.have.all.keys('userId','loginId','name','phone','role','createdAt','updatedAt','deletedAt');",
                   "  });",
                   "}"
                 ]
@@ -3633,7 +3633,7 @@
           ]
         },
         {
-          "name": "03 MEMBER가 다른 사용자 삭제 - 401",
+          "name": "03 MEMBER가 다른 사용자 삭제 - 403",
           "request": {
             "method": "DELETE",
             "header": [
@@ -3678,10 +3678,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
                   "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(403));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 403, \"data\": null, \"error\": {\"code\": \"FORBIDDEN\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
@@ -3808,7 +3808,7 @@
           ]
         },
         {
-          "name": "06 삭제된 계정 로그인 - 404",
+          "name": "06 삭제된 계정 로그인 - 401",
           "request": {
             "method": "POST",
             "header": [
@@ -3838,10 +3838,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
                   "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(404));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 404, \"data\": null, \"error\": {\"code\": \"NOT_FOUND\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));",
+                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));",
                   "if (pm.response.code === 200) {",
                   "  const header = pm.response.headers.get(\"Set-Cookie\");",
                   "  if (header) pm.collectionVariables.set(\"sessionCookie\", header.split(\";\")[0]);",
