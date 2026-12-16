@@ -1,10 +1,10 @@
+import { parseUserId } from '../common/validation/user-id';
 import { VerificationService } from '../verification/verification.service';
 import { DomainException } from '../common/api-response.filter';
 import { LoginFailureService } from '../session/login-failure.service';
 import { RateLimitService } from '../session/rate-limit.service';
 import { SessionService } from '../session/session.service';
 import {
-  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -45,7 +45,7 @@ export class UserService {
   }
 
   findOne(rawUserId: string, authorization?: string) {
-    const userId = this.parseUserId(rawUserId);
+    const userId = parseUserId(rawUserId);
     return this.users.transaction(async (manager) => {
       const actor = await this.identity.authenticate(manager, authorization);
       const user = await manager.findOneBy(
@@ -59,7 +59,7 @@ export class UserService {
     });
   }
   async update(rawUserId: string, body: UpdateUserDto, authorization?: string) {
-    const userId = this.parseUserId(rawUserId);
+    const userId = parseUserId(rawUserId);
     let passwordHash: string | undefined;
     if (body.password !== undefined) {
       // Reject unauthorized work before hashing. Check again under lock below.
@@ -140,7 +140,7 @@ export class UserService {
   }
 
   async remove(rawUserId: string, authorization?: string) {
-    const userId = this.parseUserId(rawUserId);
+    const userId = parseUserId(rawUserId);
     const { previous, loginId } = await this.users.transaction(
       async (manager) => {
         const { user } = await this.authorizedTarget(
@@ -158,12 +158,6 @@ export class UserService {
       this.failures.reset(userId),
       this.verification.invalidate(userId, loginId),
     ]);
-  }
-
-  private parseUserId(rawUserId: string): number {
-    if (!/^[1-9][0-9]*$/.test(rawUserId) || Number(rawUserId) > 2147483647)
-      throw new BadRequestException('입력한 정보가 잘못되었습니다.');
-    return Number(rawUserId);
   }
 
   private async authorizedTarget(

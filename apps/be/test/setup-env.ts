@@ -17,3 +17,5 @@ for (const key of Object.keys(process.env))
   if (key.startsWith('RATE_')) delete process.env[key];
 process.env.VERIFICATION_SECRET =
   'test-only-verification-secret-at-least-32-bytes';
+process.env.OPS_API_ENABLED = 'false';
+delete process.env.OPS_API_KEY;

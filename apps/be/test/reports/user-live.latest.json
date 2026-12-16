@@ -1,7 +1,7 @@
 {
-  "runId": "live-1797412001691-f3847262",
-  "completedAt": "2026-12-16T09:06:43.072Z",
-  "origin": "http://127.0.0.1:3001",
+  "runId": "live-1797421221628-4d9cd1e3",
+  "completedAt": "2026-12-16T11:40:22.984Z",
+  "origin": "http://127.0.0.1:56389",
   "database": "configured development PostgreSQL (real connection)",
   "failure500Method": "Temporary repository.save failure injection in this process only; restored after each case",
   "metadata": {
@@ -32,12 +32,12 @@
       }
     ]
   },
-  "total": 122,
-  "passed": 122,
+  "total": 124,
+  "passed": 124,
   "failed": 0,
   "fatal": null,
   "cleanup": {
-    "removed": 4,
+    "removed": 6,
     "remaining": 0
   },
   "results": [
@@ -63,6 +63,16 @@
     },
     {
       "name": "register / 200 / admin fixture initially MEMBER",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "name": "ops / concurrent creation reserves one login ID without verification or session",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "name": "ops / concurrent promotions revoke old credentials once and preserve subsequent login",
       "passed": true,
       "status": 200
     },

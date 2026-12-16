@@ -254,6 +254,35 @@ Kubernetes 클러스터에서의 Pod 종료·트래픽 제외는 검증하지 �
 참고: [Kubernetes Probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/),
 [NestJS Lifecycle events](https://docs.nestjs.com/v11/fundamentals/lifecycle-events)
 
+## 운영자 관리자 계정 관리
+
+Postman에서 필요할 때마다 ADMIN을 생성하거나 기존 회원을 승급합니다. 관리자 수나 기존 관리자 유무에 제한이 없습니다. 공개 가입은 계속 MEMBER·CREATED 전용입니다.
+
+### 서버 설정과 접근 제한
+
+- 기본값은 `OPS_API_ENABLED=false`, `OPS_API_KEY=`입니다. 개발은 서버의 `.env.dev`, 배포는 서버 비밀값 관리 기능이나 `.env.production`에 설정합니다. 환경별로 `openssl rand -hex 32`를 실행해 생성한 독립적인 64자리 16진수 키를 사용하세요. 키를 설정하고 `OPS_API_ENABLED=true`로 바꾼 뒤 BE를 재시작합니다. 잘못된 플래그나 활성화 시 키 누락·형식 오류·다른 인증 비밀값과의 중복은 기동 실패입니다.
+- 운영 환경에서는 HTTPS를 사용하세요. 공개 프록시에서 대소문자 변형을 포함한 `/api/ops/*`를 차단하고 VPN 또는 운영자 IP 허용 목록을 적용한 내부 경로에서만 전달하세요. BE 포트로 직접 우회할 수 없도록 방화벽을 설정하고 `TRUST_PROXY_HOPS`를 실제 프록시 수에 맞춥니다.
+- 키는 두 요청의 `Authorization: ApiKey {{opsApiKey}}` 헤더에서만 사용합니다. 회원 JWT·세션으로 대체할 수 없으며 회원 API에서도 키를 사용할 수 없습니다. URL·쿼리·본문·Git·FE 번들·`VITE_*`에 넣지 마세요. 프록시에서도 인증 헤더와 본문을 기록하지 마세요. 서버는 운영자 요청·응답 본문을 가리고 생성·실제 승급 커밋 시 Pino에 시각, 작업, userId, 결과를 남깁니다.
+- 사용 후 `OPS_API_ENABLED=false`로 바꾸고 키를 제거한 뒤 모든 BE 인스턴스를 재시작하세요. 이미 생성된 계정과 부여한 권한은 유지됩니다. 키가 노출되면 즉시 비활성화하고 새 키로 교체하세요.
+
+| 요청                          | 입력과 동작                                                                                                                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /api/ops/admins`        | JSON으로 `loginId`, `password`, `name`, `phone`만 보냅니다. 가입과 동일한 이메일 정규화, 15~128자 비밀번호, Argon2id를 적용합니다. 이메일 인증 없이 ADMIN·ACTIVE로 생성합니다. |
+| `PUT /api/ops/admins/:userId` | 본문 없이 숫자 ID로 호출합니다. ACTIVE MEMBER의 role만 ADMIN으로 변경합니다. 기존 ADMIN은 상태와 세션을 그대로 유지하고 200을 반환합니다.                                      |
+
+두 요청은 성공 시 200과 `{ status: 200, data: 공개 프로필, error: null }`을 반환합니다. 자동 로그인이나 JWT·쿠키 발급은 없습니다. 실제 승급 시 DB 커밋 후 대상의 기존 세션만 폐기하며 로그인 실패 횟수는 유지합니다. 이전 토큰으로 인증할 수 없으므로 재로그인하세요.
+
+입력 오류는 400 BAD_REQUEST, 키 누락·불일치는 401 UNAUTHORIZED, 비활성 기능·없는 회원·탈퇴 회원은 404 NOT_FOUND입니다. 탈퇴 포함 이메일 중복은 409 CONFLICT, CREATED·PAUSED MEMBER는 409 INVALID_ADMIN_TARGET입니다. 각각 이메일 활성화 또는 정지 해제 후 다시 시도하세요.
+
+활성화 시 두 요청은 인증 실패를 포함해 IP별로 `RATE_OPS=30`, `RATE_OPS_SECONDS=60` 한도를 공유합니다. 로그인과 별도이며 초과 시 429 TOO_MANY_REQUESTS와 Retry-After(초)를 반환합니다. 인증 저장소 장애는 503 SERVICE_UNAVAILABLE입니다. 커밋 후 세션 폐기에 실패하면 이미 승급됐을 수 있습니다. 재호출은 기존 ADMIN 세션을 폐기하지 않으므로 저장소 복구 후 계정 상태를 확인하고 다시 로그인해 세션을 교체하세요.
+
+### Postman 09 폴더
+
+1. [컬렉션](postman/user-api.postman_collection.json)을 가져와 신뢰하는 `baseUrl`과 서버의 `appOrigin`을 확인합니다. `opsApiKey`, `adminPassword`, `targetPassword`는 Postman Environment의 로컬 비밀값으로만 설정하세요. 공유하거나 내보내지 마세요. 04 폴더의 `adminPasswordPlain`과 구분합니다.
+2. `adminLoginId`, `adminName`, `adminPhone`을 입력하고 01 생성 → 02 로그인 → 03 본인 확인을 실행합니다. 성공 시 `adminUserId`, `adminAccessToken`이 저장됩니다.
+3. 별도 ACTIVE MEMBER의 숫자 `targetUserId`를 확인한 뒤 04 승급 → 05 해당 회원 비밀번호로 재로그인 → 06 권한 확인을 실행합니다. 04에서 저장한 `targetLoginId`와 05의 `targetAccessToken`을 사용합니다. 오류 시 기존 변수가 유지되므로 실패하면 중단하고 대상을 다시 확인하세요.
+4. 권한을 해제하려면 07을 실행합니다. 기존 ADMIN의 Bearer 토큰으로 `PUT /api/users/:userId`에 `{"role":"MEMBER"}`를 보냅니다. 대상은 다시 로그인해야 합니다. 실습 후 저장된 토큰·비밀번호·키·쿠키를 정리하세요.
+
 ## 인증 및 사용자 API
 
 `AuthModule`은 `src/auth/`의 회원가입·로그인·이메일 활성화·비밀번호 찾기·로그아웃·토큰 갱신·본인 조회를 담당합니다.
@@ -281,7 +310,7 @@ Kubernetes 클러스터에서의 Pod 종료·트래픽 제외는 검증하지 �
 정상 응답은 `{ status: 200, data: ..., error: null }`, 오류 응답은
 `{ status: HTTP상태, data: null, error: { code, message } }`입니다.
 비밀번호는 모든 응답에서 제외합니다. 회원 목록·단건·수정 응답은 동일한 공개 프로필을 사용합니다.
-공개 회원가입은 `role: "MEMBER"`만 허용합니다. 최초 ADMIN은 신뢰할 수 있는 DB 관리 절차로 지정합니다.
+공개 회원가입은 `role: "MEMBER"`만 허용합니다. 관리자 생성과 승급은 [운영자 API](#운영자-관리자-계정-관리)를 사용합니다.
 
 ### 브라우저 보호와 요청 제한
 
@@ -647,6 +676,8 @@ Jest에서 PGlite를 로드하기 위해 E2E 스크립트에 `--experimental-vm-
 ```bash
 # apps/be에서 실행합니다. 먼저 build 및 migration:run을 완료해야 합니다.
 pnpm test:live
+# 격리 환경에서만 일시적으로 활성화해 동시 생성·승급 및 세션 폐기까지 검사합니다.
+OPS_API_ENABLED=true OPS_API_KEY="$(openssl rand -hex 32)" pnpm test:live
 # 검증 완료 후 같은 Nest 서버를 127.0.0.1:3001에서 유지하려면
 pnpm test:live --keep-running
 # 포트를 변경하려면
@@ -666,9 +697,9 @@ MailService를 테스트 프로세스에서 대체하므로 --keep-running에서
 ### Postman 컬렉션
 
 [User API 컬렉션](postman/user-api.postman_collection.json)을 Postman의 **Import**로 가져오세요.
-별도 Environment 파일은 필요하지 않습니다. 컬렉션의 **Variables**에서 `baseUrl`을 확인하세요.
+01~08은 별도 Environment 파일 없이 사용할 수 있습니다. 컬렉션의 **Variables**에서 `baseUrl`을 확인하세요.
 기본 주소는 `http://127.0.0.1:3001`입니다. `appOrigin`을 BE의 APP_ORIGIN에 맞추세요.
-현재 76개 요청입니다. 가입·활성화는 수동 진행하세요. 실제 메일은 승인된 테스트 환경에서만 발송하고 자동 회귀에는 메일 대체가 적용된 E2E 또는 test:live를 사용하세요.
+현재 83개 요청입니다. 09 폴더는 [별도 설정](#postman-09-폴더) 후 선택적으로 실행합니다. 가입·활성화는 수동 진행하세요. 실제 메일은 승인된 테스트 환경에서만 발송하고 자동 회귀에는 메일 대체가 적용된 E2E 또는 test:live를 사용하세요.
 
 1. Cookie Jar를 켜고 loginId와 otherLoginIdOverride에 서로 다른 테스트 수신 주소, passwordPlain과 newPasswordPlain에 전용 비밀번호를 입력하세요.
 2. 01에서 가입 후 메일의 6자리를 verificationCode에 넣고 활성화하세요. 두 번째 가입에도 같은 절차가 필요합니다. 07은 활성화 전 재개·재발송 전용입니다. 자동 로그인 성공 시 userId·accessToken을 저장하고 두 번째 회원은 otherUserId를 저장합니다. 활성화가 403 PASSWORD_LOCKED이면 소비된 인증 정보만 지웁니다. 08에서 비밀번호를 재설정하세요.

@@ -2,6 +2,7 @@ import {
   ArgumentsHost,
   Catch,
   HttpException,
+  NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { BaseExceptionFilter, HttpAdapterHost } from '@nestjs/core';
@@ -43,6 +44,7 @@ export class DomainException extends HttpException {
       | 'VERIFICATION_EXPIRED'
       | 'INVALID_RESET_TOKEN'
       | 'INVALID_VERIFICATION_CODE'
+      | 'INVALID_ADMIN_TARGET'
       | 'INVALID_STATUS_TRANSITION'
       | 'PASSWORD_LOCKED'
       | 'ACCOUNT_PAUSED',
@@ -60,7 +62,7 @@ export class ApiResponseFilter extends BaseExceptionFilter {
   }
   catch(exception: unknown, host: ArgumentsHost) {
     const request = host.switchToHttp().getRequest<Request>();
-    if (!/^\/api\/(?:auth|users|verification)(?:\/|$)/.test(request.path))
+    if (!/^\/api\/(?:auth|users|verification|ops)(?:\/|$)/i.test(request.path))
       return super.catch(exception, host);
     if (
       !(exception instanceof HttpException) &&
@@ -69,6 +71,13 @@ export class ApiResponseFilter extends BaseExceptionFilter {
       exception = new ServiceUnavailableException(
         '인증 저장소에 연결할 수 없습니다.',
       );
+    // Nest's fallback 404 includes the raw URL, including any query string.
+    if (
+      /^\/api\/ops(?:\/|$)/i.test(request.path) &&
+      exception instanceof NotFoundException &&
+      exception.message.startsWith('Cannot ')
+    )
+      exception = new NotFoundException();
     if (exception instanceof RateLimitException)
       host
         .switchToHttp()

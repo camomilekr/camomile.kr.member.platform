@@ -195,6 +195,8 @@ MEMBER는 ACTIVE 회원만, ADMIN은 CREATED·ACTIVE·PAUSED 회원을 조회합
 5차 마이그레이션은 기존 회원도 CREATED로 설정합니다. 이메일 전체를 trim 후 소문자로 변환하며 탈퇴 계정을 포함한 중복이 있으면 중단합니다. [사용자 API 안내](apps/be/README.md#인증-및-사용자-api)를 참고하세요.
 Docker·Kubernetes 배포 설정은 구현하지 않았습니다.
 
+[운영자 관리자 계정 관리](apps/be/README.md#운영자-관리자-계정-관리)는 기본 비활성입니다. 서버에 독립적인 `OPS_API_KEY`와 `OPS_API_ENABLED=true`를 설정하고 재시작하면 Postman 09에서 `POST /api/ops/admins`로 생성하거나 `PUT /api/ops/admins/:userId`로 승급할 수 있습니다. 실제 권한 변경 후 대상은 다시 로그인해야 합니다. 키를 FE나 `VITE_*`에 넣지 마세요.
+
 [Frontend 연동 가이드](apps/be/docs/frontend-integration.md)에서 14개 API의 요청·응답, 인증 복구 및 프록시 예시를 확인하세요.
 화면은 `/api` 상대경로를 사용합니다. Vite·Nginx·Ingress는 경로를 유지하며 실제 설정은 별도 작업입니다.
 BE의 `APP_ORIGIN`은 개발 기본 `http://127.0.0.1:5173`, production 필수입니다. `CORS_ALLOWED_ORIGINS`는 기본 비활성입니다.

@@ -373,6 +373,71 @@ async function main() {
       ['ADMIN', admin.userId, admin.loginId],
     );
 
+    const opsPath = '/api/ops/admins';
+    const { key } = config.getOrThrow('opsPolicy');
+    if (!key) {
+      await test('ops / disabled by default', async () => {
+        const r = await http(opsPath, {});
+        assert.equal(r.status, 404);
+        assert.equal(r.body.error.code, 'NOT_FOUND');
+        return r;
+      });
+    } else {
+      const auth = 'ApiKey ' + key;
+      await test('ops / concurrent creation reserves one login ID without verification or session', async () => {
+        const input = fixture('ops-admin');
+        delete input.role;
+        const pair = await Promise.all([
+          http(opsPath, input, auth),
+          http(opsPath, input, auth),
+        ]);
+        assert.deepEqual(pair.map((r) => r.status).sort(), [200, 409]);
+        const created = pair.find((r) => r.status === 200);
+        const profile = created.body.data;
+        assertProfile(profile);
+        assert.equal(profile.role, 'ADMIN');
+        assert.equal(profile.status, 'ACTIVE');
+        assert.equal(created.cookie, undefined);
+        assert.equal(sent.has(input.loginId), false);
+        assert.equal(await redis.read(profile.userId), null);
+        assert.equal((await login(credentials(input))).body.data.role, 'ADMIN');
+        return created;
+      });
+      await test('ops / concurrent promotions revoke old credentials once and preserve subsequent login', async () => {
+        const target = (await signupAndActivate(fixture('ops-target'))).body
+          .data;
+        const promote = () =>
+          expectHttp(
+            opsPath + '/' + target.userId,
+            undefined,
+            200,
+            undefined,
+            auth,
+            'PUT',
+          );
+        await expectHttp(
+          opsPath,
+          {},
+          401,
+          messages.unauthorized,
+          bearer(target),
+        );
+        const [first, second] = await Promise.all([promote(), promote()]);
+        assertProfile(first.body.data);
+        assert.equal(first.body.data.role, 'ADMIN');
+        assert.deepEqual(first.body, second.body);
+        assert.equal(first.cookie, undefined);
+        assert.equal(second.cookie, undefined);
+        await me(target, 401);
+        await me(a);
+        const renewed = (await login(credentials(target))).body.data;
+        assert.equal(renewed.role, 'ADMIN');
+        await promote();
+        await me(renewed);
+        return first;
+      });
+    }
+
     const initialCookie = sessionCookies.get(a.loginId);
     sessionHashForTests = jwt.decode(a.accessToken).sessionHash;
     await test('activate / 15 min JWT, Argon2id and 30 day Redis session', async () => {
