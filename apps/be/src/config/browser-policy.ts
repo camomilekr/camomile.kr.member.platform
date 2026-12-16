@@ -17,7 +17,7 @@ function origin(value: unknown, key: string) {
 export function browserPolicy(config: Record<string, unknown>) {
   const app = origin(
     config.APP_ORIGIN ??
-      (config.NODE_ENV === 'production' ? undefined : 'http://localhost:5173'),
+      (config.NODE_ENV === 'production' ? undefined : 'http://127.0.0.1:5173'),
     'APP_ORIGIN',
   );
   const raw = config.CORS_ALLOWED_ORIGINS ?? '';

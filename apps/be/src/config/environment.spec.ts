@@ -44,7 +44,7 @@ describe('Environment validation', () => {
       NODE_ENV: 'development',
       PORT: 3100,
       ratePolicy: ratePolicy({}),
-      browserPolicy: { app: 'http://localhost:5173', cors: [] },
+      browserPolicy: { app: 'http://127.0.0.1:5173', cors: [] },
       EXAMPLE: 'value',
     });
   });

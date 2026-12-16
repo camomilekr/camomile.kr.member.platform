@@ -282,8 +282,8 @@ Kubernetes 클러스터에서의 Pod 종료·트래픽 제외는 검증하지 �
 
 [Frontend 연동 가이드](docs/frontend-integration.md)에 API별 요청·응답과 Vite, Nginx 설정 예시가 있습니다. 브라우저는 `/api` 상대경로를 사용합니다. 프록시에서 경로와 Origin을 보존합니다.
 
-- `APP_ORIGIN`은 브라우저가 보는 외부 Origin입니다. 개발·테스트 기본값은 `http://localhost:5173`이고 production은 명시해야 합니다(예시 `https://example.com`). 요청의 Host 또는 전달된 Host로 신뢰 대상을 결정하지 않습니다.
-- `CORS_ALLOWED_ORIGINS`는 미설정·빈 값이면 꺼집니다. 그 외에는 쉼표로 구분한 정확한 Origin만 허용합니다. 예시 `http://localhost:5173,http://127.0.0.1:5173`. 두 설정 모두 브라우저가 직렬화한 HTTP(S) Origin을 사용하세요. 앞뒤 공백은 제거하며 끝 슬래시, 경로, 기본 포트 명시, 자격 증명, wildcard, 빈 목록 항목 등은 시작 시 거부합니다.
+- `APP_ORIGIN`은 브라우저가 보는 외부 Origin입니다. 개발·테스트 기본값은 `http://127.0.0.1:5173`이고 production은 명시해야 합니다(예시 `https://example.com`). 요청의 Host 또는 전달된 Host로 신뢰 대상을 결정하지 않습니다.
+- `CORS_ALLOWED_ORIGINS`는 미설정·빈 값이면 꺼집니다. 그 외에는 쉼표로 구분한 정확한 Origin만 허용합니다. 예시 `http://127.0.0.1:5173,http://127.0.0.1:4173`. 두 설정 모두 브라우저가 직렬화한 HTTP(S) Origin을 사용하세요. 앞뒤 공백은 제거하며 끝 슬래시, 경로, 기본 포트 명시, 자격 증명, wildcard, 빈 목록 항목 등은 시작 시 거부합니다.
 - CORS를 켜면 credentials와 OPTIONS 사전 요청을 지원합니다. GET·POST·PUT·DELETE·OPTIONS 및 Content-Type, Authorization, X-Requested-With를 허용하고 Retry-After를 노출합니다. CORS 미허용 출처에는 읽기 권한을 부여하지 않습니다.
 - 가입·로그인·갱신·로그아웃은 CORS와 무관하게 APP_ORIGIN 또는 CORS 목록에 있는 Origin과 `X-Requested-With: XMLHttpRequest`가 필수입니다. 추가 출처에도 같은 CSRF 신뢰를 부여하므로 관리하는 화면만 등록하세요. Origin 누락·null·불일치, 헤더 오류, JSON이 아닌 본문은 403입니다. JSON 파싱 실패는 가드 실행 전에 400이 될 수 있습니다. 로그인·가입은 JSON으로 보내고 갱신·로그아웃은 본문 없이 호출하세요.
 - `TRUST_PROXY_HOPS`는 0~10입니다. 기본 0에서는 소켓 IP와 실제 연결 프로토콜을 사용합니다. 단일 Nginx TLS 종료 시 BE 직접 접근을 막고 1을 지정합니다. 외부 경계에서 X-Forwarded-For를 실제 접속 IP로, X-Forwarded-Proto를 외부 프로토콜로, Host와 X-Forwarded-Host를 검증된 호스트로 덮어씁니다. Ingress/Gateway 뒤에서도 홉 수를 고정하고 우회 경로를 차단하세요. Express의 req.ip는 가까운 프록시부터 신뢰한 뒤 첫 비신뢰 IP를 선택합니다. 홉 수만으로 프록시의 신원은 확인되지 않습니다. production 쿠키에는 전달 헤더와 무관하게 Secure가 붙습니다.

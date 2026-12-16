@@ -26,6 +26,27 @@ class TestController {
   }
 }
 
+it('starts a fresh stub window only after the last reservation is released', async () => {
+  const store = createSessionStoreStub();
+  const reserve = (ticket: string) => store.consume('account', 2, 60, ticket);
+  const now = jest.spyOn(Date, 'now').mockReturnValue(0);
+  try {
+    await reserve('a');
+    await reserve('b');
+    now.mockReturnValue(20_000);
+    await store.release('account', 'a');
+    await reserve('c');
+    expect(await reserve('blocked')).toBe(40_000);
+    await store.release('account', 'b');
+    await store.release('account', 'c');
+    await reserve('d');
+    await reserve('e');
+    expect(await reserve('blocked')).toBe(60_000);
+  } finally {
+    now.mockRestore();
+  }
+});
+
 it.each([0, 1])(
   'sets Secure on production cookies with %i trusted hops',
   async (hops) => {

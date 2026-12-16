@@ -13,7 +13,7 @@
     },
     {
       "key": "appOrigin",
-      "value": "http://localhost:5173",
+      "value": "http://127.0.0.1:5173",
       "type": "string"
     },
     {

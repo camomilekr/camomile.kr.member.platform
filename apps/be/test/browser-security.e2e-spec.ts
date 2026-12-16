@@ -14,7 +14,10 @@ const origin = 'https://app.example.com';
 const extra = 'https://other.example.com';
 const csrf = { Origin: origin, 'X-Requested-With': 'XMLHttpRequest' };
 
-async function create(cors?: string, hops = 0) {
+async function create(
+  config: Record<string, unknown> = { APP_ORIGIN: origin },
+  hops = 0,
+) {
   const module = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(DataSource)
     .useValue({ isInitialized: false, manager: {} })
@@ -23,10 +26,7 @@ async function create(cors?: string, hops = 0) {
     .overrideProvider(ConfigService)
     .useValue(
       new ConfigService({
-        browserPolicy: browserPolicy({
-          APP_ORIGIN: origin,
-          CORS_ALLOWED_ORIGINS: cors,
-        }),
+        browserPolicy: browserPolicy(config),
         ratePolicy: ratePolicy({}),
         TRUST_PROXY_HOPS: String(hops),
       }),
@@ -44,10 +44,26 @@ describe('Browser security', () => {
   afterEach(async () => {
     await app?.close();
   });
+  it('accepts the FE origin with development defaults and CORS disabled', async () => {
+    const server = await create({ NODE_ENV: 'development' });
+    app = server.app;
+    expect(server.enable).not.toHaveBeenCalled();
+    const logout = (from: string) =>
+      request(app.getHttpServer())
+        .put('/api/auth/logout')
+        .set('Origin', from)
+        .set('X-Requested-With', 'XMLHttpRequest');
+    await logout('http://127.0.0.1:5173').expect(200);
+    await logout('http://localhost:5173').expect(403);
+  });
+
   it.each([undefined, ''])(
     'keeps CSRF active without CORS (%p)',
     async (value) => {
-      const server = await create(value);
+      const server = await create({
+        APP_ORIGIN: origin,
+        CORS_ALLOWED_ORIGINS: value,
+      });
       app = server.app;
       expect(server.enable).not.toHaveBeenCalled();
       const client = request(app.getHttpServer());
@@ -65,7 +81,10 @@ describe('Browser security', () => {
     },
   );
   it('limits preflight and credentialed requests to configured origins', async () => {
-    ({ app } = await create(' ' + extra + ', https://second.example.com '));
+    ({ app } = await create({
+      APP_ORIGIN: origin,
+      CORS_ALLOWED_ORIGINS: ' ' + extra + ', https://second.example.com ',
+    }));
     const client = request(app.getHttpServer());
     for (const allowed of [extra, 'https://second.example.com']) {
       const preflight = await client

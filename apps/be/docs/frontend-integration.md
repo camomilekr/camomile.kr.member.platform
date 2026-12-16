@@ -2,12 +2,13 @@
 
 ## 연결하기
 
-브라우저의 API 기본 경로는 `/api`입니다. 개발 중에는 `http://localhost:5173`, 운영에서는 서비스의 HTTPS Origin에서 화면과 API를 함께 제공합니다. 프록시가 `/api/*`만 Nest로 전달합니다. 아래는 예시이며 저장소의 프록시 설정에는 적용되어 있지 않습니다.
+브라우저의 API 기본 경로는 `/api`입니다. 개발 중에는 `http://127.0.0.1:5173`, 운영에서는 서비스의 HTTPS Origin에서 화면과 API를 함께 제공합니다. 프록시가 `/api/*`만 Nest로 전달합니다. 아래는 예시이며 저장소의 프록시 설정에는 적용되어 있지 않습니다.
 
 ```ts
 // Vite server 설정 예시
 export default {
   server: {
+    host: '127.0.0.1',
     port: 5173,
     strictPort: true,
     proxy: { '/api': { target: 'http://127.0.0.1:3000', changeOrigin: true } },
@@ -35,12 +36,12 @@ location /api/ {
 
 | BE 설정              | 개발 기본값           | 운영 예시                  |
 | -------------------- | --------------------- | -------------------------- |
-| APP_ORIGIN           | http://localhost:5173 | https://example.com (필수) |
+| APP_ORIGIN           | http://127.0.0.1:5173 | https://example.com (필수) |
 | CORS_ALLOWED_ORIGINS | 비움                  | 비움                       |
 | TRUST_PROXY_HOPS     | 0                     | 1 (위 구성)                |
 
-- `APP_ORIGIN`은 브라우저 주소의 scheme, host, 비기본 port까지입니다. 경로·끝 슬래시·wildcard를 넣지 마세요. 개발 중 127.0.0.1로 화면을 열면 이 값도 일치시킵니다.
-- 별도 출처가 꼭 필요할 때만 BE에 `CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173`처럼 지정합니다. 쉼표 양쪽 공백은 제거합니다. **목록에 넣은 모든 출처는 쿠키를 사용한 인증 작업까지 할 수 있습니다.** APP_ORIGIN만 지정하면 CORS는 꺼집니다. 브라우저의 실제 요청이 교차 출처라면 호출 출처를 CORS 목록에도 명시하세요.
+- `APP_ORIGIN`은 브라우저 주소의 scheme, host, 비기본 port까지입니다. 경로·끝 슬래시·wildcard를 넣지 마세요. 기존 개발 설정에 `localhost`를 명시했다면 FE 주소에 맞춰 `APP_ORIGIN=http://127.0.0.1:5173`으로 변경하세요.
+- 별도 출처가 꼭 필요할 때만 BE에 `CORS_ALLOWED_ORIGINS=http://127.0.0.1:5173,http://127.0.0.1:4173`처럼 지정합니다. 쉼표 양쪽 공백은 제거합니다. **목록에 넣은 모든 출처는 쿠키를 사용한 인증 작업까지 할 수 있습니다.** APP_ORIGIN만 지정하면 CORS는 꺼집니다. 브라우저의 실제 요청이 교차 출처라면 호출 출처를 CORS 목록에도 명시하세요.
 - 브라우저가 보내는 OPTIONS 사전 요청에는 인증이 필요 없습니다. 프록시는 Origin, Authorization, Cookie, X-Requested-With, Content-Type과 응답의 Set-Cookie, Retry-After 및 CORS 헤더를 보존해야 합니다. CORS를 켜도 SameSite=Lax는 유지되므로 다른 사이트 간 쿠키가 보장되지 않습니다. localhost와 127.0.0.1을 섞지 마세요.
 
 ## 요청 규약

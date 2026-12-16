@@ -22,7 +22,9 @@ export function createSessionStoreStub() {
       return 0;
     },
     async release(key: string, ticket: string) {
-      windows.get(key)?.slots.delete(ticket);
+      const window = windows.get(key);
+      if (window?.slots.delete(ticket) && window.slots.size === 0)
+        windows.delete(key);
     },
     async read(userId: number) {
       return records.get(userId) ?? null;
