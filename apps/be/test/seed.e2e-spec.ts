@@ -4,7 +4,8 @@ import { join } from 'node:path';
 import { DataSource } from 'typeorm';
 import { createTestDatabase } from './helpers/test-database';
 import { User, UserRole, UserStatus } from '../src/user/user.entity';
-import { runSeed } from '../src/seed/seed-runner';
+import { seedTarget } from '../src/seed/seed-target';
+import { fingerprint, runSeed } from '../src/seed/seed-runner';
 import { seedLogin, seoulDay } from '../src/seed/seed-data';
 import { DashboardRepository } from '../src/dashboard/dashboard.repository';
 import { DashboardService } from '../src/dashboard/dashboard.service';
@@ -120,6 +121,12 @@ describe('Seed CLI isolated PostgreSQL (PGlite)', () => {
       existingSeed: 1000,
       skipped: 1000,
     });
+    expect(await run('seed', 500)).toMatchObject({
+      requested: 500,
+      created: 0,
+      existingSeed: 1000,
+      skipped: 500,
+    });
     expect(await run('clear')).toMatchObject({ deleted: 1000, created: 0 });
     expect(await db.manager.find(User)).toEqual(preserved);
     expect(await run('clear')).toMatchObject({ deleted: 0 });
@@ -199,6 +206,72 @@ describe('Seed CLI isolated PostgreSQL (PGlite)', () => {
     insert.mockRestore();
     expect(await db.manager.count(User)).toBe(4);
     expect(await run('clear')).toMatchObject({ deleted: 2 });
+  });
+
+  it('migrates an explicitly selected legacy journal without weakening ownership and survives password rotation', async () => {
+    const url = 'postgresql://user:old-password@example.invalid/demo';
+    const legacy = fingerprint(url);
+    const legacyPath = join(directory, legacy + '.json');
+    await runSeed(db, 'seed', 3, legacyPath, legacy, now);
+    const before = await readFile(legacyPath, 'utf8');
+    const target = seedTarget({
+      DB_CONNECTION_STRING: url.replace('old-password', 'new-password'),
+      SEED_DB_HOST: 'example.invalid',
+      SEED_DB_USER: 'user',
+      SEED_DB_NAME: 'demo',
+    });
+    const migratedPath = join(directory, target + '.json');
+    const original = await db.manager.findOneByOrFail(User, {
+      loginId: seedLogin(0),
+    });
+    await db.manager.update(User, original.userId, { role: UserRole.ADMIN });
+    await expect(
+      runSeed(db, 'clear', 3, migratedPath, target, now, legacy),
+    ).rejects.toThrow('소유 검증');
+    await expect(readFile(migratedPath)).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
+    await db.manager.update(User, original.userId, {
+      role: UserRole.MEMBER,
+      password: 'changed',
+    });
+    await expect(
+      runSeed(db, 'clear', 3, migratedPath, target, now, legacy),
+    ).rejects.toThrow('소유 검증');
+    await db.manager.update(User, original.userId, {
+      password: original.password,
+    });
+    expect(await readFile(legacyPath, 'utf8')).toBe(before);
+    await writeFile(legacyPath + '.lock', '');
+    await expect(
+      runSeed(db, 'clear', 3, migratedPath, target, now, legacy),
+    ).rejects.toThrow('잠겨');
+    await rm(legacyPath + '.lock');
+    await expect(
+      runSeed(db, 'clear', 3, migratedPath, target, now, '../invalid'),
+    ).rejects.toThrow('이전 설정');
+    await expect(
+      runSeed(db, 'clear', 3, migratedPath, target, now, 'f'.repeat(64)),
+    ).rejects.toThrow('찾을 수');
+    await writeFile(legacyPath, before.replace(legacy, 'wrong-target'));
+    await expect(
+      runSeed(db, 'clear', 3, migratedPath, target, now, legacy),
+    ).rejects.toThrow('소유 기록');
+    await writeFile(legacyPath, before);
+    expect(
+      await runSeed(db, 'seed', 3, migratedPath, target, now, legacy),
+    ).toMatchObject({ created: 0, existingSeed: 3, skipped: 3 });
+    const migrated = JSON.parse(await readFile(migratedPath, 'utf8'));
+    expect(migrated.target).toBe(target);
+    expect(migrated.entries).toEqual(JSON.parse(before).entries);
+    expect(await readFile(legacyPath, 'utf8')).toBe(before);
+    await expect(
+      runSeed(db, 'clear', 3, migratedPath, target, now, legacy),
+    ).rejects.toThrow('이미');
+    expect(
+      await runSeed(db, 'clear', 3, migratedPath, target, now),
+    ).toMatchObject({ deleted: 3 });
+    expect(await db.manager.count(User)).toBe(2);
   });
 
   it('rejects corrupt/wrong-target records and simultaneous CLI processes', async () => {

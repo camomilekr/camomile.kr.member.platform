@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { DataSource, In } from 'typeorm';
 import { User, UserRole, UserStatus } from '../user/user.entity';
 import {
@@ -39,13 +39,15 @@ function owned(row: User, entries: Ownership[]) {
     )
   );
 }
-async function loadJournal(path: string, target: string): Promise<Journal> {
+async function loadJournal(
+  path: string,
+  target: string,
+): Promise<Journal | undefined> {
   let data: string;
   try {
     data = await readFile(path, 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-      return { version: 1, target, entries: [] };
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
     throw new Error('Seed 소유 기록을 읽을 수 없습니다.', { cause: error });
   }
   try {
@@ -94,6 +96,7 @@ export async function runSeed(
   journalPath: string,
   target: string,
   now = new Date(),
+  legacyTarget?: string,
 ) {
   const started = performance.now();
   await mkdir(dirname(journalPath), { recursive: true, mode: 0o700 });
@@ -105,13 +108,35 @@ export async function runSeed(
       'Seed 소유 기록이 잠겨 있습니다. 실행 중인 Seed CLI를 확인해주세요.',
     );
   }
+  let legacyLock;
+  let legacyPath: string | undefined;
   try {
-    const journal = await loadJournal(journalPath, target);
+    let journal = await loadJournal(journalPath, target);
+    if (legacyTarget !== undefined) {
+      if (
+        !/^[a-f0-9]{64}$/.test(legacyTarget) ||
+        legacyTarget === target ||
+        journal
+      )
+        throw new Error(
+          'Seed 이전 설정이 잘못되었거나 새 소유 기록이 이미 있습니다.',
+        );
+      legacyPath = join(dirname(journalPath), legacyTarget + '.json');
+      try {
+        legacyLock = await open(legacyPath + '.lock', 'wx', 0o600);
+      } catch {
+        throw new Error('Seed 이전 소유 기록이 잠겨 있습니다.');
+      }
+      const legacy = await loadJournal(legacyPath, legacyTarget);
+      if (!legacy) throw new Error('Seed 이전 소유 기록을 찾을 수 없습니다.');
+      journal = { ...legacy, target };
+    }
+    const record = journal ?? { version: 1, target, entries: [] };
     // Hash before opening the transaction. Only missing slots need hashing.
-    const snapshot = journal.entries.length
+    const snapshot = record.entries.length
       ? await db.manager.find(User, {
           where: {
-            loginId: In([...new Set(journal.entries.map((e) => e.loginId))]),
+            loginId: In([...new Set(record.entries.map((e) => e.loginId))]),
           },
           withDeleted: true,
         })
@@ -128,13 +153,13 @@ export async function runSeed(
     const result = await db.transaction(async (manager) => {
       await manager.query('SELECT pg_advisory_xact_lock(1797600000)');
       // Lock exact candidates, including soft-deleted rows. Never use LIKE.
+      const requested = new Set(
+        Array.from({ length: command === 'clear' ? 0 : count }, (_, i) =>
+          seedLogin(i),
+        ),
+      );
       const emails = [
-        ...new Set([
-          ...journal.entries.map((e) => e.loginId),
-          ...Array.from({ length: command === 'clear' ? 0 : count }, (_, i) =>
-            seedLogin(i),
-          ),
-        ]),
+        ...new Set([...record.entries.map((e) => e.loginId), ...requested]),
       ];
       const existing = emails.length
         ? await manager
@@ -145,9 +170,9 @@ export async function runSeed(
             .getMany()
         : [];
       const claimed = existing.filter((row) =>
-        journal.entries.some((e) => e.loginId === row.loginId),
+        record.entries.some((e) => e.loginId === row.loginId),
       );
-      if (claimed.some((row) => !owned(row, journal.entries)))
+      if (claimed.some((row) => !owned(row, record.entries)))
         throw new Error(
           'Seed 소유 검증 실패: 변경된 회원 또는 ADMIN을 보존하고 전체 작업을 취소했습니다.',
         );
@@ -193,7 +218,10 @@ export async function runSeed(
         requested: command === 'clear' ? 0 : count,
         created: insert.length,
         existingSeed: claimed.length,
-        skipped: command === 'seed' ? claimed.length : 0,
+        skipped:
+          command === 'seed'
+            ? claimed.filter((row) => requested.has(row.loginId)).length
+            : 0,
         deleted: command === 'seed' ? 0 : claimed.length,
         ACTIVE: finalRows.filter(
           (r) => !r.deletedAt && r.status === UserStatus.ACTIVE,
@@ -219,6 +247,10 @@ export async function runSeed(
     });
     return { ...result, elapsedMs: Math.round(performance.now() - started) };
   } finally {
+    if (legacyLock) {
+      await legacyLock.close();
+      await unlink(legacyPath + '.lock');
+    }
     await lock.close();
     await unlink(journalPath + '.lock');
   }

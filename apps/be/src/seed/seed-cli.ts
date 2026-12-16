@@ -6,24 +6,15 @@ import { DataSource } from 'typeorm';
 import { getEnvironmentFilePath } from '../config/environment';
 import { createDatabaseOptions } from '../database/database.options';
 import { parseSeedArgs } from './seed-data';
-import { fingerprint, runSeed } from './seed-runner';
+import { runSeed } from './seed-runner';
+import { seedTarget } from './seed-target';
 
 export function validateSeedEnvironment(env: NodeJS.ProcessEnv) {
   if (!['development', 'test'].includes(env.NODE_ENV ?? 'development'))
     throw new Error('Seed는 development/test 환경에서만 실행할 수 있습니다.');
   if (env.SEED_ENABLED !== 'true')
     throw new Error('Seed 실행에는 SEED_ENABLED=true가 필요합니다.');
-  // Explicit target confirmation protects against an inherited DB URL.
-  if (
-    !env.SEED_DB_NAME ||
-    env.SEED_DB_NAME !==
-      decodeURIComponent(
-        new URL(env.DB_CONNECTION_STRING ?? '').pathname.slice(1),
-      )
-  )
-    throw new Error(
-      'SEED_DB_NAME이 DB_CONNECTION_STRING의 DB 이름과 일치해야 합니다.',
-    );
+  return seedTarget(env);
 }
 
 export async function main() {
@@ -32,7 +23,7 @@ export async function main() {
   try {
     config({ path: getEnvironmentFilePath(), quiet: true });
     const { command, count } = parseSeedArgs(process.argv.slice(2));
-    validateSeedEnvironment(process.env);
+    const target = validateSeedEnvironment(process.env);
     const {
       autoLoadEntities: _entities,
       retryAttempts: _retry,
@@ -41,7 +32,6 @@ export async function main() {
     void _entities;
     void _retry;
     db = new DataSource(options);
-    const target = fingerprint(options.url);
     await db.initialize();
     const [database] = await db.query<{ name: string }[]>(
       'SELECT current_database() AS name',
@@ -54,6 +44,8 @@ export async function main() {
       count,
       resolve(__dirname, '../../.seed', target + '.json'),
       target,
+      new Date(),
+      process.env.SEED_LEGACY_TARGET_FINGERPRINT,
     );
     await db.destroy();
     console.log(

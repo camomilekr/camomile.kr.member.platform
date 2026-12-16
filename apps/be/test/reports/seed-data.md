@@ -31,3 +31,15 @@
 - 루트 typecheck, lint, format:check 및 Backend build 통과.
 
 PGlite 연결은 직렬 처리됩니다. 실제 PostgreSQL의 다중 연결 경쟁, 파일시스템/전원 장애 강제 종료, Supabase 네트워크/TLS 실행 및 실제 Redis 회귀 검증은 이번 범위에서 수행하지 않았습니다. DB 행 잠금·advisory lock과 커밋 전 소유 기록은 구현했으며 파일 잠금 및 DB rollback은 자동 테스트로 검증했습니다.
+
+## PR #18 최종 리뷰 반영 검증
+
+- 최신 main `af40524`(PR #17)을 통합하고 예제 파일의 `DEMO_MODE_ENABLED`와 Seed 설정을 모두 보존했습니다.
+- DB 이름 외에 명시적 호스트·포트·전체 사용자명을 비교합니다. Supabase 직접 연결·Dedicated Pooler의 호스트와 Shared Pooler의 사용자명에서 프로젝트 ref를 확인합니다. URL query를 통한 접속 대상 우회는 거부합니다.
+- DB 식별값에서 비밀번호와 TLS query를 제외했습니다. 비밀번호 교체·기본 포트 표기·URL scheme 표기가 달라도 같은 식별값을 사용합니다. 프로젝트·호스트·사용자·포트가 달라지면 분리합니다.
+- 기존 URL 지문 소유 파일의 명시적 이전을 검증했습니다. 기존 파일은 보존하며 새 파일에도 기존 MEMBER·가입 시각·회원 비밀번호 해시 지문을 그대로 적용합니다. ADMIN 승급·비밀번호 불일치·이전 파일 잠금·잘못된 식별값·없는 파일·target 불일치·새 파일 존재 시 이전을 거부합니다.
+- 기존 1,000명에 count=500으로 실행한 결과 requested=500, created=0, existingSeed=1000, skipped=500을 확인했습니다. 기존 1,000명 생성·삭제·재생성·보존 테스트도 통과했습니다.
+- 단위 테스트: 133 passed. Seed 관련 단위 테스트 32개 포함.
+- 전체 E2E: 258 passed, 선택적 실제 Redis·운영자 시나리오 11 skipped. Seed E2E 5개 모두 통과.
+- 루트 typecheck, lint, format:check 및 Backend build 통과.
+- 실제 개발 Supabase에 실행하지 않았습니다. 생성 정책·인증 정책·DB 스키마는 변경하지 않았습니다.
