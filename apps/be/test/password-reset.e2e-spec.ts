@@ -143,6 +143,146 @@ describe('Password recovery', () => {
     } else if (db?.isInitialized) await db.destroy();
   });
 
+  const failureKey = (id = 1) =>
+    'member-platform:' + namespace + ':login-failure:' + id;
+  async function failureCount(id = 1) {
+    if (!redis) return sessions.failures.get(id);
+    const value = await redis.client.get(failureKey(id));
+    return value === null ? undefined : Number(value);
+  }
+  async function lock() {
+    for (let i = 1; i < 5; i++) {
+      expect((await login('wrong').expect(401)).body.error.code).toBe(
+        'UNAUTHORIZED',
+      );
+      expect(await failureCount()).toBe(i);
+    }
+    const last = await login('wrong').expect(403);
+    expect(last.body.error.code).toBe('PASSWORD_LOCKED');
+    expect((await login(password).expect(403)).body.error.code).toBe(
+      'PASSWORD_LOCKED',
+    );
+    expect(await failureCount()).toBe(5);
+    if (redis) expect(await redis.client.ttl(failureKey())).toBe(-1);
+  }
+
+  it.each(['ACTIVE', 'CREATED'])(
+    'unlocks %s via recovery without changing status',
+    async (status) => {
+      if (status === 'ACTIVE') await signup();
+      else await post('auth/register', member).expect(200);
+      expect(await failureCount()).toBeUndefined();
+      await lock();
+      const token = await issue();
+      expect(await failureCount()).toBe(5);
+      await reset(token, 'short').expect(400);
+      expect(await failureCount()).toBe(5);
+      await reset(token).expect(200);
+      expect(await failureCount()).toBeUndefined();
+      await login(password).expect(401);
+      expect(await failureCount()).toBe(1);
+      const response = await login(next).expect(200);
+      expect(response.body.data).toMatchObject({
+        status,
+        result:
+          status === 'ACTIVE' ? 'AUTHENTICATED' : 'EMAIL_VERIFICATION_REQUIRED',
+      });
+      expect(await failureCount()).toBeUndefined();
+    },
+  );
+
+  it('retains the IP budget through login, password changes and recovery, then restores only the IP budget', async () => {
+    await signup();
+    const other = 'other@example.org';
+    await signup(other);
+    for (let i = 0; i < 4; i++) await login('wrong').expect(401);
+    const active = await login(password).expect(200);
+    expect(await failureCount()).toBeUndefined();
+    await login('wrong').expect(401);
+    await update(active.body.data.accessToken, { password: next }).expect(200);
+    expect(await failureCount()).toBeUndefined();
+    await login('wrong').expect(401);
+    await reset(await issue(), password).expect(200);
+    expect(await failureCount()).toBeUndefined();
+    await lock();
+    // 4 + 1 + 1 + 1 + 6 valid login requests. Malformed requests also consume IP slots.
+    for (let i = 13; i < 100; i++) await post('auth/login', {}).expect(400);
+    const blocked = await post('auth/login', {
+      loginId: other,
+      password: 'wrong',
+    }).expect(429);
+    expect(blocked.body.error.code).toBe('TOO_MANY_REQUESTS');
+    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+    expect(await failureCount(2)).toBeUndefined();
+    if (redis) {
+      const [key] = await redis.client.keys(redis.ratePrefix + 'LOGIN:*');
+      expect(Number(await redis.client.get(key))).toBe(101);
+      expect(await redis.client.ttl(key)).toBeGreaterThan(0);
+      await redis.client.pExpire(key, 1);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+    } else sessions.resetRates();
+    expect((await login(password).expect(403)).body.error.code).toBe(
+      'PASSWORD_LOCKED',
+    );
+    expect(await failureCount()).toBe(5);
+  });
+
+  it('keeps the lock independent of suspension, role and profile, and prioritizes suspension for valid credentials', async () => {
+    await signup();
+    const admin = await signup('admin@example.org');
+    const token = admin.body.data.accessToken;
+    await db.manager.update(User, 2, { role: UserRole.ADMIN });
+    await lock();
+    await update(token, { name: '업데이트' }).expect(200);
+    await update(token, { role: 'ADMIN' }).expect(200);
+    await update(token, { status: 'PAUSED' }).expect(200);
+    expect((await login(password).expect(403)).body.error.code).toBe(
+      'ACCOUNT_PAUSED',
+    );
+    expect((await login('wrong').expect(403)).body.error.code).toBe(
+      'PASSWORD_LOCKED',
+    );
+    await update(token, { status: 'ACTIVE' }).expect(200);
+    expect((await login(password).expect(403)).body.error.code).toBe(
+      'PASSWORD_LOCKED',
+    );
+    expect(await failureCount()).toBe(5);
+  });
+
+  it('only clears the target after commit and skips absent and deleted accounts', async () => {
+    await login('wrong').expect(401);
+    expect(await failureCount()).toBeUndefined();
+    const self = await signup();
+    const admin = await signup('admin@example.org');
+    const bearer = admin.body.data.accessToken;
+    await db.manager.update(User, 2, { role: UserRole.ADMIN });
+    await login('wrong').expect(401);
+    await post('auth/login', {
+      loginId: 'admin@example.org',
+      password: 'wrong',
+    }).expect(401);
+    jest
+      .spyOn(app.get(UserRepository), 'save')
+      .mockRejectedValueOnce(new Error('rollback'));
+    await update(self.body.data.accessToken, { password: next }).expect(500);
+    expect(await failureCount()).toBe(1);
+    await update(self.body.data.accessToken, { password: next }).expect(200);
+    expect(await failureCount()).toBeUndefined();
+    await login('wrong').expect(401);
+    await update(bearer, { password }).expect(200);
+    expect(await failureCount()).toBeUndefined();
+    expect(await failureCount(2)).toBe(1);
+    await login('wrong').expect(401);
+    await request(app.getHttpServer())
+      .delete('/api/users/1')
+      .auth(bearer, { type: 'bearer' })
+      .expect(200);
+    expect(await failureCount()).toBeUndefined();
+    await login('wrong').expect(401);
+    expect(await failureCount()).toBeUndefined();
+    expect(await failureCount(2)).toBe(1);
+  });
+
   it('isolates purposes, allows only one concurrent proof and one concurrent reset, revokes JWT and cookie', async () => {
     const initial = await signup();
     const cookie = initial.headers['set-cookie'][0].split(';')[0];
@@ -329,6 +469,7 @@ describe('Password recovery', () => {
   });
   it('fails closed on Redis outage and rolls back on DB failure with a spent token', async () => {
     await signup();
+    await login('wrong').expect(401);
     const token = await issue();
     jest
       .spyOn(records, 'revokeGrant')
@@ -339,6 +480,7 @@ describe('Password recovery', () => {
       .mockRejectedValueOnce(new Error('private'));
     await reset(token).expect(500);
     await reset(token).expect(400);
+    expect(await failureCount()).toBe(1);
     await login(password).expect(200);
     expect(mailbox.notices).toHaveLength(0);
   });

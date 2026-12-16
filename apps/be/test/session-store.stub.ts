@@ -3,8 +3,27 @@ import type { ActiveSession } from '../src/session/session-data';
 // E2E override only. No in-memory fallback in the application.
 export function createSessionStoreStub() {
   const records = new Map<number, ActiveSession>();
+  const failures = new Map<number, number>();
   const windows = new Map<string, { expires: number; slots: Set<string> }>();
   return {
+    failures,
+    async loginFailures(
+      userId: number,
+      limit: number,
+      action: 'check' | 'mismatch' | 'success',
+    ) {
+      const count = failures.get(userId) ?? 0;
+      if (count >= limit || action === 'check') return count;
+      if (action === 'success') {
+        failures.delete(userId);
+        return 0;
+      }
+      failures.set(userId, count + 1);
+      return count + 1;
+    },
+    async clearLoginFailures(userId: number) {
+      failures.delete(userId);
+    },
     countReservations(prefix: string) {
       let count = 0;
       for (const [key, window] of windows)
@@ -15,6 +34,7 @@ export function createSessionStoreStub() {
     resetRates: () => windows.clear(),
     reset: () => {
       records.clear();
+      failures.clear();
       windows.clear();
     },
     async consume(key: string, limit: number, seconds: number, ticket: string) {
@@ -36,9 +56,16 @@ export function createSessionStoreStub() {
     async read(userId: number) {
       return records.get(userId) ?? null;
     },
-    async replace(session: ActiveSession, previousHash: string | null) {
+    async replace(
+      session: ActiveSession,
+      previousHash: string | null,
+      loginLimit?: number,
+    ) {
+      if (loginLimit && (failures.get(session.userId) ?? 0) >= loginLimit)
+        return 'locked';
       if ((records.get(session.userId)?.sessionHash ?? null) !== previousHash)
         return false;
+      if (loginLimit) failures.delete(session.userId);
       records.set(session.userId, session);
       return true;
     },

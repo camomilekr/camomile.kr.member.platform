@@ -1,5 +1,6 @@
 import { VerificationService } from '../verification/verification.service';
 import { DomainException } from '../common/api-response.filter';
+import { LoginFailureService } from '../session/login-failure.service';
 import { RateLimitService } from '../session/rate-limit.service';
 import { SessionService } from '../session/session.service';
 import {
@@ -21,6 +22,7 @@ import type { UpdateUserDto } from './dto/user.dto';
 export class UserService {
   constructor(
     private readonly verification: VerificationService,
+    private readonly failures: LoginFailureService,
     private readonly rates: RateLimitService,
     private readonly sessions: SessionService,
     private readonly users: UserRepository,
@@ -129,6 +131,7 @@ export class UserService {
       );
     await Promise.all([
       this.sessions.revoke(result.previous),
+      result.changedAt ? this.failures.reset(userId) : undefined,
       result.invalidate
         ? this.verification.invalidate(userId, result.profile.loginId)
         : undefined,
@@ -152,6 +155,7 @@ export class UserService {
     );
     await Promise.all([
       this.sessions.revoke(previous),
+      this.failures.reset(userId),
       this.verification.invalidate(userId, loginId),
     ]);
   }

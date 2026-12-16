@@ -18,12 +18,14 @@ export class SessionRedisService
   private connectedOnce = false;
   readonly client: ReturnType<typeof createClient>;
   readonly verificationPrefix: string;
+  readonly loginFailurePrefix: string;
   readonly ratePrefix: string;
   private readonly prefix: string;
 
   constructor(config: ConfigService) {
     const options = getSessionOptions(config);
     this.verificationPrefix = options.verificationPrefix;
+    this.loginFailurePrefix = options.loginFailurePrefix;
     this.ratePrefix = options.ratePrefix;
     this.prefix = options.prefix;
     this.client = createClient({
@@ -53,7 +55,7 @@ export class SessionRedisService
     }
   }
 
-  // Fixed windows. Login and activation reserve refundable slots.
+  // Fixed windows. Only verification failures use refundable slots.
   async consume(key: string, limit: number, seconds: number, ticket: string) {
     const result = await this.run(() =>
       this.client.eval(
@@ -80,6 +82,35 @@ export class SessionRedisService
     await this.run(() => this.client.sRem(this.ratePrefix + key, ticket));
   }
 
+  // Never refresh a time window or create a key on a read or successful check.
+  async loginFailures(
+    userId: number,
+    limit: number,
+    action: 'check' | 'mismatch' | 'success',
+  ) {
+    const count = await this.run(() =>
+      this.client.eval(
+        `local count = tonumber(redis.call('GET', KEYS[1]) or '0')
+       if count >= tonumber(ARGV[1]) then return count end
+       if ARGV[2] == 'mismatch' then return redis.call('INCR', KEYS[1]) end
+       if ARGV[2] == 'success' then
+         redis.call('DEL', KEYS[1])
+         return 0
+       end
+       return count`,
+        {
+          keys: [this.loginFailurePrefix + userId],
+          arguments: [String(limit), action],
+        },
+      ),
+    );
+    return Number(count);
+  }
+
+  async clearLoginFailures(userId: number) {
+    await this.run(() => this.client.del(this.loginFailurePrefix + userId));
+  }
+
   async read(userId: number): Promise<ActiveSession | null> {
     return this.run(async () => {
       const raw = await this.client.get(this.prefix + userId);
@@ -96,29 +127,40 @@ export class SessionRedisService
     });
   }
 
-  // Compare and set one key atomically. A null expectation requires an absent key.
-  async replace(session: ActiveSession, previousHash: string | null) {
+  // Login must check the lock and clear the counter in the same operation as
+  // the session swap. Email activation passes no limit and leaves the counter alone.
+  async replace(
+    session: ActiveSession,
+    previousHash: string | null,
+    loginLimit?: number,
+  ) {
     const result = await this.run(() =>
       this.client.eval(
-        `local current = redis.call('GET', KEYS[1])
+        `if KEYS[2] and tonumber(redis.call('GET', KEYS[2]) or '0') >= tonumber(ARGV[4]) then return -1 end
+         local current = redis.call('GET', KEYS[1])
          if current then
            if cjson.decode(current).sessionHash ~= ARGV[1] then return 0 end
          elseif ARGV[1] ~= '' then
            return 0
          end
          redis.call('SET', KEYS[1], ARGV[2], 'PXAT', ARGV[3])
+         if KEYS[2] then redis.call('DEL', KEYS[2]) end
          return 1`,
         {
-          keys: [this.prefix + session.userId],
+          keys: [
+            this.prefix + session.userId,
+            ...(loginLimit ? [this.loginFailurePrefix + session.userId] : []),
+          ],
           arguments: [
             previousHash ?? '',
             JSON.stringify(session),
             String(session.expiresAt),
+            String(loginLimit ?? ''),
           ],
         },
       ),
     );
-    return result === 1;
+    return result === -1 ? ('locked' as const) : result === 1;
   }
 
   // An old logout or post-commit cleanup must never remove a newer login.

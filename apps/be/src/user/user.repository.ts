@@ -32,7 +32,7 @@ export class UserRepository {
   findCredentials(loginId: string) {
     return this.dataSource.manager.findOne(User, {
       where: { loginId },
-      select: { userId: true, password: true },
+      select: { userId: true, password: true, status: true },
     });
   }
   findById(userId: number) {

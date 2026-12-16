@@ -44,6 +44,7 @@ export class DomainException extends HttpException {
       | 'INVALID_RESET_TOKEN'
       | 'INVALID_VERIFICATION_CODE'
       | 'INVALID_STATUS_TRANSITION'
+      | 'PASSWORD_LOCKED'
       | 'ACCOUNT_PAUSED',
     message: string,
     status: 400 | 403 | 409 = 400,

@@ -803,8 +803,36 @@ async function main() {
       await refresh(active[0].cookie);
       await me(active[0].body.data);
     });
-    await test('password recovery / uniform response and one-time verification and reset', async () => {
-      const target = await login(credentials(concurrent));
+    const target =
+      await test('login / consecutive failures lock only new logins and survive IP window cleanup', async () => {
+        const active = await login(credentials(concurrent));
+        const key = redis.loginFailurePrefix + active.body.data.userId;
+        const limit = config.getOrThrow('LOGIN_MAX_FAILED_ATTEMPTS');
+        assert.equal(await redis.client.get(key), null);
+        for (let i = 1; i <= limit; i++) {
+          const result = await http('/api/auth/login', {
+            ...credentials(concurrent),
+            password: 'wrong password',
+          });
+          assert.equal(result.status, i === limit ? 403 : 401);
+          assert.equal(
+            result.body.error.code,
+            i === limit ? 'PASSWORD_LOCKED' : 'UNAUTHORIZED',
+          );
+          assert.equal(await redis.client.get(key), String(i));
+          assert.equal(await redis.client.ttl(key), -1);
+        }
+        await clearRates();
+        const locked = await http('/api/auth/login', credentials(concurrent));
+        assert.equal(locked.status, 403);
+        assert.equal(locked.body.error.code, 'PASSWORD_LOCKED');
+        assert.equal(locked.cookie, undefined);
+        await me(active.body.data);
+        await refresh(active.cookie);
+        return active;
+      });
+    await test('password recovery / uniform response, one-time verification, reset and unlock', async () => {
+      const key = redis.loginFailurePrefix + target.body.data.userId;
       const address = concurrent.loginId;
       const missing = fixture('unknown-reset');
       const forgot = async (loginId) =>
@@ -848,8 +876,11 @@ async function main() {
       assert.deepEqual(notices.slice(before), [address]);
       await me(target.body.data, 401);
       await refresh(target.cookie, 401);
+      assert.equal(await redis.client.get(key), null);
       await login(credentials(concurrent), 401, messages.login401);
+      assert.equal(await redis.client.get(key), '1');
       await login({ loginId: address, password: newPassword });
+      assert.equal(await redis.client.get(key), null);
     });
     await test('users list / 200 / MEMBER may query active profiles without credentials', async () => {
       const r = await expectHttp(
@@ -1037,6 +1068,11 @@ async function main() {
       );
       for (const { user_id: id, login_id } of rows) {
         await verification.invalidate(id, login_id);
+        await redis.clearLoginFailures(id);
+        assert.equal(
+          await redis.client.get(redis.loginFailurePrefix + id),
+          null,
+        );
         const session = await redis.read(id);
         if (session) await redis.revoke(id, session.sessionHash);
         assert.equal(await redis.read(id), null);

@@ -129,7 +129,7 @@ describe('Email activation', () => {
     } else if (db?.isInitialized) await db.destroy();
   });
 
-  it('normalizes signup, duplicate, login and failure budgets without touching passwords', async () => {
+  it('normalizes signup, duplicate, login and consecutive failures without touching passwords', async () => {
     await post('auth/register', { ...member, status: 'ACTIVE' }).expect(400);
     const id = await signup({
       ...member,
@@ -178,9 +178,18 @@ describe('Email activation', () => {
       ).toBe(stored.expiresAt);
     }
     expect(stored.codeHash).toMatch(/^[a-f0-9]{64}$/);
-    for (let i = 0; i < 5; i++)
+    const store = app.get(SessionRedisService);
+    const count = () => store.loginFailures(1, 5, 'check');
+    for (let i = 0; i < 4; i++)
       await login(' ' + loginId.toUpperCase(), password.trim()).expect(401);
-    await login().expect(429);
+    expect(await count()).toBe(4);
+    expect((await login().expect(200)).body.data.verificationId).toBe(id);
+    expect(await count()).toBe(0);
+    await login(loginId, password.trim()).expect(401);
+    await allowResend();
+    const fresh = await resend(id).expect(200);
+    await activate(fresh.body.data.verificationId).expect(200);
+    expect(await count()).toBe(1);
   });
   it('refunds a correct code and its concurrent replay after both have reserved slots', async () => {
     const id = await signup();

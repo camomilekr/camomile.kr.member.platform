@@ -29,6 +29,7 @@ export function getSessionOptions(config: ConfigService) {
     secret,
     verificationPrefix: namespace + 'verification:',
     prefix: namespace + 'active:',
+    loginFailurePrefix: namespace + 'login-failure:',
     ratePrefix: namespace + 'rate:',
     secure: config.get<string>('NODE_ENV') === 'production',
     trustProxyHops,

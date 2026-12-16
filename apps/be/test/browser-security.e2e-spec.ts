@@ -5,6 +5,8 @@ import { Test } from '@nestjs/testing';
 import { type INestApplication } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import request from 'supertest';
+import { AuthCryptoService } from '../src/auth/auth-crypto.service';
+import { UserStatus } from '../src/user/user.entity';
 import { AppModule } from '../src/app.module';
 import { browserPolicy, configureCors } from '../src/config/browser-policy';
 import { SessionRedisService } from '../src/session/session-redis.service';
@@ -29,6 +31,7 @@ async function create(
       new ConfigService({
         browserPolicy: browserPolicy(config),
         verificationPolicy: verificationPolicy({}),
+        LOGIN_MAX_FAILED_ATTEMPTS: 5,
         ratePolicy: ratePolicy({}),
         TRUST_PROXY_HOPS: String(hops),
       }),
@@ -196,6 +199,7 @@ describe('Browser security', () => {
         REDIS_URL: process.env.AUTH_TEST_REDIS_URL,
         browserPolicy: browserPolicy({ APP_ORIGIN: origin }),
         verificationPolicy: verificationPolicy({}),
+        LOGIN_MAX_FAILED_ATTEMPTS: 5,
         ratePolicy: ratePolicy({ RATE_REGISTER_SECONDS: '1' }),
       });
       const module = await Test.createTestingModule({ imports: [AppModule] })
@@ -227,6 +231,76 @@ describe('Browser security', () => {
       await redis.client.close();
       await send(0).expect(503);
     } finally {
+      await Promise.all(apps.map((app) => app.close()));
+    }
+  },
+);
+
+(process.env.AUTH_TEST_REDIS_URL ? it : it.skip)(
+  'shares a custom lock threshold across two Nest servers and different client IPs',
+  async () => {
+    const namespace = 'login-test-' + crypto.randomUUID();
+    const apps: INestApplication[] = [];
+    const loginId = 'shared@example.org';
+    let hash: string;
+    const start = async () => {
+      const config = new ConfigService({
+        NODE_ENV: namespace,
+        REDIS_URL: process.env.AUTH_TEST_REDIS_URL,
+        TRUST_PROXY_HOPS: '1',
+        browserPolicy: browserPolicy({ APP_ORIGIN: origin }),
+        verificationPolicy: verificationPolicy({}),
+        ratePolicy: ratePolicy({}),
+        LOGIN_MAX_FAILED_ATTEMPTS: 3,
+      });
+      const module = await Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(DataSource)
+        .useValue({
+          isInitialized: false,
+          manager: {
+            findOne: async () => ({
+              userId: 18,
+              password: hash,
+              status: UserStatus.ACTIVE,
+            }),
+          },
+        })
+        .overrideProvider(ConfigService)
+        .useValue(config)
+        .compile();
+      const app = module.createNestApplication();
+      apps.push(app);
+      await app.init();
+      return request(app.getHttpServer());
+    };
+    try {
+      const clients = [await start(), await start()];
+      const password = 'test member password';
+      hash = await apps[0].get(AuthCryptoService).hash(password);
+      const login = (index: number, pass = 'wrong') =>
+        clients[index]
+          .post('/api/auth/login')
+          .set(csrf)
+          .set('X-Forwarded-For', '192.0.2.' + (index + 1))
+          .send({ loginId, password: pass });
+      await Promise.all([login(0).expect(401), login(1).expect(401)]);
+      const locked = await login(1).expect(403);
+      expect(locked.body.error.code).toBe('PASSWORD_LOCKED');
+      expect(locked.body.error.message).toContain('3회');
+      expect((await login(0, password).expect(403)).body).toEqual(locked.body);
+      const redis = apps[0].get(SessionRedisService);
+      expect(
+        await redis.client.keys(redis.ratePrefix + 'LOGIN:*'),
+      ).toHaveLength(2);
+      expect(await redis.client.get(redis.loginFailurePrefix + '18')).toBe('3');
+    } finally {
+      if (apps.length) {
+        const redis = apps[0].get(SessionRedisService);
+        const keys = await redis.client.keys(
+          'member-platform:' + namespace + ':*',
+        );
+        if (keys.length) await redis.client.del(keys);
+      }
       await Promise.all(apps.map((app) => app.close()));
     }
   },

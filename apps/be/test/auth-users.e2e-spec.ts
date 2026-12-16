@@ -8,7 +8,11 @@ import { randomUUID } from 'node:crypto';
 import { SessionRedisService } from '../src/session/session-redis.service';
 import { createSessionStoreStub } from './session-store.stub';
 import { Test } from '@nestjs/testing';
-import { HttpException, type INestApplication } from '@nestjs/common';
+import {
+  ServiceUnavailableException,
+  HttpException,
+  type INestApplication,
+} from '@nestjs/common';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
@@ -56,6 +60,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
         );
         if (pending) await records.remove(pending);
       }
+      await store.clearLoginFailures(userId);
       const current = await store.read(userId);
       if (current) await store.revoke(userId, current.sessionHash);
     }
@@ -549,44 +554,148 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     }
   });
 
-  it('limits concurrent failures before password verification, independently of login IP', async () => {
-    await register();
-    const login = (loginId: string, password: string) =>
-      request(app.getHttpServer())
-        .post('/api/auth/login')
-        .set(csrf)
-        .send({ loginId, password });
+  const login = (loginId: string, password: string) =>
+    request(app.getHttpServer())
+      .post('/api/auth/login')
+      .set(csrf)
+      .send({ loginId, password });
+  const count = (userId: number) => store.loginFailures(userId, 5, 'check');
+
+  it('counts concurrent mismatches exactly once up to the lock and leaves the current session intact', async () => {
+    const active = await register();
+    const responses = await Promise.all(
+      Array.from({ length: 7 }, () => login(body.loginId, 'wrong')),
+    );
+    expect(responses.filter((r) => r.status === 401)).toHaveLength(4);
+    expect(
+      responses.filter((r) => r.body.error.code === 'PASSWORD_LOCKED'),
+    ).toHaveLength(3);
+    expect(await count(1)).toBe(5);
     const spy = jest.spyOn(app.get(AuthCryptoService), 'matches');
     try {
-      for (const id of [body.loginId, 'absent@example.com']) {
-        const responses = await Promise.all(
-          Array.from({ length: 7 }, () => login(id, 'wrong')),
-        );
-        expect(responses.filter((r) => r.status === 401)).toHaveLength(5);
-        expect(responses.filter((r) => r.status === 429)).toHaveLength(2);
-        const limited = await login(id, password).expect(429);
-        expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
-        expect(limited.body).toEqual({
-          status: 429,
+      for (const id of [body.loginId, body.loginId.toUpperCase()]) {
+        const locked = await login(id, password).expect(403);
+        expect(locked.headers['set-cookie']).toBeUndefined();
+        expect(locked.body).toEqual({
+          status: 403,
           data: null,
           error: {
-            code: 'TOO_MANY_REQUESTS',
-            message: '요청 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.',
+            code: 'PASSWORD_LOCKED',
+            message:
+              '비밀번호를 5회 연속 잘못 입력하여 로그인이 제한되었습니다. 비밀번호를 재설정해 주세요.',
           },
         });
       }
-      expect(spy).toHaveBeenCalledTimes(5);
-      for (let i = 0; i < 4; i++)
-        await login(i + '@example.com', 'wrong').expect(401);
-      await login('another@example.com', 'wrong')
-        .expect(429)
-        .expect('Retry-After', /^\d+$/);
+      for (let i = 0; i < 7; i++)
+        await login('absent@example.com', 'wrong').expect(401);
+      expect(spy).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
+    await me(active.body.data.accessToken).expect(200);
+    await refresh(cookieOf(active)).expect(200);
+    await logout(cookieOf(active)).expect(200);
+    expect(await count(1)).toBe(5);
+  });
+
+  it('checks the lock again at session replacement when a fifth mismatch overtakes a correct login', async () => {
+    const original = await register();
+    for (let i = 0; i < 4; i++) await login(body.loginId, 'wrong').expect(401);
+    const replace = store.replace.bind(store);
+    const spy = jest
+      .spyOn(store, 'replace')
+      .mockImplementationOnce(async (...args) => {
+        await login(body.loginId, 'wrong').expect(403);
+        return replace(...args);
+      });
+    try {
+      const late = await login(body.loginId, password).expect(403);
+      expect(late.body.error.code).toBe('PASSWORD_LOCKED');
+      expect(late.headers['set-cookie']).toBeUndefined();
+      expect(await count(1)).toBe(5);
+      await me(original.body.data.accessToken).expect(200);
     } finally {
       spy.mockRestore();
     }
   });
 
-  it('refunds successful checks and limits password changes by actor across logins', async () => {
+  it('preserves a new mismatch when the correct login wins the session swap first', async () => {
+    await register();
+    for (let i = 0; i < 4; i++) await login(body.loginId, 'wrong').expect(401);
+    const replace = store.replace.bind(store);
+    const spy = jest
+      .spyOn(store, 'replace')
+      .mockImplementationOnce(async (...args) => {
+        const result = await replace(...args);
+        await login(body.loginId, 'wrong').expect(401);
+        return result;
+      });
+    try {
+      const active = await login(body.loginId, password).expect(200);
+      expect(await count(1)).toBe(1);
+      await me(active.body.data.accessToken).expect(200);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('does not count an unsupported stored password as a failed Argon2 check', async () => {
+    await register();
+    await db.manager.update(User, 1, { password: 'legacy' });
+    await login(body.loginId, 'wrong').expect(401);
+    expect(await count(1)).toBe(0);
+  });
+
+  it('does not count malformed, blocked, stale or failed verification requests', async () => {
+    const current = await register();
+    await login(body.loginId, '').expect(400);
+    await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .set(csrf)
+      .send({ loginId: body.loginId })
+      .expect(400);
+    await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .send({ loginId: body.loginId, password: 'wrong' })
+      .expect(403);
+    expect(await count(1)).toBe(0);
+    await login(body.loginId, 'wrong').expect(401);
+    const crypto = app.get(AuthCryptoService);
+    const users = app.get(UserRepository);
+    try {
+      jest
+        .spyOn(crypto, 'matches')
+        .mockRejectedValueOnce(new Error('verification failed'));
+      await login(body.loginId, 'wrong').expect(500);
+      jest
+        .spyOn(users, 'findCredentials')
+        .mockRejectedValueOnce(
+          Object.assign(new Error(), { code: 'ECONNREFUSED' }),
+        );
+      await login(body.loginId, 'wrong').expect(503);
+      const apply = store.loginFailures.bind(store);
+      jest
+        .spyOn(store, 'loginFailures')
+        .mockImplementationOnce(apply)
+        .mockRejectedValueOnce(new ServiceUnavailableException());
+      await login(body.loginId, 'wrong').expect(503);
+      expect(await count(1)).toBe(1);
+      jest.spyOn(crypto, 'matches').mockImplementationOnce(async () => {
+        await request(app.getHttpServer())
+          .put('/api/users/1')
+          .auth(current.body.data.accessToken, { type: 'bearer' })
+          .send({ password: 'changed before mismatch' })
+          .expect(200);
+        return false;
+      });
+      await login(body.loginId, 'wrong').expect(401);
+      expect(await count(1)).toBe(0);
+    } finally {
+      jest.restoreAllMocks();
+    }
+  });
+
+  it('limits password changes by actor across logins', async () => {
     const first = (await register()).body.data;
     const second = (await register('other@example.com')).body.data;
     const change = (user: typeof first) =>

@@ -3,6 +3,7 @@ import { DomainException } from '../common/api-response.filter';
 import type { ActiveSession } from '../session/session-data';
 import type { Request, Response } from 'express';
 import { RateLimitService } from '../session/rate-limit.service';
+import { LoginFailureService } from '../session/login-failure.service';
 import { SessionService } from '../session/session.service';
 import {
   BadRequestException,
@@ -26,6 +27,7 @@ export class AuthService {
     private readonly crypto: AuthCryptoService,
     private readonly identity: IdentityService,
     private readonly rates: RateLimitService,
+    private readonly failures: LoginFailureService,
     private readonly sessions: SessionService,
   ) {}
   async register(body: RegisterDto) {
@@ -95,26 +97,30 @@ export class AuthService {
     await Promise.all([
       this.sessions.revoke(previous),
       this.verification.invalidate(grant.userId, loginId),
+      this.failures.reset(grant.userId),
     ]);
   }
 
   private async verifyLogin(body: LoginDto) {
-    // Reserve before Argon2 so parallel attempts cannot all pass a separate check.
-    const release = await this.rates.reserveLogin(body.loginId);
-    let failed = false;
-    try {
-      const credentials = await this.users.findCredentials(body.loginId);
+    const invalid = () =>
+      new UnauthorizedException('로그인 정보가 잘못되었습니다.');
+    const credentials = await this.users.findCredentials(body.loginId);
+    if (!credentials || !credentials.password.startsWith('$argon2id$'))
+      throw invalid();
+    // PAUSED users with valid credentials must see the suspension, not a reset prompt.
+    if (credentials.status !== UserStatus.PAUSED)
+      await this.failures.check(credentials.userId);
+    if (!(await this.crypto.matches(body.password, credentials.password))) {
+      // Ignore a stale mismatch if the password changed or the member was deleted during Argon2.
+      const current = await this.users.findCredentials(body.loginId);
       if (
-        !credentials ||
-        !(await this.crypto.matches(body.password, credentials.password))
-      ) {
-        failed = true;
-        throw new UnauthorizedException('로그인 정보가 잘못되었습니다.');
-      }
-      return credentials;
-    } finally {
-      if (!failed) await release();
+        current?.userId === credentials.userId &&
+        current.password === credentials.password
+      )
+        await this.failures.check(credentials.userId, 'mismatch');
+      throw invalid();
     }
+    return credentials;
   }
 
   async login(body: LoginDto, response: Response) {
@@ -147,9 +153,16 @@ export class AuthService {
         };
       },
     );
-    if (authenticated.status === UserStatus.CREATED)
+    if (authenticated.status === UserStatus.CREATED) {
+      await this.failures.check(authenticated.userId, 'success');
       return this.verification.begin(authenticated);
-    return this.startSession(authenticated, previousHash, response);
+    }
+    return this.startSession(
+      authenticated,
+      previousHash,
+      response,
+      this.failures.limit,
+    );
   }
 
   me(authorization?: string) {
@@ -190,10 +203,12 @@ export class AuthService {
     user: User,
     previousHash: string | null,
     response: Response,
+    loginLimit?: number,
   ) {
     const { session, id } = await this.sessions.establish(
       user.userId,
       previousHash,
+      loginLimit,
     );
     // Wait for any concurrent credential change which captured the previous
     // session before our Redis write. An unlocked read could see stale data.
