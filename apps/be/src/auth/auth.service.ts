@@ -3,6 +3,7 @@ import { DomainException } from '../common/api-response.filter';
 import type { ActiveSession } from '../session/session-data';
 import type { Request, Response } from 'express';
 import { RateLimitService } from '../session/rate-limit.service';
+import { LoginFailureService } from '../session/login-failure.service';
 import { SessionService } from '../session/session.service';
 import {
   BadRequestException,
@@ -26,6 +27,7 @@ export class AuthService {
     private readonly crypto: AuthCryptoService,
     private readonly identity: IdentityService,
     private readonly rates: RateLimitService,
+    private readonly failures: LoginFailureService,
     private readonly sessions: SessionService,
   ) {}
   async register(body: RegisterDto) {
@@ -66,33 +68,59 @@ export class AuthService {
         // Existing development accounts may still have a pre-migration session.
         const previous = await this.sessions.current(user.userId);
         user.status = UserStatus.ACTIVE;
-        user.lastLoginAt = new Date();
         return {
           user: await this.users.save(manager, user),
           previousHash: previous?.sessionHash ?? null,
         };
       },
     );
-    return this.startSession(user, previousHash, response);
+    // A locked session attempt must not roll back the completed activation.
+    return this.startSession(user, previousHash, response, 'activation');
+  }
+
+  async resetPassword(token: string, newPassword: string) {
+    const grant = await this.verification.consumeReset(token);
+    const hash = await this.crypto.hash(newPassword);
+    const { previous, loginId, changedAt } = await this.users.transaction(
+      async (manager) => {
+        const user = await this.users.findByIdForUpdate(manager, grant.userId);
+        this.verification.assertReset(user, grant);
+        const previous = await this.sessions.current(user.userId);
+        const changedAt = new Date();
+        user.password = hash;
+        user.passwordChangedAt = changedAt;
+        await this.users.save(manager, user);
+        return { previous, loginId: user.loginId, changedAt };
+      },
+    );
+    this.verification.passwordChanged(loginId, changedAt);
+    await Promise.all([
+      this.sessions.revoke(previous),
+      this.verification.invalidate(grant.userId, loginId),
+      this.failures.reset(grant.userId),
+    ]);
   }
 
   private async verifyLogin(body: LoginDto) {
-    // Reserve before Argon2 so parallel attempts cannot all pass a separate check.
-    const release = await this.rates.reserveLogin(body.loginId);
-    let failed = false;
-    try {
-      const credentials = await this.users.findCredentials(body.loginId);
+    const invalid = () =>
+      new UnauthorizedException('로그인 정보가 잘못되었습니다.');
+    const credentials = await this.users.findCredentials(body.loginId);
+    if (!credentials || !credentials.password.startsWith('$argon2id$'))
+      throw invalid();
+    // PAUSED users with valid credentials must see the suspension, not a reset prompt.
+    if (credentials.status !== UserStatus.PAUSED)
+      await this.failures.check(credentials.userId);
+    if (!(await this.crypto.matches(body.password, credentials.password))) {
+      // Ignore a stale mismatch if the password changed or the member was deleted during Argon2.
+      const current = await this.users.findCredentials(body.loginId);
       if (
-        !credentials ||
-        !(await this.crypto.matches(body.password, credentials.password))
-      ) {
-        failed = true;
-        throw new UnauthorizedException('로그인 정보가 잘못되었습니다.');
-      }
-      return credentials;
-    } finally {
-      if (!failed) await release();
+        current?.userId === credentials.userId &&
+        current.password === credentials.password
+      )
+        await this.failures.check(credentials.userId, 'mismatch');
+      throw invalid();
     }
+    return credentials;
   }
 
   async login(body: LoginDto, response: Response) {
@@ -125,9 +153,11 @@ export class AuthService {
         };
       },
     );
-    if (authenticated.status === UserStatus.CREATED)
+    if (authenticated.status === UserStatus.CREATED) {
+      await this.failures.check(authenticated.userId, 'success');
       return this.verification.begin(authenticated);
-    return this.startSession(authenticated, previousHash, response);
+    }
+    return this.startSession(authenticated, previousHash, response, 'login');
   }
 
   me(authorization?: string) {
@@ -168,23 +198,32 @@ export class AuthService {
     user: User,
     previousHash: string | null,
     response: Response,
+    source: 'activation' | 'login',
   ) {
     const { session, id } = await this.sessions.establish(
       user.userId,
       previousHash,
+      { limit: this.failures.limit, clearFailures: source === 'login' },
     );
     // Wait for any concurrent credential change which captured the previous
     // session before our Redis write. An unlocked read could see stale data.
-    const current = await this.users.transaction((manager) =>
-      this.users.findByLoginId(manager, user.loginId),
-    );
-    if (
-      !current ||
-      current.userId !== user.userId ||
-      current.password !== user.password ||
-      current.status !== UserStatus.ACTIVE ||
-      current.role !== user.role
-    ) {
+    const current = await this.users.transaction(async (manager) => {
+      const latest = await this.users.findByLoginId(manager, user.loginId);
+      if (
+        !latest ||
+        latest.userId !== user.userId ||
+        latest.password !== user.password ||
+        latest.status !== UserStatus.ACTIVE ||
+        latest.role !== user.role
+      )
+        return null;
+      if (source === 'activation') {
+        latest.lastLoginAt = new Date();
+        return this.users.save(manager, latest);
+      }
+      return latest;
+    });
+    if (!current) {
       await this.sessions.revoke(session);
       throw new UnauthorizedException('권한이 없습니다.');
     }

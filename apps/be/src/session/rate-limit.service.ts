@@ -24,24 +24,15 @@ export class RateLimitService {
   }
 
   async consume(
-    action: Exclude<Action, 'FAILURE' | 'VERIFICATION_FAILURE'>,
+    action: Exclude<Action, 'VERIFICATION_FAILURE'>,
     identity: string | number | undefined,
   ) {
     await this.take(action, identity, '');
   }
 
-  reserveLogin(loginId: string) {
-    return this.reserve('FAILURE', loginId);
-  }
-  reserveVerification(identity: string) {
-    return this.reserve('VERIFICATION_FAILURE', identity);
-  }
-  private async reserve(
-    action: 'FAILURE' | 'VERIFICATION_FAILURE',
-    identity: string,
-  ) {
+  async reserveVerification(identity: string) {
     const ticket = randomUUID();
-    const key = await this.take(action, identity, ticket);
+    const key = await this.take('VERIFICATION_FAILURE', identity, ticket);
     return () => this.redis.release(key, ticket);
   }
 

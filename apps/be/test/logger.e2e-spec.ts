@@ -96,9 +96,12 @@ describe('HTTP body logging (e2e)', () => {
     await app.close();
   });
 
-  it('omits activation codes and identifiers from request and response logs', async () => {
+  it('omits activation and password recovery credentials from request and response logs', async () => {
     const payload = {
       verificationId: 'private-id',
+      resetToken: 'private-token',
+      resetTokenHash: 'private-hash',
+      newPassword: 'private-password',
       verificationSecret: 'private-secret',
       credentialBinding: 'private-binding',
     };
@@ -107,10 +110,17 @@ describe('HTTP body logging (e2e)', () => {
       .send(payload)
       .expect(201);
     expect(lines.join('')).not.toContain('private-');
-    await request(app.getHttpServer())
-      .post('/api/auth/activate')
-      .send({ code: 'private-code', ...payload })
-      .expect(404);
+    for (const path of [
+      'activate',
+      'password/forgot',
+      'password/verify',
+      'password/reset',
+    ]) {
+      await request(app.getHttpServer())
+        .post('/api/auth/' + path)
+        .send({ loginId: 'private-email', code: 'private-code', ...payload })
+        .expect(404);
+    }
     expect(lines.join('')).not.toContain('private-');
   });
 

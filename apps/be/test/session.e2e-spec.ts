@@ -52,6 +52,7 @@ it.each([0, 1])(
   async (hops) => {
     const config = new ConfigService({
       NODE_ENV: 'production',
+      LOGIN_MAX_FAILED_ATTEMPTS: 5,
       ratePolicy: ratePolicy({}),
       TRUST_PROXY_HOPS: String(hops),
     });
@@ -96,6 +97,8 @@ it('maps driver failures to 503 without exposing their details', async () => {
   for (const work of [
     () => redis.consume('example', 5, 60, ''),
     () => redis.release('example', 'ticket'),
+    () => redis.loginFailures(1, 5, 'mismatch'),
+    () => redis.clearLoginFailures(1),
     () => redis.read(1),
     () => redis.replace(session, null),
     () => redis.revoke(1, session.sessionHash),

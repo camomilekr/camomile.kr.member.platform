@@ -3,6 +3,8 @@ import { type Options, stdSerializers } from 'pino-http';
 import { type LoggedResponse, responseBody } from './response-body.middleware';
 
 const sensitiveKeys = new Set([
+  'resettoken',
+  'resettokenhash',
   'verificationid',
   'verificationsecret',
   'codehash',
@@ -56,7 +58,7 @@ export const loggerOptions: Options = {
       url: req.originalUrl.split('?')[0],
       query: maskSensitiveValues(req.query, true),
       headers: maskSensitiveValues(req.headers, true),
-      body: /^(?:\/api\/auth\/activate|\/api\/verification)(?:\/|$)/i.test(
+      body: /^(?:\/api\/auth\/(?:activate|password)|\/api\/verification)(?:\/|$)/i.test(
         req.path,
       )
         ? '[Redacted]'

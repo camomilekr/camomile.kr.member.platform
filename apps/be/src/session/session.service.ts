@@ -3,7 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import type { ActiveSession } from './session-data';
-import { SessionRedisService } from './session-redis.service';
+import { passwordLocked } from './login-failure.service';
+import { type LoginPolicy, SessionRedisService } from './session-redis.service';
 import { getSessionOptions, SESSION_COOKIE_NAME } from './session.options';
 
 const lifetimeSeconds = 30 * 24 * 60 * 60;
@@ -23,15 +24,20 @@ export class SessionService {
       sameSite: 'lax' as const,
     };
   }
-  async establish(userId: number, previousHash: string | null) {
+  async establish(
+    userId: number,
+    previousHash: string | null,
+    policy?: LoginPolicy,
+  ) {
     const id = randomBytes(32).toString('base64url');
     const session = {
       userId,
       sessionHash: digest(id),
       expiresAt: (Math.floor(Date.now() / 1000) + lifetimeSeconds) * 1000,
     };
-    if (!(await this.redis.replace(session, previousHash)))
-      throw new UnauthorizedException('권한이 없습니다.');
+    const result = await this.redis.replace(session, previousHash, policy);
+    if (result === 'locked' && policy) throw passwordLocked(policy.limit);
+    if (result !== true) throw new UnauthorizedException('권한이 없습니다.');
     return { session, id };
   }
   setCookie(response: Response, session: ActiveSession, id: string) {

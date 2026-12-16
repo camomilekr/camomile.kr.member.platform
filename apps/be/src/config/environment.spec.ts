@@ -43,8 +43,9 @@ describe('Environment validation', () => {
     expect(validateEnvironment({ PORT: '3100', EXAMPLE: 'value' })).toEqual({
       NODE_ENV: 'development',
       PORT: 3100,
+      LOGIN_MAX_FAILED_ATTEMPTS: 5,
       ratePolicy: ratePolicy({}),
-      verificationPolicy: { ttl: 3600, resend: 60, attempts: 5 },
+      verificationPolicy: { ttl: 3600, resend: 60, resetTtl: 600, attempts: 5 },
       browserPolicy: { app: 'http://127.0.0.1:5173', cors: [] },
       EXAMPLE: 'value',
     });
@@ -114,10 +115,20 @@ describe('Browser origins', () => {
 it.each(['0', '-1', '1.5', '86401', 'abc', ''])(
   'rejects invalid rate settings %p',
   (value) => {
-    for (const key of ['RATE_REGISTER', 'RATE_FAILURE_SECONDS'])
+    for (const key of ['RATE_REGISTER', 'RATE_LOGIN_SECONDS'])
       expect(() => validateEnvironment({ [key]: value })).toThrow(key);
   },
 );
+
+it('keeps the login IP window and consecutive failure threshold independent', () => {
+  const config = validateEnvironment({ LOGIN_MAX_FAILED_ATTEMPTS: '3' });
+  expect(config.LOGIN_MAX_FAILED_ATTEMPTS).toBe(3);
+  expect(config.ratePolicy.LOGIN).toEqual({ limit: 100, seconds: 60 });
+  for (const value of ['0', '-1', '01', '1.5', 'abc', '', '9007199254740992'])
+    expect(() =>
+      validateEnvironment({ LOGIN_MAX_FAILED_ATTEMPTS: value }),
+    ).toThrow('LOGIN_MAX_FAILED_ATTEMPTS');
+});
 
 describe('Verification settings', () => {
   const production = {
@@ -132,6 +143,7 @@ describe('Verification settings', () => {
     expect(validateEnvironment(production).verificationPolicy).toEqual({
       ttl: 3600,
       resend: 60,
+      resetTtl: 600,
       attempts: 5,
     });
     for (const key of [
@@ -153,10 +165,13 @@ describe('Verification settings', () => {
       );
   });
   it.each([
+    { PASSWORD_RESET_TTL_SECONDS: '0' },
     { VERIFICATION_TTL_SECONDS: '60' },
     { VERIFICATION_RESEND_SECONDS: '0' },
     { VERIFICATION_MAX_ATTEMPTS: '1.5' },
   ])('rejects invalid policy %o', (config) => {
-    expect(() => validateEnvironment(config)).toThrow('VERIFICATION');
+    expect(() => validateEnvironment(config)).toThrow(
+      /VERIFICATION|PASSWORD_RESET/,
+    );
   });
 });

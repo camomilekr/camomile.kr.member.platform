@@ -1,12 +1,21 @@
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { MailMessage } from '../../src/mail/mail.service';
-import type { VerificationRecord } from '../../src/verification/verification.types';
+import type {
+  VerificationRecord,
+  ResetGrant,
+} from '../../src/verification/verification.types';
 
 export function testMailbox() {
   const codes = new Map<string, string>();
+  const notices: MailMessage[] = [];
   const mail = {
-    async send({ to, text }: MailMessage) {
+    async send(message: MailMessage) {
+      const { to, text } = message;
+      if (message.subject.includes('변경 완료')) {
+        notices.push(message);
+        return { messageId: 'notice' };
+      }
       const code = text.match(/\b[0-9]{6}\b/)?.[0];
       if (!code) throw new Error('Missing activation code');
       codes.set(to, code);
@@ -35,40 +44,68 @@ export function testMailbox() {
       })
       .expect(expected);
   }
-  return { mail, codes, registerAndActivate };
+  return { mail, codes, notices, registerAndActivate };
 }
 
 // Only used by tests without a dedicated Redis server.
 export function verificationStub() {
-  const records = new Map<number, VerificationRecord>();
-  const current = async (userId: number) => records.get(userId) ?? null;
+  const records = new Map<number | string, VerificationRecord>();
+  const grants = new Map<string, ResetGrant>();
+  const current = async (userId: number | string) =>
+    records.get(userId) ?? null;
   return {
     records,
+    grants,
+    async grant(hash: string) {
+      return grants.get(hash) ?? null;
+    },
+    async revokeGrant(userId: number, expected?: string) {
+      for (const [hash, grant] of grants)
+        if (grant.userId === userId && (!expected || hash === expected))
+          return grants.delete(hash);
+      return false;
+    },
     current,
     async find(id: string) {
       return [...records.values()].find((r) => r.verificationId === id) ?? null;
     },
     async replace(next: VerificationRecord, previousId?: string) {
-      if (records.get(next.userId)?.verificationId !== previousId) return false;
-      records.set(next.userId, next);
+      if (
+        records.get(next.subject ?? next.userId)?.verificationId !== previousId
+      )
+        return false;
+      records.set(next.subject ?? next.userId, next);
       return true;
     },
-    async consume(record: VerificationRecord, hash: string, max: number) {
-      const live = records.get(record.userId);
+    async consume(
+      record: VerificationRecord,
+      hash: string,
+      max: number,
+      reset?: { hash: string; grant: ResetGrant },
+    ) {
+      const live = records.get(record.subject ?? record.userId);
       if (
         !live ||
         live.verificationId !== record.verificationId ||
         live.attempts >= max
       )
         return 'invalid';
-      if (live.codeHash !== hash)
+      if (live.userId === 0 || live.codeHash !== hash)
         return ++live.attempts >= max ? 'last_mismatch' : 'mismatch';
-      records.delete(record.userId);
+      records.delete(record.subject ?? record.userId);
+      if (reset) {
+        for (const [key, grant] of grants)
+          if (grant.userId === record.userId) grants.delete(key);
+        grants.set(reset.hash, reset.grant);
+      }
       return 'consumed';
     },
     async remove(record: VerificationRecord) {
-      if (records.get(record.userId)?.verificationId === record.verificationId)
-        records.delete(record.userId);
+      if (
+        records.get(record.subject ?? record.userId)?.verificationId ===
+        record.verificationId
+      )
+        records.delete(record.subject ?? record.userId);
     },
   };
 }

@@ -12,6 +12,7 @@ const environmentFiles = {
 export interface EnvironmentVariables {
   NODE_ENV: keyof typeof environmentFiles;
   PORT: number;
+  LOGIN_MAX_FAILED_ATTEMPTS: number;
   browserPolicy: ReturnType<typeof browserPolicy>;
   ratePolicy: ReturnType<typeof ratePolicy>;
   JWT_SECRET: string;
@@ -54,6 +55,14 @@ export function validateEnvironment(config: Record<string, unknown>) {
     throw new Error('PORT must be an integer between 1 and 65535');
   }
 
+  const attempts = config.LOGIN_MAX_FAILED_ATTEMPTS ?? '5';
+  if (
+    typeof attempts !== 'string' ||
+    !/^[1-9]\d*$/.test(attempts) ||
+    !Number.isSafeInteger(Number(attempts))
+  )
+    throw new Error('LOGIN_MAX_FAILED_ATTEMPTS must be a positive integer');
+
   const browser = browserPolicy(config);
   const secret = config.VERIFICATION_SECRET;
   if (secret !== undefined || environment === 'production') {
@@ -89,5 +98,6 @@ export function validateEnvironment(config: Record<string, unknown>) {
     ratePolicy: ratePolicy(config),
     NODE_ENV: environment,
     PORT: port,
+    LOGIN_MAX_FAILED_ATTEMPTS: Number(attempts),
   };
 }

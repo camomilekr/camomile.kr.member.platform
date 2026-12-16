@@ -19,6 +19,13 @@ const collection = JSON.parse(
 ) as { event: EventScript[]; item: { item: Item[] }[] };
 const requests = collection.item.flatMap((folder) => folder.item);
 const original = {
+  resetCode: '123456',
+  resetVerificationId: 'old',
+  resetToken: 'previous',
+  resetTokenExpiresAt: 'old deadline',
+  resetExpiresAt: 'old deadline',
+  resetResendAvailableAt: 'old cooldown',
+  resetAccount: 'member@example.org',
   verificationId: 'previous',
   verificationCode: '012345',
   expiresAt: 'old deadline',
@@ -60,17 +67,27 @@ function run(
   item: Item,
   body: ReturnType<typeof ok> | ReturnType<typeof failure>,
   cookie = false,
+  initial: Record<string, unknown> = original,
+  recoveryLoginId = 'member@example.org',
 ) {
-  const vars = new Map<string, unknown>(Object.entries(original));
+  const vars = new Map<string, unknown>(Object.entries(initial));
   const local = new Map<string, unknown>([
     ['loginId', 'member@example.org'],
+    ['recoveryLoginId', recoveryLoginId],
+    ['newPasswordPlain', 'new test password'],
     ['otherLoginIdOverride', 'other@example.org'],
     ['passwordPlain', 'test password'],
   ]);
   const failed: string[] = [];
   const type = (value: unknown) =>
     Array.isArray(value) ? 'array' : value === null ? 'null' : typeof value;
+  let skipped = false;
   const pm = {
+    execution: {
+      skipRequest: () => {
+        skipped = true;
+      },
+    },
     info: { requestName: item.name },
     variables: {
       get: (k: string) => local.get(k) ?? vars.get(k),
@@ -118,9 +135,11 @@ function run(
   for (const event of [...collection.event, ...item.event]) {
     if (
       event.listen === 'test' ||
-      (event.listen === 'prerequest' && item.name === '01 회원가입')
+      (event.listen === 'prerequest' &&
+        (item.name === '01 회원가입' || collection.item[7].item.includes(item)))
     )
       new Script(event.script.exec.join('\n')).runInNewContext({ pm });
+    if (skipped) return { failed: ['skipped'], vars: Object.fromEntries(vars) };
   }
   return { failed, vars: Object.fromEntries(vars) };
 }
@@ -205,6 +224,31 @@ it('keeps pending and authenticated login fields separate', () => {
   ).not.toHaveProperty('verificationId');
 });
 
+it.each(['01b 이메일 활성화', '06b 두 번째 회원 이메일 활성화'])(
+  'clears only consumed activation data on PASSWORD_LOCKED for %s',
+  (name) => {
+    const item = byName(name);
+    const locked = failure(
+      403,
+      'PASSWORD_LOCKED',
+      '비밀번호를 5회 연속 잘못 입력하여 로그인이 제한되었습니다. 비밀번호를 재설정해 주세요.',
+    );
+    const remaining = { ...original } as Record<string, unknown>;
+    for (const key of [
+      'verificationId',
+      'verificationCode',
+      'expiresAt',
+      'resendAvailableAt',
+    ])
+      delete remaining[key];
+    expect(run(item, locked)).toEqual({ failed: [], vars: remaining });
+    expect(run(item, locked, true).vars).toEqual(original);
+    const forbidden = run(item, failure(403, 'FORBIDDEN'));
+    expect(forbidden.failed).toHaveLength(1);
+    expect(forbidden.vars).toEqual(original);
+  },
+);
+
 it('only replaces the access token on a valid refresh response', () => {
   const refresh = byName('04 쿠키로 Access Token 갱신');
   expect(run(refresh, ok({ accessToken: active.accessToken })).vars).toEqual(
@@ -219,4 +263,108 @@ it('only replaces the access token on a valid refresh response', () => {
   );
   expect(result.failed).toEqual([]);
   expect(result.vars).toEqual({ ...original, accessToken: active.accessToken });
+});
+
+it('keeps recovery variables separate and updates them only on valid success', () => {
+  for (const name of ['비밀번호 찾기', '재설정 인증번호 재발송']) {
+    const item = byName(name);
+    expect(run(item, failure(429, 'TOO_MANY_REQUESTS')).vars).toEqual(original);
+    const result = run(item, ok(metadata));
+    expect(result.failed).toEqual([]);
+    expect(result.vars).toMatchObject({
+      verificationId: original.verificationId,
+      resetVerificationId: metadata.verificationId,
+      resetExpiresAt: metadata.expiresAt,
+    });
+    expect(result.vars).not.toHaveProperty('resetCode');
+  }
+  const verify = byName('재설정 인증번호 확인');
+  expect(
+    run(verify, ok({ resetToken: 'bad', expiresAt: metadata.expiresAt })).vars,
+  ).toEqual(original);
+  const proof = run(
+    verify,
+    ok({ resetToken: 'a'.repeat(43), expiresAt: metadata.expiresAt }),
+  );
+  expect(proof.failed).toEqual([]);
+  expect(proof.vars.resetToken).toBe('a'.repeat(43));
+  expect(proof.vars.resetTokenExpiresAt).toBe(metadata.expiresAt);
+  expect(proof.vars).not.toHaveProperty('resetVerificationId');
+  const reset = run(byName('새 비밀번호 설정'), ok({}));
+  expect(reset.failed).toEqual([]);
+  expect(
+    Object.keys(reset.vars).filter((key) => key.startsWith('reset')),
+  ).toEqual([]);
+});
+
+it('discards old grants only on valid forgot success and blocks cross-account reuse', () => {
+  const forgot = byName('비밀번호 찾기');
+  const address = '  Second@Example.org ';
+  for (const error of [
+    failure(429, 'TOO_MANY_REQUESTS'),
+    failure(503, 'SERVICE_UNAVAILABLE'),
+    ok({}),
+  ]) {
+    expect(run(forgot, error, false, original, address).vars).toEqual(original);
+  }
+  for (const item of collection.item[7].item.slice(1)) {
+    expect(run(item, ok({}), false, original, address)).toEqual({
+      failed: ['skipped'],
+      vars: original,
+    });
+  }
+  const started = run(forgot, ok(metadata), false, original, address);
+  expect(started.failed).toEqual([]);
+  expect(started.vars).toMatchObject({
+    resetAccount: 'second@example.org',
+    resetVerificationId: metadata.verificationId,
+    resetExpiresAt: metadata.expiresAt,
+    resetResendAvailableAt: metadata.resendAvailableAt,
+  });
+  for (const key of ['resetToken', 'resetTokenExpiresAt', 'resetCode'])
+    expect(started.vars).not.toHaveProperty(key);
+  const waiting = { ...started.vars, resetCode: '012345' };
+  const resent = run(
+    byName('재설정 인증번호 재발송'),
+    failure(429, 'TOO_MANY_REQUESTS'),
+    false,
+    waiting,
+    address,
+  );
+  expect(resent.vars).toEqual(waiting);
+  const verified = run(
+    byName('재설정 인증번호 확인'),
+    ok({ resetToken: 'b'.repeat(43), expiresAt: metadata.expiresAt }),
+    false,
+    waiting,
+    address,
+  );
+  expect(verified.failed).toEqual([]);
+  expect(verified.vars.resetToken).toBe('b'.repeat(43));
+  expect(run(byName('새 비밀번호 설정'), ok({}), false, verified.vars)).toEqual(
+    { failed: ['skipped'], vars: verified.vars },
+  );
+  const done = run(
+    byName('새 비밀번호 설정'),
+    ok({}),
+    false,
+    verified.vars,
+    address,
+  );
+  expect(done.failed).toEqual([]);
+  expect(Object.keys(done.vars).some((key) => key.startsWith('reset'))).toBe(
+    false,
+  );
+});
+
+it('validates the login lock envelope and leaves variables intact', () => {
+  const locked = failure(
+    403,
+    'PASSWORD_LOCKED',
+    '비밀번호를 5회 연속 잘못 입력하여 로그인이 제한되었습니다. 비밀번호를 재설정해 주세요.',
+  );
+  expect(run(login, locked)).toEqual({ failed: ['HTTP 200'], vars: original });
+  expect(run(login, { ...locked, status: 401 }).failed).toContain(
+    '오류 응답 형식',
+  );
 });

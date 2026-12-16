@@ -1,5 +1,6 @@
 import { VerificationService } from '../verification/verification.service';
 import { DomainException } from '../common/api-response.filter';
+import { LoginFailureService } from '../session/login-failure.service';
 import { RateLimitService } from '../session/rate-limit.service';
 import { SessionService } from '../session/session.service';
 import {
@@ -21,6 +22,7 @@ import type { UpdateUserDto } from './dto/user.dto';
 export class UserService {
   constructor(
     private readonly verification: VerificationService,
+    private readonly failures: LoginFailureService,
     private readonly rates: RateLimitService,
     private readonly sessions: SessionService,
     private readonly users: UserRepository,
@@ -119,30 +121,42 @@ export class UserService {
         profile: presentUserProfile(await this.users.save(manager, user)),
         previous,
         invalidate,
+        changedAt: passwordHash !== undefined ? user.passwordChangedAt : null,
       };
     });
+    if (result.changedAt)
+      this.verification.passwordChanged(
+        result.profile.loginId,
+        result.changedAt,
+      );
     await Promise.all([
       this.sessions.revoke(result.previous),
-      result.invalidate ? this.verification.invalidate(userId) : undefined,
+      result.changedAt ? this.failures.reset(userId) : undefined,
+      result.invalidate
+        ? this.verification.invalidate(userId, result.profile.loginId)
+        : undefined,
     ]);
     return result.profile;
   }
 
   async remove(rawUserId: string, authorization?: string) {
     const userId = this.parseUserId(rawUserId);
-    const previous = await this.users.transaction(async (manager) => {
-      const { user } = await this.authorizedTarget(
-        manager,
-        userId,
-        authorization,
-      );
-      const session = await this.sessions.current(user.userId);
-      await manager.softDelete(User, { userId });
-      return session;
-    });
+    const { previous, loginId } = await this.users.transaction(
+      async (manager) => {
+        const { user } = await this.authorizedTarget(
+          manager,
+          userId,
+          authorization,
+        );
+        const session = await this.sessions.current(user.userId);
+        await manager.softDelete(User, { userId });
+        return { previous: session, loginId: user.loginId };
+      },
+    );
     await Promise.all([
       this.sessions.revoke(previous),
-      this.verification.invalidate(userId),
+      this.failures.reset(userId),
+      this.verification.invalidate(userId, loginId),
     ]);
   }
 

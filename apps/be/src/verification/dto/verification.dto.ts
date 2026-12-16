@@ -18,7 +18,7 @@ export function resendBody(value: unknown) {
     return invalid();
   return value.verificationId;
 }
-export function activateBody(value: unknown) {
+export function verificationBody(value: unknown) {
   if (!value || typeof value !== 'object' || !('code' in value))
     return invalid();
   const { code, ...rest } = value;

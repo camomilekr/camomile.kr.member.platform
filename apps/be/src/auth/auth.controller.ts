@@ -1,4 +1,5 @@
-import { activateBody } from '../verification/dto/verification.dto';
+import { VerificationService } from '../verification/verification.service';
+import { verificationBody } from '../verification/dto/verification.dto';
 import {
   Body,
   Controller,
@@ -24,6 +25,7 @@ import type { LoginDto, RegisterDto } from './dto/auth.dto';
 @Controller('api/auth')
 export class AuthController {
   constructor(
+    private readonly verification: VerificationService,
     private readonly auth: AuthService,
     private readonly rates: RateLimitService,
     private readonly sessions: SessionService,
@@ -48,8 +50,35 @@ export class AuthController {
     @Res({ passthrough: true }) response: Response,
   ) {
     await this.rates.consume('VERIFICATION_VERIFY', request.ip);
-    const { verificationId, code } = activateBody(body);
+    const { verificationId, code } = verificationBody(body);
     return this.ok(await this.auth.activate(verificationId, code, response));
+  }
+  @Post('password/forgot')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async forgot(@Req() request: Request, @Body() body: unknown) {
+    await this.rates.consume('PASSWORD_FORGOT', request.ip);
+    const { loginId } = validateUserBody(body, 'forgot');
+    return this.ok(await this.verification.forgot(loginId));
+  }
+  @Post('password/verify')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async verifyPassword(@Req() request: Request, @Body() body: unknown) {
+    await this.rates.consume('VERIFICATION_VERIFY', request.ip);
+    const { verificationId, code } = verificationBody(body);
+    return this.ok(
+      await this.verification.verifyPassword(verificationId, code),
+    );
+  }
+  @Post('password/reset')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async resetPassword(@Req() request: Request, @Body() body: unknown) {
+    await this.rates.consume('PASSWORD_RESET', request.ip);
+    const { resetToken, newPassword } = validateUserBody(body, 'reset');
+    await this.auth.resetPassword(resetToken, newPassword);
+    return this.ok({});
   }
   @Post('login')
   @HttpCode(200)
