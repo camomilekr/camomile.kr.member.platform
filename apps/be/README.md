@@ -283,6 +283,12 @@ Kubernetes 클러스터에서의 Pod 종료·트래픽 제외는 검증하지 �
 비밀번호는 모든 응답에서 제외합니다. 회원 목록·단건·수정 응답은 동일한 공개 프로필을 사용합니다.
 공개 회원가입은 `role: "MEMBER"`만 허용합니다. 최초 ADMIN은 신뢰할 수 있는 DB 관리 절차로 지정합니다.
 
+### 관리자 Dashboard
+
+`/api/dashboard` 아래에 독립적인 GET 경로 5개를 제공합니다. `summary`는 조건부 집계, `user-status`는 상태별 집계, `registrations?days=7`은 서울 날짜별 집계와 빈 날짜 보정, `recent-users?limit=5`와 `recent-logins?limit=5`는 최신순 회원 목록입니다. [조회 조건과 응답 예시](docs/frontend-integration.md#관리자-dashboard)를 참고하세요.
+
+DashboardGuard가 IdentityService로 Bearer와 Redis 세션을 검증하고 DB에서 현재 권한·상태만 조회합니다. ACTIVE ADMIN이면 영역별로 SQL 한 번을 더 실행합니다. 탈퇴 회원을 제외하고 두 역할과 세 상태를 포함합니다. 별도 캐시·환경변수·마이그레이션은 필요 없습니다.
+
 ### 브라우저 보호와 요청 제한
 
 [Frontend 연동 가이드](docs/frontend-integration.md)에 API별 요청·응답과 Vite, Nginx 설정 예시가 있습니다. 브라우저는 `/api` 상대경로를 사용합니다. 프록시에서 경로와 Origin을 보존합니다.
@@ -654,6 +660,7 @@ LIVE_TEST_PORT=3002 pnpm test:live
 ```
 
 `test/verify-user-live.cjs`는 전용 개발 PostgreSQL·Redis와 실제 Nest HTTP 서버를 사용합니다. `DB_POOL_SIZE`는 2 이상이어야 합니다.
+Dashboard 5개 경로의 ADMIN·MEMBER·미인증 응답과 잘못된 조회 조건도 검사합니다.
 제한 키는 실행별로 분리해 각 시나리오 전에 정리하고 종료 시 제거합니다.
 MailService를 테스트 프로세스에서 대체하므로 --keep-running에서도 실제 메일은 발송되지 않습니다. 가입·인증 재개·동시 활성화·정지·해제, 가입 중복 경쟁, 동시 로그인·갱신, 지연 로그아웃, 실제 권한 변경, 탈퇴와 활성 세션 폐기를 확인합니다.
 비밀번호 찾기 응답의 일관성, 동시 검증·재설정, 변경 알림, 이전 토큰·쿠키 거부와 새 비밀번호 로그인도 확인합니다.
@@ -668,13 +675,14 @@ MailService를 테스트 프로세스에서 대체하므로 --keep-running에서
 [User API 컬렉션](postman/user-api.postman_collection.json)을 Postman의 **Import**로 가져오세요.
 별도 Environment 파일은 필요하지 않습니다. 컬렉션의 **Variables**에서 `baseUrl`을 확인하세요.
 기본 주소는 `http://127.0.0.1:3001`입니다. `appOrigin`을 BE의 APP_ORIGIN에 맞추세요.
-현재 76개 요청입니다. 가입·활성화는 수동 진행하세요. 실제 메일은 승인된 테스트 환경에서만 발송하고 자동 회귀에는 메일 대체가 적용된 E2E 또는 test:live를 사용하세요.
+현재 88개 요청입니다. 가입·활성화는 수동 진행하세요. 실제 메일은 승인된 테스트 환경에서만 발송하고 자동 회귀에는 메일 대체가 적용된 E2E 또는 test:live를 사용하세요.
 
 1. Cookie Jar를 켜고 loginId와 otherLoginIdOverride에 서로 다른 테스트 수신 주소, passwordPlain과 newPasswordPlain에 전용 비밀번호를 입력하세요.
 2. 01에서 가입 후 메일의 6자리를 verificationCode에 넣고 활성화하세요. 두 번째 가입에도 같은 절차가 필요합니다. 07은 활성화 전 재개·재발송 전용입니다. 자동 로그인 성공 시 userId·accessToken을 저장하고 두 번째 회원은 otherUserId를 저장합니다. 활성화가 403 PASSWORD_LOCKED이면 소비된 인증 정보만 지웁니다. 08에서 비밀번호를 재설정하세요.
 3. 02~06을 순차 검증합니다. 04는 기존 ADMIN 설정 시에만 실행하며 해당 관리자의 이전 세션을 폐기합니다. 06은 첫 계정을 soft delete합니다. 두 번째 계정은 남습니다.
 4. 08은 별도 테스트 계정의 비밀번호를 바꿉니다. recoveryLoginId를 설정하고 찾기 요청 후 메일 번호를 resetCode에 입력하세요. 재발송은 선택 사항입니다. 번호 확인 후 newPasswordPlain을 확인하고 재설정을 실행하세요. 새 찾기 성공 시 이전 토큰·만료 시각·번호를 지우고 resetAccount에 정규화한 주소를 보관합니다. 찾기·재발송 실패 시 기존 값은 유지합니다. 주소가 바뀌면 후속 요청을 건너뛰므로 찾기부터 다시 진행하세요. 재설정 성공 시 임시 변수는 모두 제거됩니다. 직접 입력한 주소와 비밀번호는 사용 후 지우세요.
 5. 전용 서버에서 오류 폴더를 연속 실행하려면 RATE_REGISTER=30 등으로 조정하세요. 기본 설정에서는 429의 Retry-After를 따릅니다. 실행 후 비밀번호·인증번호·토큰·쿠키를 공유하지 마세요.
+6. `10. Dashboard`는 독립 실행합니다. 01과 04에서 각각 ACTIVE MEMBER와 ADMIN으로 로그인해 유효한 accessToken과 adminAccessToken을 준비하세요. 03 요청은 dashboardDays(기본 7), 07·08은 dashboardLimit(기본 5)을 사용합니다. 폴더 단위로 실행하면 12개 요청에서 공개 필드, 집계 합계, 입력·권한 오류를 확인합니다.
 
 ### 공통 날짜 컬럼 및 soft delete
 

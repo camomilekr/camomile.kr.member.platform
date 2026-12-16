@@ -60,7 +60,11 @@ export class ApiResponseFilter extends BaseExceptionFilter {
   }
   catch(exception: unknown, host: ArgumentsHost) {
     const request = host.switchToHttp().getRequest<Request>();
-    if (!/^\/api\/(?:auth|users|verification)(?:\/|$)/.test(request.path))
+    if (
+      !/^\/api\/(?:auth|users|verification|dashboard)(?:\/|$)/.test(
+        request.path,
+      )
+    )
       return super.catch(exception, host);
     if (
       !(exception instanceof HttpException) &&

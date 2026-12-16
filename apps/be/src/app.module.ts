@@ -1,3 +1,4 @@
+import { DashboardModule } from './dashboard/dashboard.module';
 import { APP_FILTER } from '@nestjs/core';
 import { ApiResponseFilter } from './common/api-response.filter';
 import { AuthModule } from './auth/auth.module';
@@ -30,6 +31,7 @@ import {
     HealthModule,
     AuthModule,
     UserModule,
+    DashboardModule,
   ],
   controllers: [AppController],
   providers: [AppService, { provide: APP_FILTER, useClass: ApiResponseFilter }],

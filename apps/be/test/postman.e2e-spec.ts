@@ -9,6 +9,7 @@ interface EventScript {
 }
 interface Item {
   name: string;
+  request: { url: { path: string[] } };
   event: EventScript[];
 }
 const collection = JSON.parse(
@@ -16,7 +17,7 @@ const collection = JSON.parse(
     join(__dirname, '../postman/user-api.postman_collection.json'),
     'utf8',
   ),
-) as { event: EventScript[]; item: { item: Item[] }[] };
+) as { event: EventScript[]; item: { item: Item[]; event?: EventScript[] }[] };
 const requests = collection.item.flatMap((folder) => folder.item);
 const original = {
   resetCode: '123456',
@@ -89,6 +90,7 @@ function run(
       },
     },
     info: { requestName: item.name },
+    request: item.request,
     variables: {
       get: (k: string) => local.get(k) ?? vars.get(k),
       set: (k: string, v: unknown) => local.set(k, v),
@@ -132,7 +134,12 @@ function run(
       };
     },
   };
-  for (const event of [...collection.event, ...item.event]) {
+  const folder = collection.item.find((group) => group.item.includes(item));
+  for (const event of [
+    ...collection.event,
+    ...(folder?.event ?? []),
+    ...item.event,
+  ]) {
     if (
       event.listen === 'test' ||
       (event.listen === 'prerequest' &&
@@ -366,5 +373,36 @@ it('validates the login lock envelope and leaves variables intact', () => {
   expect(run(login, locked)).toEqual({ failed: ['HTTP 200'], vars: original });
   expect(run(login, { ...locked, status: 401 }).failed).toContain(
     '오류 응답 형식',
+  );
+});
+
+it('checks dashboard fields and totals in the actual folder script', () => {
+  const summary = byName('01. 회원 요약 통계');
+  const data = {
+    totalUsers: 2,
+    totalAdmins: 1,
+    todayRegistrations: 1,
+    yesterdayRegistrations: 1,
+    monthlyRegistrations: 2,
+    todayLoginUsers: 1,
+  };
+  expect(run(summary, ok(data)).failed).toEqual([]);
+  for (const extra of [
+    { totalAdmins: -1 },
+    { todayLoginUsers: '1' },
+    { password: 'hidden' },
+  ]) {
+    expect(run(summary, ok({ ...data, ...extra })).failed).toContain(
+      'Dashboard 응답 형식과 공개 필드',
+    );
+  }
+  const status = byName('02. 회원 상태별 통계');
+  const items = ['CREATED', 'ACTIVE', 'PAUSED'].map((status) => ({
+    status,
+    count: 1,
+  }));
+  expect(run(status, ok({ items, total: 3 })).failed).toEqual([]);
+  expect(run(status, ok({ items, total: 4 })).failed).toContain(
+    'Dashboard 응답 형식과 공개 필드',
   );
 });

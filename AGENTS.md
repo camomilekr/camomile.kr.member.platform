@@ -28,6 +28,7 @@ pnpm 워크스페이스입니다. 루트 `package.json` 기준 Node.js `>=24.14.
 | `apps/be/src/` 하위 경로        | 책임                                                                                             |
 | ------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `auth/`                         | `/api/auth`의 가입·활성화·로그인·me·refresh·logout·비밀번호 찾기, CSRF 검사, JWT와 비밀번호 처리 |
+| `dashboard/`                    | ACTIVE ADMIN 전용 `/api/dashboard` 조회 5개, 서울 기준 집계와 최근 회원 목록                     |
 | `user/`                         | `/api/users`의 목록·단건 조회·수정·탈퇴, User 엔티티와 공개 프로필 변환                          |
 | `session/`                      | 서명 쿠키, 사용자당 단일 세션, Redis 연결·원자 연산, IP 요청 제한과 회원별 로그인 잠금           |
 | `verification/`                 | 두 목적의 인증번호 발급·검증·폐기, `/api/verification/resend`, 재설정 권한과 메일 템플릿         |
@@ -57,6 +58,7 @@ pnpm 워크스페이스입니다. 루트 `package.json` 기준 Node.js `>=24.14.
 - 공개 가입은 MEMBER·CREATED 전용이며 `status` 입력을 거부합니다. 상태 컬럼을 추가한 마이그레이션은 기존 회원도 CREATED로 설정합니다. 중복 가입은 미인증·탈퇴 계정도 409입니다. 비밀번호를 덮어쓰거나 가입 API에서 재발송하지 않습니다.
 - 가입은 CREATED 로그인과 같은 응답을 반환합니다. 미인증 로그인은 유효한 인증 요청을 재사용합니다. 가입 자격 증명에 연결된 이메일 인증에 성공하면 요청을 소비하고 CREATED → ACTIVE 전환을 먼저 커밋합니다. 이후 자동 로그인 시도에는 일반 로그인과 같은 잠금 기준을 적용합니다.
 - 인증된 ACTIVE 회원만 회원 API를 이용합니다. 목록·total·페이지네이션·단건에 같은 조회 범위를 적용합니다. 탈퇴 회원은 항상 제외하고 숨긴 단건은 404로 응답합니다.
+- Dashboard는 영역별로 독립 조회합니다. 탈퇴 회원은 제외하고 두 역할과 세 상태를 포함합니다. 날짜는 Asia/Seoul, 개인 시각은 UTC로 반환합니다. 최근 로그인은 회원별 마지막 시각만 사용합니다.
 - 수정·탈퇴는 MEMBER 본인 또는 ADMIN에게만 허용합니다. role·status 수정은 ADMIN 전용입니다. 관리자 상태 변경은 ACTIVE ↔ PAUSED로 제한하고 본인 정지는 금지합니다.
 - 목록 항목·단건·수정·me는 `presentUserProfile`의 `userId`, `loginId`, `name`, `phone`, `role`, `status`, `createdAt`, `updatedAt`, `deletedAt`만 공개합니다. ADMIN이 타인을 수정할 때도 동일합니다.
 - 성공은 `{ status: 200, data, error: null }`, 실패는 `{ status, data: null, error: { code, message } }`입니다. 로그인 결과는 평면 구조로 유지합니다. 최상위 `status`는 HTTP 상태, `data.status`는 회원 상태, `data.result`는 화면 분기 기준입니다.

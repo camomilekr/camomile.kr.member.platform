@@ -371,3 +371,219 @@ MEMBER에게 목록·total·페이지는 ACTIVE 회원만 포함하고 그 외 �
 | 저장소 장애                  | `{"status":503,"data":null,"error":{"code":"SERVICE_UNAVAILABLE","message":"인증 저장소에 연결할 수 없습니다."}}`                                                  | 로그아웃으로 단정하지 않습니다. 가입·변경·삭제가 DB에만 반영됐을 수 있으므로 복구 후 상태를 확인합니다. |
 
 메시지는 오류 원인에 따라 달라질 수 있습니다. 분기는 요청 목적과 HTTP 상태, error.code를 기준으로 합니다. [제한별 기본값과 운영 설정](../README.md#브라우저-보호와-요청-제한)을 참고하세요.
+
+## 관리자 Dashboard
+
+다섯 GET 요청은 본문 없이 각각 호출합니다. 각 요청에 `Authorization: Bearer <adminAccessToken>`이 필수입니다. 쿠키만으로는 조회할 수 없습니다. JWT, Redis 활성 세션, DB의 현재 상태와 권한을 확인해 ACTIVE ADMIN만 허용합니다.
+
+| 요청 예시                                  | 선택 쿼리 (필수 쿼리 없음)             | 화면           |
+| ------------------------------------------ | -------------------------------------- | -------------- |
+| `GET /api/dashboard/summary`               | 없음                                   | 요약 카드      |
+| `GET /api/dashboard/user-status`           | 없음                                   | 상태 분포      |
+| `GET /api/dashboard/registrations?days=7`  | `days: number` 기본 7, 허용 7·14·30·90 | 일별 가입 추이 |
+| `GET /api/dashboard/recent-users?limit=1`  | `limit: number` 기본 5, 정수 1~20      | 최근 가입      |
+| `GET /api/dashboard/recent-logins?limit=1` | `limit: number` 기본 5, 정수 1~20      | 최근 로그인    |
+
+- 탈퇴 회원은 항상 제외합니다. MEMBER와 ADMIN, CREATED·ACTIVE·PAUSED가 모두 대상입니다. 통계 수치는 0 이상의 정수입니다. 데이터가 없어도 수치는 0, 최근 목록은 `items: []`입니다.
+- 날짜는 Asia/Seoul 기준입니다. 시작일 00시를 포함하고 종료일 다음 날 00시를 제외합니다. 차트의 `YYYY-MM-DD`는 서울 날짜 그대로 표시하세요. 개인별 시각은 ISO 8601 UTC이므로 화면의 시간대에 맞춰 변환하세요.
+- 각 영역은 독립적으로 로딩·실패·재시도할 수 있습니다. 예를 들어 `['dashboard', 'registrations', days]`, `['dashboard', 'recent-logins', limit]`처럼 실제 조회 조건을 키에 포함하세요. 최근 로그인만 주기적으로 다시 조회할 수 있습니다. 응답은 `Cache-Control: no-store`이며 서버 통계 캐시는 없습니다. 계정 변경·로그아웃·권한 상실 시 관리자 조회 캐시를 비우세요.
+- 각 호출 시점에 조회하므로 가입·탈퇴나 자정 전후에는 다른 영역의 합계와 차이가 날 수 있습니다. 비율·증감률은 화면에서 계산하고 분모가 0이면 별도로 표시하세요.
+
+### 요약 카드
+
+`GET /api/dashboard/summary`는 전체 회원, 오늘·어제·이번 달 가입자, 마지막 로그인 시각이 오늘인 회원, 전체 관리자를 집계합니다. 이번 달은 1일 00시부터 다음 달 1일 00시 직전까지입니다. 로그인 시각이 없으면 로그인 수에서 제외하며 여러 번 로그인해도 한 명입니다.
+
+```json
+{
+  "status": 200,
+  "data": {
+    "totalUsers": 1250,
+    "todayRegistrations": 12,
+    "yesterdayRegistrations": 8,
+    "monthlyRegistrations": 153,
+    "todayLoginUsers": 87,
+    "totalAdmins": 3
+  },
+  "error": null
+}
+```
+
+### 상태 분포
+
+`GET /api/dashboard/user-status`는 아래 순서로 항상 세 항목을 반환합니다. 해당 회원이 없으면 count가 0입니다. total은 세 count의 합입니다.
+
+```json
+{
+  "status": 200,
+  "data": {
+    "total": 1250,
+    "items": [
+      { "status": "CREATED", "count": 150 },
+      { "status": "ACTIVE", "count": 1050 },
+      { "status": "PAUSED", "count": 50 }
+    ]
+  },
+  "error": null
+}
+```
+
+### 가입 추이
+
+`GET /api/dashboard/registrations?days=7`은 오늘을 포함한 최근 7일을 오름차순으로 반환합니다. 첫날과 마지막 날이 각각 startDate와 endDate입니다. 빈 날짜도 포함해 항상 days개이며 total은 기간 내 가입자 수의 합입니다.
+
+```json
+{
+  "status": 200,
+  "data": {
+    "days": 7,
+    "startDate": "2026-12-10",
+    "endDate": "2026-12-16",
+    "total": 42,
+    "items": [
+      { "date": "2026-12-10", "count": 5 },
+      { "date": "2026-12-11", "count": 8 },
+      { "date": "2026-12-12", "count": 0 },
+      { "date": "2026-12-13", "count": 4 },
+      { "date": "2026-12-14", "count": 7 },
+      { "date": "2026-12-15", "count": 6 },
+      { "date": "2026-12-16", "count": 12 }
+    ]
+  },
+  "error": null
+}
+```
+
+### 최근 가입
+
+`GET /api/dashboard/recent-users?limit=1`은 createdAt 내림차순, 동률이면 userId 내림차순으로 최대 한 명을 반환합니다. 두 최근 목록 모두 userId로 회원 상세 화면에 연결할 수 있습니다.
+
+```json
+{
+  "status": 200,
+  "data": {
+    "items": [
+      {
+        "userId": 1250,
+        "loginId": "member@example.com",
+        "name": "테스트 회원",
+        "role": "MEMBER",
+        "status": "ACTIVE",
+        "createdAt": "2026-12-16T08:30:00.000Z"
+      }
+    ]
+  },
+  "error": null
+}
+```
+
+### 최근 로그인
+
+`GET /api/dashboard/recent-logins?limit=1`은 lastLoginAt이 있는 회원만 대상으로 합니다. 마지막 로그인 시각 내림차순, 동률이면 userId 내림차순입니다. 회원당 한 행이므로 이 목록으로 로그인 횟수나 현재 접속 여부를 판단할 수 없습니다.
+
+```json
+{
+  "status": 200,
+  "data": {
+    "items": [
+      {
+        "userId": 103,
+        "loginId": "other@example.com",
+        "name": "다른 회원",
+        "role": "MEMBER",
+        "status": "ACTIVE",
+        "lastLoginAt": "2026-12-16T09:15:00.000Z"
+      }
+    ]
+  },
+  "error": null
+}
+```
+
+### 조회 실패
+
+인증과 권한을 쿼리 검사보다 먼저 확인합니다. 예를 들어 관리자가 `GET /api/dashboard/registrations?days=8`을 요청하면 다음 응답을 받습니다.
+
+```json
+{
+  "status": 400,
+  "data": null,
+  "error": { "code": "BAD_REQUEST", "message": "입력한 정보가 잘못되었습니다." }
+}
+```
+
+| HTTP | error.code            | 처리                                                                                                   |
+| ---- | --------------------- | ------------------------------------------------------------------------------------------------------ |
+| 400  | BAD_REQUEST           | 지원하지 않는 값·키, 빈 값, 소수, 부호, 선행 0, 중복 키를 제거합니다. 기본값을 쓰려면 키를 생략하세요. |
+| 401  | UNAUTHORIZED          | 토큰 누락·무효·만료, 세션 폐기, 미활성·정지·탈퇴 시 발생합니다. 기존 인증 복구 절차를 따르세요.        |
+| 403  | FORBIDDEN             | 인증된 MEMBER입니다. 관리자 화면 접근을 중단하세요.                                                    |
+| 503  | SERVICE_UNAVAILABLE   | 저장소 장애입니다. 인증 상태를 유지하고 복구 후 재시도하세요.                                          |
+| 500  | INTERNAL_SERVER_ERROR | 해당 영역에 오류와 재시도 동작을 표시하세요.                                                           |
+
+### TypeScript 연동 예시
+
+`DashboardResponse<T>`의 T는 성공 시 data의 타입입니다. 두 목록에는 각각 `DashboardResponse<{ items: DashboardRecentUser[] }>`와 `DashboardResponse<{ items: DashboardRecentLogin[] }>`을 사용합니다.
+
+```ts
+export type DashboardResponse<T> =
+  | { status: 200; data: T; error: null }
+  | {
+      status: 400 | 401 | 403 | 500 | 503;
+      data: null;
+      error: {
+        code:
+          | 'BAD_REQUEST'
+          | 'UNAUTHORIZED'
+          | 'FORBIDDEN'
+          | 'INTERNAL_SERVER_ERROR'
+          | 'SERVICE_UNAVAILABLE';
+        message: string;
+      };
+    };
+
+export interface DashboardRegistrationQuery {
+  days?: 7 | 14 | 30 | 90;
+}
+export interface DashboardListQuery {
+  limit?: number; // 정수 1~20
+}
+export interface DashboardSummary {
+  totalUsers: number;
+  todayRegistrations: number;
+  yesterdayRegistrations: number;
+  monthlyRegistrations: number;
+  todayLoginUsers: number;
+  totalAdmins: number;
+}
+export interface DashboardUserStatusItem {
+  status: 'CREATED' | 'ACTIVE' | 'PAUSED';
+  count: number;
+}
+export interface DashboardUserStatus {
+  total: number;
+  items: DashboardUserStatusItem[];
+}
+export interface DashboardRegistrationItem {
+  date: string;
+  count: number;
+}
+export interface DashboardRegistrations {
+  days: 7 | 14 | 30 | 90;
+  startDate: string;
+  endDate: string;
+  total: number;
+  items: DashboardRegistrationItem[];
+}
+interface DashboardMember {
+  userId: number;
+  loginId: string;
+  name: string;
+  role: 'MEMBER' | 'ADMIN';
+  status: DashboardUserStatusItem['status'];
+}
+export interface DashboardRecentUser extends DashboardMember {
+  createdAt: string;
+}
+export interface DashboardRecentLogin extends DashboardMember {
+  lastLoginAt: string;
+}
+```
