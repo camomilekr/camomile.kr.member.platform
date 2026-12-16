@@ -119,30 +119,40 @@ export class UserService {
         profile: presentUserProfile(await this.users.save(manager, user)),
         previous,
         invalidate,
+        changedAt: passwordHash !== undefined ? user.passwordChangedAt : null,
       };
     });
+    if (result.changedAt)
+      this.verification.passwordChanged(
+        result.profile.loginId,
+        result.changedAt,
+      );
     await Promise.all([
       this.sessions.revoke(result.previous),
-      result.invalidate ? this.verification.invalidate(userId) : undefined,
+      result.invalidate
+        ? this.verification.invalidate(userId, result.profile.loginId)
+        : undefined,
     ]);
     return result.profile;
   }
 
   async remove(rawUserId: string, authorization?: string) {
     const userId = this.parseUserId(rawUserId);
-    const previous = await this.users.transaction(async (manager) => {
-      const { user } = await this.authorizedTarget(
-        manager,
-        userId,
-        authorization,
-      );
-      const session = await this.sessions.current(user.userId);
-      await manager.softDelete(User, { userId });
-      return session;
-    });
+    const { previous, loginId } = await this.users.transaction(
+      async (manager) => {
+        const { user } = await this.authorizedTarget(
+          manager,
+          userId,
+          authorization,
+        );
+        const session = await this.sessions.current(user.userId);
+        await manager.softDelete(User, { userId });
+        return { previous: session, loginId: user.loginId };
+      },
+    );
     await Promise.all([
       this.sessions.revoke(previous),
-      this.verification.invalidate(userId),
+      this.verification.invalidate(userId, loginId),
     ]);
   }
 

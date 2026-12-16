@@ -15,5 +15,10 @@ export function verificationPolicy(config: Record<string, unknown>) {
     throw new Error(
       'VERIFICATION_RESEND_SECONDS must be shorter than VERIFICATION_TTL_SECONDS',
     );
-  return { ttl, resend, attempts: positive('VERIFICATION_MAX_ATTEMPTS', 5) };
+  return {
+    ttl,
+    resend,
+    resetTtl: positive('PASSWORD_RESET_TTL_SECONDS', 600),
+    attempts: positive('VERIFICATION_MAX_ATTEMPTS', 5),
+  };
 }

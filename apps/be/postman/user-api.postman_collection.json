@@ -2,7 +2,7 @@
   "info": {
     "name": "Member Platform · Auth & Users API",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "description": "5차 회원 API 수동 검증용입니다. Cookie Jar를 활성화하고 baseUrl, appOrigin, loginId, otherLoginIdOverride에 전용 서버와 수신 가능한 서로 다른 테스트 주소 두 개를 설정하세요. 실제 메일 발송은 별도 승인 환경에서만 진행하세요.\n01 가입 후 메일의 6자리를 verificationCode에 넣고 활성화를 실행하세요. 두 번째 회원 가입 후에도 새 코드를 입력해 활성화하세요. 발급 후 1시간이 지나면 로그인으로 인증을 재개합니다. 07 폴더는 인증 대기 중 선택적으로 사용합니다. 새 코드를 받으면 이전 ID와 번호는 폐기됩니다.\n가입과 활성화는 수동으로 진행하고 이후 02~06을 순서대로 실행하세요. 04는 전용 ADMIN 설정 시에만 실행하며 기존 관리자 세션을 교체합니다. 06은 첫 테스트 계정을 soft delete합니다. 429이면 Retry-After 이후 재시도하세요. 오류 폴더 일괄 실행에는 전용 서버의 RATE_REGISTER=30 설정을 권장합니다. 실행 후 민감한 변수 값을 공유하지 마세요."
+    "description": "6차 회원 API 수동 검증용입니다. Cookie Jar를 활성화하고 baseUrl, appOrigin, loginId, otherLoginIdOverride에 전용 서버와 수신 가능한 서로 다른 테스트 주소 두 개를 설정하세요. 실제 메일 발송은 별도 승인 환경에서만 진행하세요.\n01 가입 후 메일의 6자리를 verificationCode에 넣고 활성화를 실행하세요. 두 번째 회원 가입 후에도 새 코드를 입력해 활성화하세요. 발급 후 1시간이 지나면 로그인으로 인증을 재개합니다. 07 폴더는 인증 대기 중 선택적으로 사용합니다. 새 코드를 받으면 이전 ID와 번호는 폐기됩니다.\n가입과 활성화는 수동으로 진행하고 이후 02~06을 순서대로 실행하세요. 04는 전용 ADMIN 설정 시에만 실행하며 기존 관리자 세션을 교체합니다. 06은 첫 테스트 계정을 soft delete합니다. 429이면 Retry-After 이후 재시도하세요. 오류 폴더 일괄 실행에는 전용 서버의 RATE_REGISTER=30 설정을 권장합니다. 실행 후 민감한 변수 값을 공유하지 마세요.\n08은 별도 테스트 계정의 비밀번호를 변경합니다. recoveryLoginId를 입력한 뒤 수동으로 진행하고 사용 후 변수를 지우세요."
   },
   "variable": [
     {
@@ -129,6 +129,41 @@
       "value": "",
       "type": "string",
       "description": "인증 대기 응답에서 자동 저장"
+    },
+    {
+      "key": "recoveryLoginId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resetVerificationId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resetExpiresAt",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resetResendAvailableAt",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resetCode",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resetToken",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "resetTokenExpiresAt",
+      "value": "",
+      "type": "string"
     }
   ],
   "event": [
@@ -4188,6 +4223,290 @@
               }
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "08 선택 - 비밀번호 찾기 및 재설정",
+      "item": [
+        {
+          "name": "비밀번호 찾기",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/password/forgot",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"loginId\": \"{{recoveryLoginId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "별도 테스트 주소를 recoveryLoginId에 넣으세요. 발송 여부는 응답에 포함되지 않습니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('recoveryLoginId')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.test('비밀번호 찾기 응답 형식', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false);",
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['expiresAt', 'resendAvailableAt', 'verificationId']);",
+                  "  pm.expect(typeof data.verificationId === 'string' && !!data.verificationId.trim()).to.eql(true);",
+                  "  pm.expect(Number.isFinite(Date.parse(data.expiresAt)) && Number.isFinite(Date.parse(data.resendAvailableAt))).to.eql(true);",
+                  "  pm.collectionVariables.set('resetVerificationId', data.verificationId);",
+                  "  pm.collectionVariables.set('resetExpiresAt', data.expiresAt);",
+                  "  pm.collectionVariables.set('resetResendAvailableAt', data.resendAvailableAt);",
+                  "  pm.collectionVariables.unset('resetCode');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "재설정 인증번호 재발송",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/verification/resend",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verificationId\": \"{{resetVerificationId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "선택 요청입니다. 60초 후에 재발송하세요. 429이면 이전 정보를 유지합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('recoveryLoginId') || !pm.variables.get('resetVerificationId')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.test('비밀번호 찾기 응답 형식', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false);",
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['expiresAt', 'resendAvailableAt', 'verificationId']);",
+                  "  pm.expect(typeof data.verificationId === 'string' && !!data.verificationId.trim()).to.eql(true);",
+                  "  pm.expect(Number.isFinite(Date.parse(data.expiresAt)) && Number.isFinite(Date.parse(data.resendAvailableAt))).to.eql(true);",
+                  "  pm.collectionVariables.set('resetVerificationId', data.verificationId);",
+                  "  pm.collectionVariables.set('resetExpiresAt', data.expiresAt);",
+                  "  pm.collectionVariables.set('resetResendAvailableAt', data.resendAvailableAt);",
+                  "  pm.collectionVariables.unset('resetCode');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "재설정 인증번호 확인",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/password/verify",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verificationId\": \"{{resetVerificationId}}\",\n  \"code\": \"{{resetCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "최신 6자리를 resetCode에 넣으세요. 성공하면 재설정 권한이 10분간 유효합니다."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('recoveryLoginId') || !pm.variables.get('resetVerificationId') || !pm.variables.get('resetCode')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.test('비밀번호 찾기 응답 형식', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false);",
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['expiresAt', 'resetToken']);",
+                  "  pm.expect(typeof data.resetToken === 'string' && /^[A-Za-z0-9_-]{43}$/.test(data.resetToken)).to.eql(true);",
+                  "  pm.expect(Number.isFinite(Date.parse(data.expiresAt))).to.eql(true);",
+                  "  pm.collectionVariables.set('resetToken', data.resetToken);",
+                  "  pm.collectionVariables.set('resetTokenExpiresAt', data.expiresAt);",
+                  "  ['resetCode', 'resetVerificationId', 'resetExpiresAt', 'resetResendAvailableAt'].forEach(key => pm.collectionVariables.unset(key));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
+        },
+        {
+          "name": "새 비밀번호 설정",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{appOrigin}}"
+              },
+              {
+                "key": "X-Requested-With",
+                "value": "XMLHttpRequest"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/password/reset",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resetToken\": \"{{resetToken}}\",\n  \"newPassword\": {{newPasswordJson}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "newPasswordPlain을 확인하고 전송하세요. 대상 계정의 기존 세션이 폐기됩니다. 새 비밀번호로 다시 로그인하세요."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.variables.get('recoveryLoginId') || !pm.variables.get('resetToken') || !pm.variables.get('newPasswordPlain')) pm.execution.skipRequest();"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.test('비밀번호 찾기 응답 형식', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false);",
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).to.deep.eql({});",
+                  "  pm.collectionVariables.unset('resetToken');",
+                  "  pm.collectionVariables.unset('resetTokenExpiresAt');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "response": []
         }
       ]
     }

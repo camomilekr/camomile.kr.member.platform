@@ -25,7 +25,7 @@
 
 ## API 모듈 및 인증 정책
 
-- 인증 경로는 `/api/auth`이며 register/login/activate/me/refresh/logout은 AuthModule에 둡니다.
+- 인증 경로는 `/api/auth`이며 register/login/activate/me/refresh/logout과 password 아래 forgot/verify/reset은 AuthModule에 둡니다.
 - 사용자 경로는 `/api/users`이며 목록·단건 조회·수정·삭제는 UserModule에 둡니다.
 - ACTIVE 요청자 중 MEMBER는 ACTIVE 회원만, ADMIN은 삭제되지 않은 전체 상태를 조회합니다. 목록 total·pagination도 같은 조건을 적용하고 숨긴 단건은 404입니다. 목록 항목·단건·수정 응답은 `presentUserProfile`에서 userId, loginId, name, phone, role, status, createdAt, updatedAt, deletedAt만 선택합니다. ADMIN이 타인을 수정할 때도 동일합니다.
 - 로그인 실패는 미가입·삭제·비밀번호 불일치를 동일한 401과 메시지로 반환합니다. 인증 실패는 401, 권한 부족은 403, 접근 가능한 일반 리소스 부재는 404입니다. 잘못된 입력은 400, 중복은 409, 요청 제한은 429, 인증 저장소 연결 장애는 503으로 구분합니다.
@@ -41,7 +41,7 @@
 ## 브라우저 및 요청 제한
 
 - 화면은 `/api` 상대경로를 사용하고 프록시는 경로와 Origin을 유지합니다. `APP_ORIGIN`은 외부 브라우저 Origin이며 production 필수입니다. CORS는 명시한 `CORS_ALLOWED_ORIGINS`만 허용하며 기본 비활성입니다.
-- 가입·로그인·활성화·재발송·갱신·로그아웃은 APP_ORIGIN 또는 CORS 허용 Origin과 `X-Requested-With: XMLHttpRequest`를 확인합니다. Origin 누락·null·불일치나 보안 헤더 오류는 403입니다. 본문은 JSON을 사용하고 갱신·로그아웃은 본문 없이 호출합니다.
+- 가입·로그인·활성화·재발송·비밀번호 찾기 세 단계·갱신·로그아웃은 APP_ORIGIN 또는 CORS 허용 Origin과 `X-Requested-With: XMLHttpRequest`를 확인합니다. Origin 누락·null·불일치나 보안 헤더 오류는 403입니다. 본문은 JSON을 사용하고 갱신·로그아웃은 본문 없이 호출합니다.
 - IP는 `TRUST_PROXY_HOPS`에 따른 Express req.ip를 사용합니다. 요청 Host·전달 헤더를 직접 신뢰하지 않습니다. Redis 요청 제한은 원문 식별자 없이 원자적으로 처리하고 초과 시 429와 Retry-After(초), 저장소 장애 시 503을 반환합니다.
 - 테스트별 제한 키를 격리하고 API 계약 변경 시 환경변수 예제·Postman·검증 스크립트·`apps/be/docs/frontend-integration.md`를 함께 확인합니다.
 
@@ -50,6 +50,12 @@
 - loginId는 normalizeLoginId로 앞뒤 공백을 제거하고 전체를 소문자로 바꿉니다. 중복 검사(탈퇴 포함), 인증, 발송 및 요청 제한에 동일하게 적용합니다. 점과 +alias는 유지합니다.
 - 가입은 MEMBER·CREATED 전용이며 status 입력을 거부합니다. 가입·CREATED 로그인은 200 EMAIL_VERIFICATION_REQUIRED, 활성화·ACTIVE 로그인은 평면 AUTHENTICATED 응답입니다. 올바른 비밀번호를 확인한 PAUSED 로그인만 403 ACCOUNT_PAUSED입니다.
 - CREATED → ACTIVE는 가입 요청에 연결된 이메일 인증만 허용합니다. ADMIN은 ACTIVE ↔ PAUSED 전환만 가능하고 본인 정지는 금지합니다. 인증·갱신·수정 및 삭제 시 요청자가 ACTIVE인지 확인합니다.
-- VerificationModule이 ACCOUNT_ACTIVATION 요청과 /api/verification/resend를 관리합니다. 기본 6자리·1시간·60초 대기·5회 실패 제한입니다. 재발송으로 누적 제한을 초기화하지 않습니다. Redis에서 요청 교체와 일회성 소비는 각각 원자적으로 처리합니다.
+- VerificationModule이 ACCOUNT_ACTIVATION 및 PASSWORD_RESET 요청과 /api/verification/resend를 관리합니다. 기본 6자리·1시간·60초 대기·5회 실패 제한입니다. 재발송으로 누적 제한을 초기화하지 않습니다. Redis에서 요청 교체와 일회성 소비는 각각 원자적으로 처리합니다.
 - VERIFICATION_SECRET은 JWT·세션과 분리합니다. 인증번호와 인증 요청 식별자를 로그에 남기지 않습니다. 발송은 MailService를 사용하고 자동 테스트와 HTTP 검증은 메일을 대체합니다. 실제 발송은 별도 승인을 받습니다.
 - 인증 실패가 확정된 refresh는 해당 세션만 조건부 폐기합니다. 429·일시 장애로 정상 세션을 지우지 않습니다. passwordChangedAt은 변경 기록에만 사용합니다.
+
+## 비밀번호 찾기
+
+- forgot은 정규화한 이메일로 요청합니다. 가입 여부·상태에 관계없이 응답 형식, 만료와 제한을 동일하게 유지합니다. CREATED·ACTIVE에만 비동기로 메일을 보냅니다.
+- verify는 해당 목적의 번호만 소비합니다. resetToken은 32바이트 난수로 발급하고 Redis에는 해시만 보관합니다. 기본 10분·1회용이며 로그인에 사용할 수 없습니다. 로그·보고서에 번호와 토큰을 노출하지 않습니다.
+- reset은 현재 자격 증명과 회원 상태를 잠금 후 다시 확인하며 상태를 유지합니다. 자동 로그인하지 않습니다. 본인·ADMIN 변경과 재설정은 커밋 후 대상 회원에게 변경 시각을 알리고 기존 세션과 인증 요청·권한을 폐기합니다. 메일 실패는 변경 결과에 영향을 주지 않습니다.

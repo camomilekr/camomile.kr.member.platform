@@ -41,6 +41,7 @@ export class DomainException extends HttpException {
   constructor(
     readonly code:
       | 'VERIFICATION_EXPIRED'
+      | 'INVALID_RESET_TOKEN'
       | 'INVALID_VERIFICATION_CODE'
       | 'INVALID_STATUS_TRANSITION'
       | 'ACCOUNT_PAUSED',

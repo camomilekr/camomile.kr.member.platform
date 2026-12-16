@@ -26,6 +26,9 @@ export class UserRepository {
       withDeleted: true,
     });
   }
+  findForRecovery(loginId: string) {
+    return this.dataSource.manager.findOneBy(User, { loginId });
+  }
   findCredentials(loginId: string) {
     return this.dataSource.manager.findOne(User, {
       where: { loginId },

@@ -52,19 +52,22 @@ location /api/ {
 - **J** — `Content-Type: application/json`과 JSON 본문. 예시 비밀번호는 가상 값입니다. 로컬 외에는 HTTPS로 입력 원문을 보내고 공백·대소문자·유니코드를 변경하지 않습니다.
 - **B** — `Authorization: Bearer <accessToken>`. 쿠키만으로 인증할 수 없습니다. C 헤더가 필요하지 않습니다.
 
-| 요청                           | 인증 및 헤더                 | 본문                | 성공 예시                               | 실패 예시       |
-| ------------------------------ | ---------------------------- | ------------------- | --------------------------------------- | --------------- |
-| POST /api/auth/register        | 비로그인 C J                 | 가입                | 인증 대기                               | 409 중복        |
-| POST /api/auth/login           | 비로그인 C J                 | 로그인              | 인증 대기 또는 로그인 결과 + Set-Cookie | 401 로그인 실패 |
-| POST /api/auth/activate        | 비로그인 C J                 | 인증 요청 ID + 번호 | 로그인 결과 + Set-Cookie                | 400 인증 실패   |
-| POST /api/verification/resend  | 비로그인 C J                 | 인증 요청 ID        | 새 인증 요청                            | 429 대기        |
-| GET /api/auth/me               | B                            | 없음                | 프로필                                  | 401 인증 만료   |
-| POST /api/auth/refresh         | C + member.sid               | 없음                | 갱신                                    | 401 인증 만료   |
-| PUT /api/auth/logout           | C + member.sid (없어도 성공) | 없음                | 빈 결과 + 쿠키 만료                     | 403 출처 오류   |
-| GET /api/users?page=1&limit=20 | B                            | 없음                | 목록                                    | 400 입력 오류   |
-| GET /api/users/:userId         | B                            | 없음                | 프로필                                  | 404 회원 없음   |
-| PUT /api/users/:userId         | B J                          | 수정                | 프로필                                  | 403 권한 부족   |
-| DELETE /api/users/:userId      | B                            | 없음                | 빈 결과                                 | 403 권한 부족   |
+| 요청                           | 인증 및 헤더                 | 본문                     | 성공 예시                               | 실패 예시       |
+| ------------------------------ | ---------------------------- | ------------------------ | --------------------------------------- | --------------- |
+| POST /api/auth/register        | 비로그인 C J                 | 가입                     | 인증 대기                               | 409 중복        |
+| POST /api/auth/login           | 비로그인 C J                 | 로그인                   | 인증 대기 또는 로그인 결과 + Set-Cookie | 401 로그인 실패 |
+| POST /api/auth/activate        | 비로그인 C J                 | 인증 요청 ID + 번호      | 로그인 결과 + Set-Cookie                | 400 인증 실패   |
+| POST /api/verification/resend  | 비로그인 C J                 | 인증 요청 ID             | 새 인증 요청                            | 429 대기        |
+| POST /api/auth/password/forgot | 비로그인 C J                 | loginId                  | 인증 요청 정보                          | 429 요청 제한   |
+| POST /api/auth/password/verify | 비로그인 C J                 | 인증 요청 ID + 번호      | 일회용 재설정 권한                      | 400 인증 실패   |
+| POST /api/auth/password/reset  | 비로그인 C J                 | resetToken + newPassword | 빈 결과                                 | 400 권한 만료   |
+| GET /api/auth/me               | B                            | 없음                     | 프로필                                  | 401 인증 만료   |
+| POST /api/auth/refresh         | C + member.sid               | 없음                     | 갱신                                    | 401 인증 만료   |
+| PUT /api/auth/logout           | C + member.sid (없어도 성공) | 없음                     | 빈 결과 + 쿠키 만료                     | 403 출처 오류   |
+| GET /api/users?page=1&limit=20 | B                            | 없음                     | 목록                                    | 400 입력 오류   |
+| GET /api/users/:userId         | B                            | 없음                     | 프로필                                  | 404 회원 없음   |
+| PUT /api/users/:userId         | B J                          | 수정                     | 프로필                                  | 403 권한 부족   |
+| DELETE /api/users/:userId      | B                            | 없음                     | 빈 결과                                 | 403 권한 부족   |
 
 ### 요청 본문 예시
 
@@ -238,6 +241,74 @@ MEMBER에게 목록·total·페이지는 ACTIVE 회원만 포함하고 그 외 �
 { "status": 200, "data": {}, "error": null }
 ```
 
+## 비밀번호 찾기
+
+세 요청 모두 위의 C와 J 헤더 규약을 따릅니다. 이 과정에서는 세션 쿠키나 Access Token을 발급하지 않습니다. 아래 값은 예시입니다.
+
+### 1. 이메일 입력 → 인증번호 화면
+
+`POST /api/auth/password/forgot`에 이메일만 보냅니다.
+
+```json
+{ "loginId": "member@example.com" }
+```
+
+```json
+{
+  "status": 200,
+  "data": {
+    "verificationId": "bf29e343-30dd-4e30-b4d7-902322425dcb",
+    "expiresAt": "2026-12-16T11:00:00.000Z",
+    "resendAvailableAt": "2026-12-16T10:01:00.000Z"
+  },
+  "error": null
+}
+```
+
+- 200이면 “비밀번호를 재설정할 수 있는 계정이면 이메일로 인증번호를 보내드립니다”라고 안내하세요. CREATED·ACTIVE에만 비동기로 발송하며 미가입·탈퇴·정지 및 발송 실패 여부는 응답에 표시하지 않습니다.
+- 새로고침 복구용으로 현재 탭의 sessionStorage에 목적 `PASSWORD_RESET`과 위 세 필드만 보관하세요. 활성화 요청과 분리하고 이메일·비밀번호·번호는 저장하지 마세요.
+- 60초 뒤 유효한 동안만 위의 `POST /api/verification/resend` 예시와 같은 형식으로 요청합니다. 성공했을 때만 세 필드를 교체하고 입력한 번호를 지우세요. 429이면 기존 정보를 유지하고 Retry-After만큼 기다립니다. 기한은 1시간입니다.
+
+### 2. 번호 확인 → 새 비밀번호 화면
+
+`POST /api/auth/password/verify`에 최신 ID와 앞자리 0을 유지한 여섯 자리 문자열을 보냅니다. 활성화 번호로 재설정하거나 재설정 번호로 활성화할 수 없습니다.
+
+```json
+{ "verificationId": "bf29e343-30dd-4e30-b4d7-902322425dcb", "code": "012345" }
+```
+
+```json
+{
+  "status": 200,
+  "data": {
+    "resetToken": "example_only_example_only_example_only_1234",
+    "expiresAt": "2026-12-16T10:15:00.000Z"
+  },
+  "error": null
+}
+```
+
+1~4회 오답은 같은 화면에서 다시 입력받습니다. 5회 오답·만료 시 ID를 지우고 이메일 입력으로 돌아갑니다. 성공하면 번호와 요청 정보를 지우고 resetToken과 만료 시각을 메모리에만 둡니다. 이 토큰은 10분간 한 번만 쓸 수 있습니다. Bearer, URL, 브라우저 저장소, 로그에 넣지 마세요. 새로고침으로 유실되거나 만료되면 forgot부터 다시 진행합니다.
+
+### 3. 새 비밀번호 저장 → 로그인 화면
+
+`POST /api/auth/password/reset`에 아래 두 필드만 보냅니다. 사용자 지정은 불가능합니다. 새 비밀번호는 공백과 대소문자를 유지한 유니코드 코드 포인트 15~128자입니다.
+
+```json
+{
+  "resetToken": "example_only_example_only_example_only_1234",
+  "newPassword": "  Example 새 비밀번호 123  "
+}
+```
+
+```json
+{ "status": 200, "data": {}, "error": null }
+```
+
+- 200이면 재설정 정보와 해당 회원의 인증 상태·캐시를 비우고 로그인 화면으로 이동합니다. 기존 Access Token과 쿠키로는 인증할 수 없습니다. 새 비밀번호로 로그인해도 CREATED이면 별도 이메일 활성화를 마쳐야 합니다. 이전 활성화 요청은 사용할 수 없습니다.
+- 입력 형식 오류는 수정 후 다시 제출합니다. 400 INVALID_RESET_TOKEN이면 처음부터 다시 진행합니다. 500·503 또는 응답 유실 시 자동 반복하지 마세요. 토큰이 이미 소비됐거나 변경이 반영됐을 수 있습니다. 새 비밀번호로 로그인을 확인하고 필요하면 forgot부터 다시 진행하세요.
+- 본인 변경, ADMIN의 대상 회원 비밀번호 변경, 재설정 후에는 대상 회원에게 변경 시각을 이메일로 안내합니다. 안내 메일 실패는 저장 결과를 바꾸지 않습니다.
+
 ## 인증 상태 관리
 
 1. 활성화·ACTIVE 로그인 성공 시 프로필을 반영하고 Access Token과 만료 시각은 메모리에만 둡니다. JWT는 최대 15분입니다. 사용자당 세션은 하나이며 재로그인은 이전 세션을 폐기합니다.
@@ -252,14 +323,15 @@ MEMBER에게 목록·total·페이지는 ACTIVE 회원만 포함하고 그 외 �
 
 갱신을 시도해도 최종 401이거나 갱신 후 me가 401이면 Access Token, 회원 정보와 해당 회원의 캐시를 지우고 로그인 화면으로 이동하세요. 로그인 비밀번호 오류는 입력 화면에서 처리합니다. 429와 일시적 503에는 로그인 상태를 초기화하지 마세요. 비밀번호·권한·상태 변경이 503이면 DB에 반영됐을 수 있어 자동 반복을 피합니다.
 
-기본 제한은 발송 대상·목적별 5회, 재발송 IP별 10회, 활성화 IP별 30회, 회원·목적별 누적 오답 10회로 각각 10분 기준입니다. 재발송은 누적 제한을 해제하지 않습니다. 실제 화면의 타이머는 응답 시각과 Retry-After(초)를 우선합니다.
+기본 제한은 발송 대상·목적별 5회, 재발송 IP별 10회, 활성화·재설정 번호 확인 합산 IP별 30회, forgot과 reset IP별 각각 10회, 대상·목적별 누적 오답 10회로 각각 10분 기준입니다. 재발송은 누적 제한을 해제하지 않습니다. 실제 화면의 타이머는 응답 시각과 Retry-After(초)를 우선합니다.
 
 ## 실패 응답 예시와 처리
 
 | 상황                         | JSON 응답 예시                                                                                                                      | 화면 처리                                                                                               |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 재설정 권한 만료·교체·재사용 | `{"status":400,"data":null,"error":{"code":"INVALID_RESET_TOKEN","message":"비밀번호 재설정 권한이 유효하지 않습니다."}}`           | 재설정 토큰을 지우고 forgot으로 이동                                                                    |
 | 인증번호 불일치              | `{"status":400,"data":null,"error":{"code":"INVALID_VERIFICATION_CODE","message":"인증번호가 올바르지 않습니다."}}`                 | 번호 재입력                                                                                             |
-| 만료·교체·이미 소비·5회 실패 | `{"status":400,"data":null,"error":{"code":"VERIFICATION_EXPIRED","message":"인증 절차를 다시 시작해 주세요."}}`                    | 최신 ID가 없다면 로그인 재개                                                                            |
+| 만료·교체·이미 소비·5회 실패 | `{"status":400,"data":null,"error":{"code":"VERIFICATION_EXPIRED","message":"인증 절차를 다시 시작해 주세요."}}`                    | 최신 ID가 없다면 활성화는 로그인, 재설정은 forgot으로 재개                                              |
 | 이용 정지                    | `{"status":403,"data":null,"error":{"code":"ACCOUNT_PAUSED","message":"이용이 정지된 계정입니다."}}`                                | 올바른 비밀번호 확인 후에만 표시합니다. 로그인 진행을 중단하세요.                                       |
 | 허용하지 않는 상태 전이      | `{"status":409,"data":null,"error":{"code":"INVALID_STATUS_TRANSITION","message":"허용되지 않은 회원 상태 변경입니다."}}`           | 대상 회원 상태를 다시 확인합니다.                                                                       |
 | 입력 오류                    | `{"status":400,"data":null,"error":{"code":"BAD_REQUEST","message":"입력한 정보가 잘못되었습니다."}}`                               | 필드·ID·페이지를 확인합니다. 로그인 입력 오류 메시지는 로그인 실패와 같습니다.                          |

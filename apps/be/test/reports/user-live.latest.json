@@ -1,6 +1,6 @@
 {
-  "runId": "live-1797408986118-e25907ce",
-  "completedAt": "2026-12-16T08:16:27.320Z",
+  "runId": "live-1797410516362-9d246a39",
+  "completedAt": "2026-12-16T08:41:57.441Z",
   "origin": "http://127.0.0.1:3001",
   "database": "configured development PostgreSQL (real connection)",
   "failure500Method": "Temporary repository.save failure injection in this process only; restored after each case",
@@ -32,8 +32,8 @@
       }
     ]
   },
-  "total": 120,
-  "passed": 120,
+  "total": 121,
+  "passed": 121,
   "failed": 0,
   "fatal": null,
   "cleanup": {
@@ -545,6 +545,10 @@
     },
     {
       "name": "parallel login / exactly one active cookie and bearer",
+      "passed": true
+    },
+    {
+      "name": "password recovery / uniform response and one-time verification and reset",
       "passed": true
     },
     {

@@ -92,10 +92,20 @@ async function main() {
   const verification = app.get(
     require('../dist/verification/verification.service').VerificationService,
   );
+  const records = app.get(
+    require('../dist/verification/verification.repository')
+      .VerificationRepository,
+  );
+  let absentRequestId;
   const mail = app.get(require('../dist/mail/mail.service').MailService);
   const sent = new Map();
   // Never use Brevo in this runner, including --keep-running.
-  mail.send = async ({ to, text }) => {
+  const notices = [];
+  mail.send = async ({ to, text, subject }) => {
+    if (subject.includes('변경 완료')) {
+      notices.push(to);
+      return { messageId: 'stub' };
+    }
     const code = text.match(/\b[0-9]{6}\b/)?.[0];
     if (!code) throw new Error('Missing test code');
     sent.set(to, code);
@@ -793,6 +803,54 @@ async function main() {
       await refresh(active[0].cookie);
       await me(active[0].body.data);
     });
+    await test('password recovery / uniform response and one-time verification and reset', async () => {
+      const target = await login(credentials(concurrent));
+      const address = concurrent.loginId;
+      const missing = fixture('unknown-reset');
+      const forgot = async (loginId) =>
+        expectHttp('/api/auth/password/forgot', { loginId }, 200);
+      const absent = await forgot(missing.loginId);
+      absentRequestId = absent.body.data.verificationId;
+      sent.delete(address);
+      const request = await forgot(' ' + address.toUpperCase() + ' ');
+      assert.deepEqual(Object.keys(request.body.data).sort(), [
+        'expiresAt',
+        'resendAvailableAt',
+        'verificationId',
+      ]);
+      assert.deepEqual(
+        Object.keys(absent.body.data),
+        Object.keys(request.body.data),
+      );
+      assert.equal(request.cookie, undefined);
+      await verification.waitForDelivery();
+      assert.ok(sent.has(address) && !sent.has(missing.loginId));
+      const verificationId = request.body.data.verificationId;
+      const verify = () =>
+        http('/api/auth/password/verify', {
+          verificationId,
+          code: sent.get(address),
+        });
+      const proofs = await Promise.all([verify(), verify()]);
+      assert.deepEqual(proofs.map((r) => r.status).sort(), [200, 400]);
+      const proof = proofs.find((r) => r.status === 200);
+      assert.equal(proof.cookie, undefined);
+      const { resetToken } = proof.body.data;
+      await me({ accessToken: resetToken }, 401);
+      const reset = () =>
+        http('/api/auth/password/reset', { resetToken, newPassword });
+      const before = notices.length;
+      const resets = await Promise.all([reset(), reset()]);
+      assert.deepEqual(resets.map((r) => r.status).sort(), [200, 400]);
+      assert.deepEqual(resets.find((r) => r.status === 200).body.data, {});
+      assert.ok(resets.every((r) => !r.cookie));
+      await verification.waitForDelivery();
+      assert.deepEqual(notices.slice(before), [address]);
+      await me(target.body.data, 401);
+      await refresh(target.cookie, 401);
+      await login(credentials(concurrent), 401, messages.login401);
+      await login({ loginId: address, password: newPassword });
+    });
     await test('users list / 200 / MEMBER may query active profiles without credentials', async () => {
       const r = await expectHttp(
         '/api/users?page=1&limit=100',
@@ -967,20 +1025,25 @@ async function main() {
     try {
       Object.assign(redis, { consume, release });
       await clearRates();
+      if (absentRequestId) {
+        const absent = await records.find(absentRequestId);
+        if (absent) await records.remove(absent);
+        assert.equal(await records.find(absentRequestId), null);
+      }
       const ids = [...emails];
       const rows = await db.query(
-        'SELECT user_id FROM users WHERE login_id=ANY($1)',
+        'SELECT user_id,login_id FROM users WHERE login_id=ANY($1)',
         [ids],
       );
-      for (const { user_id: id } of rows) {
-        await verification.invalidate(id);
+      for (const { user_id: id, login_id } of rows) {
+        await verification.invalidate(id, login_id);
         const session = await redis.read(id);
         if (session) await redis.revoke(id, session.sessionHash);
         assert.equal(await redis.read(id), null);
       }
       await db.query('DELETE FROM users WHERE login_id=ANY($1)', [ids]);
       const remaining = await db.query(
-        'SELECT user_id FROM users WHERE login_id=ANY($1)',
+        'SELECT user_id,login_id FROM users WHERE login_id=ANY($1)',
         [ids],
       );
       assert.equal(remaining.length, 0);

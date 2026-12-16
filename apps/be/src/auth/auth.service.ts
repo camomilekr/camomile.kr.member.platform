@@ -76,6 +76,28 @@ export class AuthService {
     return this.startSession(user, previousHash, response);
   }
 
+  async resetPassword(token: string, newPassword: string) {
+    const grant = await this.verification.consumeReset(token);
+    const hash = await this.crypto.hash(newPassword);
+    const { previous, loginId, changedAt } = await this.users.transaction(
+      async (manager) => {
+        const user = await this.users.findByIdForUpdate(manager, grant.userId);
+        this.verification.assertReset(user, grant);
+        const previous = await this.sessions.current(user.userId);
+        const changedAt = new Date();
+        user.password = hash;
+        user.passwordChangedAt = changedAt;
+        await this.users.save(manager, user);
+        return { previous, loginId: user.loginId, changedAt };
+      },
+    );
+    this.verification.passwordChanged(loginId, changedAt);
+    await Promise.all([
+      this.sessions.revoke(previous),
+      this.verification.invalidate(grant.userId, loginId),
+    ]);
+  }
+
   private async verifyLogin(body: LoginDto) {
     // Reserve before Argon2 so parallel attempts cannot all pass a separate check.
     const release = await this.rates.reserveLogin(body.loginId);

@@ -19,6 +19,9 @@ const collection = JSON.parse(
 ) as { event: EventScript[]; item: { item: Item[] }[] };
 const requests = collection.item.flatMap((folder) => folder.item);
 const original = {
+  resetCode: '123456',
+  resetVerificationId: 'old',
+  resetToken: 'previous',
   verificationId: 'previous',
   verificationCode: '012345',
   expiresAt: 'old deadline',
@@ -219,4 +222,33 @@ it('only replaces the access token on a valid refresh response', () => {
   );
   expect(result.failed).toEqual([]);
   expect(result.vars).toEqual({ ...original, accessToken: active.accessToken });
+});
+
+it('keeps recovery variables separate and updates them only on valid success', () => {
+  for (const name of ['비밀번호 찾기', '재설정 인증번호 재발송']) {
+    const item = byName(name);
+    expect(run(item, failure(429, 'TOO_MANY_REQUESTS')).vars).toEqual(original);
+    const result = run(item, ok(metadata));
+    expect(result.failed).toEqual([]);
+    expect(result.vars).toMatchObject({
+      verificationId: original.verificationId,
+      resetVerificationId: metadata.verificationId,
+      resetExpiresAt: metadata.expiresAt,
+    });
+    expect(result.vars).not.toHaveProperty('resetCode');
+  }
+  const verify = byName('재설정 인증번호 확인');
+  expect(
+    run(verify, ok({ resetToken: 'bad', expiresAt: metadata.expiresAt })).vars,
+  ).toEqual(original);
+  const proof = run(
+    verify,
+    ok({ resetToken: 'a'.repeat(43), expiresAt: metadata.expiresAt }),
+  );
+  expect(proof.failed).toEqual([]);
+  expect(proof.vars.resetToken).toBe('a'.repeat(43));
+  expect(proof.vars).not.toHaveProperty('resetVerificationId');
+  const reset = run(byName('새 비밀번호 설정'), ok({}));
+  expect(reset.failed).toEqual([]);
+  expect(reset.vars).not.toHaveProperty('resetToken');
 });

@@ -4,7 +4,7 @@ import { UserRole, UserStatus } from '../../user/user.entity';
 
 export function validateUserBody(
   value: unknown,
-  kind: 'login' | 'register' | 'update',
+  kind: 'login' | 'register' | 'update' | 'forgot' | 'reset',
 ): Record<string, string> {
   const message =
     kind === 'login'
@@ -18,12 +18,13 @@ export function validateUserBody(
   const body = { ...(value as Record<string, unknown>) };
   if (typeof body.loginId === 'string')
     body.loginId = normalizeLoginId(body.loginId);
-  const allowed =
-    kind === 'update'
-      ? ['name', 'phone', 'password', 'role', 'status']
-      : kind === 'login'
-        ? ['loginId', 'password']
-        : ['loginId', 'password', 'name', 'phone', 'role'];
+  const allowed = {
+    forgot: ['loginId'],
+    reset: ['resetToken', 'newPassword'],
+    update: ['name', 'phone', 'password', 'role', 'status'],
+    login: ['loginId', 'password'],
+    register: ['loginId', 'password', 'name', 'phone', 'role'],
+  }[kind];
   if (Object.keys(body).some((key) => !allowed.includes(key))) return fail();
   if (
     kind === 'update'
@@ -32,14 +33,19 @@ export function validateUserBody(
   )
     return fail();
   for (const [key, item] of Object.entries(body)) {
-    if (typeof item !== 'string' || (key !== 'password' && !item.trim()))
+    if (
+      typeof item !== 'string' ||
+      (key !== 'password' && key !== 'newPassword' && !item.trim())
+    )
       return fail();
     if (
       key === 'loginId' &&
       (item.length > 500 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item))
     )
       return fail();
-    if (key === 'password') {
+    if (key === 'resetToken' && !/^[A-Za-z0-9_-]{43}$/.test(item))
+      return fail();
+    if (key === 'password' || key === 'newPassword') {
       const length = Array.from(item).length;
       if (
         length < (kind === 'login' ? 1 : 15) ||

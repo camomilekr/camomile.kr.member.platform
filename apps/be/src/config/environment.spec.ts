@@ -44,7 +44,7 @@ describe('Environment validation', () => {
       NODE_ENV: 'development',
       PORT: 3100,
       ratePolicy: ratePolicy({}),
-      verificationPolicy: { ttl: 3600, resend: 60, attempts: 5 },
+      verificationPolicy: { ttl: 3600, resend: 60, resetTtl: 600, attempts: 5 },
       browserPolicy: { app: 'http://127.0.0.1:5173', cors: [] },
       EXAMPLE: 'value',
     });
@@ -132,6 +132,7 @@ describe('Verification settings', () => {
     expect(validateEnvironment(production).verificationPolicy).toEqual({
       ttl: 3600,
       resend: 60,
+      resetTtl: 600,
       attempts: 5,
     });
     for (const key of [
@@ -153,10 +154,13 @@ describe('Verification settings', () => {
       );
   });
   it.each([
+    { PASSWORD_RESET_TTL_SECONDS: '0' },
     { VERIFICATION_TTL_SECONDS: '60' },
     { VERIFICATION_RESEND_SECONDS: '0' },
     { VERIFICATION_MAX_ATTEMPTS: '1.5' },
   ])('rejects invalid policy %o', (config) => {
-    expect(() => validateEnvironment(config)).toThrow('VERIFICATION');
+    expect(() => validateEnvironment(config)).toThrow(
+      /VERIFICATION|PASSWORD_RESET/,
+    );
   });
 });
