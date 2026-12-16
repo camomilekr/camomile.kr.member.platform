@@ -37,6 +37,20 @@ function isStorageUnavailable(error: unknown) {
   );
 }
 
+export class DomainException extends HttpException {
+  constructor(
+    readonly code:
+      | 'VERIFICATION_EXPIRED'
+      | 'INVALID_VERIFICATION_CODE'
+      | 'INVALID_STATUS_TRANSITION'
+      | 'ACCOUNT_PAUSED',
+    message: string,
+    status: 400 | 403 | 409 = 400,
+  ) {
+    super(message, status);
+  }
+}
+
 @Catch()
 export class ApiResponseFilter extends BaseExceptionFilter {
   constructor(adapterHost: HttpAdapterHost) {
@@ -44,7 +58,7 @@ export class ApiResponseFilter extends BaseExceptionFilter {
   }
   catch(exception: unknown, host: ArgumentsHost) {
     const request = host.switchToHttp().getRequest<Request>();
-    if (!/^\/api\/(?:auth|users)(?:\/|$)/.test(request.path))
+    if (!/^\/api\/(?:auth|users|verification)(?:\/|$)/.test(request.path))
       return super.catch(exception, host);
     if (
       !(exception instanceof HttpException) &&
@@ -71,13 +85,15 @@ export class ApiResponseFilter extends BaseExceptionFilter {
       503: 'SERVICE_UNAVAILABLE',
     };
     const message =
-      status === 500
-        ? '서버에서 오류가 발생했습니다.'
-        : status === 400
-          ? request.path === '/api/auth/login'
-            ? '로그인 정보가 잘못되었습니다.'
-            : '입력한 정보가 잘못되었습니다.'
-          : (exception as HttpException).message;
+      exception instanceof DomainException
+        ? exception.message
+        : status === 500
+          ? '서버에서 오류가 발생했습니다.'
+          : status === 400
+            ? request.path === '/api/auth/login'
+              ? '로그인 정보가 잘못되었습니다.'
+              : '입력한 정보가 잘못되었습니다.'
+            : (exception as HttpException).message;
     host
       .switchToHttp()
       .getResponse<Response>()
@@ -86,7 +102,13 @@ export class ApiResponseFilter extends BaseExceptionFilter {
       .json({
         status,
         data: null,
-        error: { code: codes[status] ?? 'INTERNAL_SERVER_ERROR', message },
+        error: {
+          code:
+            exception instanceof DomainException
+              ? exception.code
+              : (codes[status] ?? 'INTERNAL_SERVER_ERROR'),
+          message,
+        },
       });
   }
 }

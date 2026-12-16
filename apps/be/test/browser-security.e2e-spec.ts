@@ -1,3 +1,4 @@
+import { verificationPolicy } from '../src/config/verification-policy';
 import { ratePolicy } from '../src/config/rate-policy';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
@@ -27,6 +28,7 @@ async function create(
     .useValue(
       new ConfigService({
         browserPolicy: browserPolicy(config),
+        verificationPolicy: verificationPolicy({}),
         ratePolicy: ratePolicy({}),
         TRUST_PROXY_HOPS: String(hops),
       }),
@@ -126,10 +128,17 @@ describe('Browser security', () => {
   });
   it('rejects missing, null and forged origins, missing or wrong headers and simple bodies', async () => {
     ({ app } = await create());
-    for (const path of ['login', 'register', 'refresh', 'logout']) {
+    for (const path of [
+      'login',
+      'register',
+      'activate',
+      'resend',
+      'refresh',
+      'logout',
+    ]) {
       const send = () =>
         request(app.getHttpServer())[path === 'logout' ? 'put' : 'post'](
-          '/api/auth/' + path,
+          path === 'resend' ? '/api/verification/resend' : '/api/auth/' + path,
         );
       for (const req of [
         send().set('Origin', origin),
@@ -183,6 +192,7 @@ describe('Browser security', () => {
         NODE_ENV: namespace,
         REDIS_URL: process.env.AUTH_TEST_REDIS_URL,
         browserPolicy: browserPolicy({ APP_ORIGIN: origin }),
+        verificationPolicy: verificationPolicy({}),
         ratePolicy: ratePolicy({ RATE_REGISTER_SECONDS: '1' }),
       });
       const module = await Test.createTestingModule({ imports: [AppModule] })
@@ -209,6 +219,8 @@ describe('Browser security', () => {
       await new Promise((resolve) => setTimeout(resolve, 1100));
       await send(1).expect(400);
       const redis = apps[0].get(SessionRedisService);
+      const scoped = await redis.client.keys(redis.ratePrefix + '*');
+      if (scoped.length) await redis.client.del(scoped);
       await redis.client.close();
       await send(0).expect(503);
     } finally {

@@ -1,6 +1,6 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
-import { User } from '../user/user.entity';
+import { User, UserStatus } from '../user/user.entity';
 import { SessionService } from '../session/session.service';
 import { AuthCryptoService } from './auth-crypto.service';
 
@@ -21,7 +21,8 @@ export class IdentityService {
   async authenticate(manager: EntityManager, authorization?: string) {
     const { userId } = await this.identity(authorization);
     const actor = await manager.findOneBy(User, { userId });
-    if (!actor) throw new UnauthorizedException('권한이 없습니다.');
+    if (actor?.status !== UserStatus.ACTIVE)
+      throw new UnauthorizedException('권한이 없습니다.');
     return actor;
   }
 }

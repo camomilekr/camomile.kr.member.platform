@@ -1,3 +1,6 @@
+import { MailService } from '../src/mail/mail.service';
+import { VerificationRepository } from '../src/verification/verification.repository';
+import { testMailbox, verificationStub } from './helpers/verification';
 import { AuthCryptoService } from '../src/auth/auth-crypto.service';
 import { SessionRedisService } from '../src/session/session-redis.service';
 import { createSessionStoreStub } from './session-store.stub';
@@ -33,12 +36,15 @@ function expectPublicProfile(profile: object) {
     'name',
     'phone',
     'role',
+    'status',
     'updatedAt',
     'userId',
   ]);
 }
 
 describe('User API with PostgreSQL (e2e)', () => {
+  const mailbox = testMailbox();
+  const verification = verificationStub();
   let app: INestApplication;
   let db: DataSource;
   const store = createSessionStoreStub();
@@ -46,6 +52,10 @@ describe('User API with PostgreSQL (e2e)', () => {
     db = await createTestDatabase().initialize();
     await db.runMigrations();
     const module = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(MailService)
+      .useValue(mailbox.mail)
+      .overrideProvider(VerificationRepository)
+      .useValue(verification)
       .overrideProvider(SessionRedisService)
       .useValue(store)
       .overrideProvider(DataSource)
@@ -55,6 +65,8 @@ describe('User API with PostgreSQL (e2e)', () => {
     await app.init();
   }, 30000);
   beforeEach(async () => {
+    verification.records.clear();
+    mailbox.codes.clear();
     store.reset();
     await db.query('TRUNCATE users RESTART IDENTITY CASCADE');
   });
@@ -63,6 +75,8 @@ describe('User API with PostgreSQL (e2e)', () => {
     else if (db?.isInitialized) await db.destroy();
   });
   const register = (body = member) =>
+    mailbox.registerAndActivate(app, csrf, body);
+  const signup = (body = member) =>
     request(app.getHttpServer())
       .post('/api/auth/register')
       .set(csrf)
@@ -82,7 +96,7 @@ describe('User API with PostgreSQL (e2e)', () => {
   };
 
   it('registers, hashes the password, keeps tokens out of PostgreSQL', async () => {
-    const result = await register().expect(200);
+    const result = await register();
     expect(result.body).toMatchObject({
       status: 200,
       error: null,
@@ -110,7 +124,7 @@ describe('User API with PostgreSQL (e2e)', () => {
     { ...member, userId: 10 },
     { ...member, name: 'a'.repeat(201) },
   ])('rejects invalid registration %j', async (body) => {
-    const response = await register(body as typeof member).expect(400);
+    const response = await signup(body as typeof member).expect(400);
     expect(response.body).toEqual({
       status: 400,
       data: null,
@@ -122,14 +136,14 @@ describe('User API with PostgreSQL (e2e)', () => {
     'accepts %i code points including whitespace and emoji',
     async (length) => {
       const password = ' ' + '😀'.repeat(length - 2) + ' ';
-      await register({ ...member, password }).expect(200);
+      await register({ ...member, password });
       await login(password).expect(200);
       await login(password.trim()).expect(401);
     },
   );
   it('returns conflict for existing login IDs', async () => {
-    await register().expect(200);
-    const result = await register().expect(409);
+    await register();
+    const result = await signup().expect(409);
     expect(result.body.error).toEqual({
       code: 'CONFLICT',
       message: '이미 존재하는 회원입니다.',
@@ -148,13 +162,13 @@ describe('User API with PostgreSQL (e2e)', () => {
       data: null,
       error: { code: 'UNAUTHORIZED', message: '로그인 정보가 잘못되었습니다.' },
     });
-    await register().expect(200);
+    await register();
     const wrong = await login('wrong password value').expect(401);
     expect(wrong.body).toEqual(missing.body);
   });
 
   it('rechecks the password after verification before creating a new session', async () => {
-    const member = await register().expect(200);
+    const member = await register();
     const crypto = app.get(AuthCryptoService);
     const verified = crypto.matches.bind(crypto);
     const spy = jest
@@ -178,7 +192,7 @@ describe('User API with PostgreSQL (e2e)', () => {
   });
 
   it('rechecks the session when a logout races password hashing', async () => {
-    const registered = await register().expect(200);
+    const registered = await register();
     const crypto = app.get(AuthCryptoService);
     const hash = crypto.hash.bind(crypto);
     const spy = jest
@@ -204,7 +218,7 @@ describe('User API with PostgreSQL (e2e)', () => {
   });
 
   it('preserves a fresh login when post-commit revocation is delayed', async () => {
-    const { userId, accessToken } = (await register().expect(200)).body.data;
+    const { userId, accessToken } = (await register()).body.data;
     const redis = app.get(SessionRedisService);
     const revoke = redis.revoke.bind(redis);
     const password = 'password after commit';
@@ -325,7 +339,7 @@ describe('User API with PostgreSQL (e2e)', () => {
       .spyOn(repository, 'save')
       .mockRejectedValueOnce(new Error('internal secret'));
     try {
-      const result = await register().expect(500);
+      const result = await signup().expect(500);
       expect(result.body).toEqual({
         status: 500,
         data: null,
@@ -388,7 +402,7 @@ describe('User API with PostgreSQL (e2e)', () => {
       expect(metadata.updateDateColumn?.propertyName).toBe('updatedAt');
       expect(metadata.deleteDateColumn?.propertyName).toBe('deletedAt');
     }
-    const user = (await register().expect(200)).body.data;
+    const user = (await register()).body.data;
     expect(user.deletedAt).toBeNull();
     expect(Number.isNaN(Date.parse(user.createdAt))).toBe(false);
     expect(Number.isNaN(Date.parse(user.updatedAt))).toBe(false);
@@ -425,7 +439,7 @@ describe('User API with PostgreSQL (e2e)', () => {
 
     expect(await app.get(SessionRedisService).read(user.userId)).toBeNull();
     await login().expect(401);
-    await register().expect(409);
+    await signup().expect(409);
     await update(user.userId, user.accessToken).expect(401);
     await remove(user.userId, user.accessToken).expect(401);
   });
@@ -505,7 +519,7 @@ describe('User API with PostgreSQL (e2e)', () => {
   });
 
   it('reverts and reapplies the migrations', async () => {
-    await register().expect(200);
+    await register();
 
     expect(
       await db.query("SELECT to_regclass('user_refresh_sessions') AS sessions"),
@@ -515,6 +529,7 @@ describe('User API with PostgreSQL (e2e)', () => {
         "SELECT column_name FROM information_schema.columns WHERE table_name='users' AND column_name IN ('access_token','refresh_token')",
       ),
     ).toEqual([]);
+    await db.undoLastMigration();
     await db.undoLastMigration();
     expect(
       await db.query('SELECT access_token, refresh_token FROM users'),
@@ -557,11 +572,12 @@ describe('User API with PostgreSQL (e2e)', () => {
     await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
+    await db.undoLastMigration();
     expect(await db.query("SELECT to_regclass('users') AS table_name")).toEqual(
       [{ table_name: null }],
     );
     await db.runMigrations();
     store.reset();
-    await register().expect(200);
+    await register();
   });
 });

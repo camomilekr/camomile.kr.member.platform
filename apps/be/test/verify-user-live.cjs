@@ -53,6 +53,7 @@ function assertProfile(value) {
     'name',
     'phone',
     'role',
+    'status',
     'updatedAt',
     'userId',
   ]);
@@ -88,6 +89,18 @@ async function main() {
   app.enableShutdownHooks(['SIGINT', 'SIGTERM']);
   const db = app.get(DataSource);
   const repository = app.get(UserRepository);
+  const verification = app.get(
+    require('../dist/verification/verification.service').VerificationService,
+  );
+  const mail = app.get(require('../dist/mail/mail.service').MailService);
+  const sent = new Map();
+  // Never use Brevo in this runner, including --keep-running.
+  mail.send = async ({ to, text }) => {
+    const code = text.match(/\b[0-9]{6}\b/)?.[0];
+    if (!code) throw new Error('Missing test code');
+    sent.set(to, code);
+    return { messageId: 'stub' };
+  };
   const jwt = app.get(JwtService);
   const { ConfigService } = require('@nestjs/config');
   const config = app.get(ConfigService);
@@ -187,6 +200,28 @@ async function main() {
   const bearer = (user) => `Bearer ${user.accessToken}`;
   const register = (body, status = 200, message) =>
     expectHttp('/api/auth/register', body, status, message);
+  async function signupAndActivate(body) {
+    const response = await register({
+      ...body,
+      loginId: ' ' + body.loginId.toUpperCase() + ' ',
+    });
+    const { verificationId, status, result } = response.body.data;
+    assert.equal(status, 'CREATED');
+    assert.equal(result, 'EMAIL_VERIFICATION_REQUIRED');
+    assert.equal(response.cookie, undefined);
+    assert.ok(!('accessToken' in response.body.data));
+    const resume = await login(credentials(body));
+    assert.equal(resume.body.data.verificationId, verificationId);
+    assert.equal(resume.cookie, undefined);
+    const active = await expectHttp(
+      '/api/auth/activate',
+      { verificationId, code: sent.get(body.loginId) },
+      200,
+    );
+    assert.equal(active.body.data.status, 'ACTIVE');
+    assert.equal(active.body.data.result, 'AUTHENTICATED');
+    return active;
+  }
   const login = (body, status = 200, message) =>
     expectHttp('/api/auth/login', body, status, message);
   const update = (
@@ -311,14 +346,16 @@ async function main() {
     const bBody = fixture('member-b');
     const adminBody = fixture('admin');
     let a = (
-      await test('register / 200 / MEMBER registration', () => register(aBody))
+      await test('register and activate / 200 / MEMBER registration', () =>
+        signupAndActivate(aBody))
     )?.body.data;
     let b = (
-      await test('register / 200 / second MEMBER', () => register(bBody))
+      await test('register / 200 / second MEMBER', () =>
+        signupAndActivate(bBody))
     )?.body.data;
     let admin = (
       await test('register / 200 / admin fixture initially MEMBER', () =>
-        register(adminBody))
+        signupAndActivate(adminBody))
     )?.body.data;
     assert.ok(a && b && admin, 'Fixture registration must succeed');
     await db.query(
@@ -328,8 +365,9 @@ async function main() {
 
     const initialCookie = sessionCookies.get(a.loginId);
     sessionHashForTests = jwt.decode(a.accessToken).sessionHash;
-    await test('register / 15 min JWT, Argon2id and 30 day Redis session', async () => {
-      const { accessToken, accessTokenExpiresAt, ...profile } = a;
+    await test('activate / 15 min JWT, Argon2id and 30 day Redis session', async () => {
+      const { accessToken, accessTokenExpiresAt, result, ...profile } = a;
+      assert.equal(result, 'AUTHENTICATED');
       assertProfile(profile);
       const claims = jwt.verify(accessToken, {
         secret: config.getOrThrow('JWT_SECRET'),
@@ -407,6 +445,42 @@ async function main() {
         )[0].count,
         1,
       );
+    });
+    await test('activation / cooldown and single consumption across simultaneous requests', async () => {
+      const pending = await login(credentials(concurrent));
+      const { verificationId } = pending.body.data;
+      const resend = await http('/api/verification/resend', { verificationId });
+      assert.equal(resend.status, 429);
+      assert.ok(resend.retryAfter > 0);
+      const activate = () =>
+        http('/api/auth/activate', {
+          verificationId,
+          code: sent.get(concurrent.loginId),
+        });
+      const pair = await Promise.all([activate(), activate()]);
+      assert.deepEqual(pair.map((r) => r.status).sort(), [200, 400]);
+      assert.equal(pair.filter((r) => r.cookie).length, 1);
+      assert.equal((await activate()).status, 400);
+    });
+    await test('pause / revoke session, restrict visibility and resume', async () => {
+      const target = await login(credentials(concurrent));
+      const id = target.body.data.userId;
+      await update(admin, { status: 'PAUSED' }, 200, undefined, id);
+      await me(target.body.data, 401);
+      await refresh(target.cookie, 401);
+      await expectHttp(
+        '/api/users/' + id,
+        undefined,
+        404,
+        messages.missing,
+        bearer(a),
+        'GET',
+      );
+      const paused = await http('/api/auth/login', credentials(concurrent));
+      assert.equal(paused.status, 403);
+      assert.equal(paused.body.error.code, 'ACCOUNT_PAUSED');
+      await update(admin, { status: 'ACTIVE' }, 200, undefined, id);
+      await me(target.body.data, 401);
     });
     for (const field of ['loginId', 'password'])
       for (const mode of ['missing', 'null', 'empty']) {
@@ -719,7 +793,7 @@ async function main() {
       await refresh(active[0].cookie);
       await me(active[0].body.data);
     });
-    await test('users list / 200 / MEMBER may query all profiles without credentials', async () => {
+    await test('users list / 200 / MEMBER may query active profiles without credentials', async () => {
       const r = await expectHttp(
         '/api/users?page=1&limit=100',
         undefined,
@@ -899,6 +973,7 @@ async function main() {
         [ids],
       );
       for (const { user_id: id } of rows) {
+        await verification.invalidate(id);
         const session = await redis.read(id);
         if (session) await redis.revoke(id, session.sessionHash);
         assert.equal(await redis.read(id), null);

@@ -1,3 +1,4 @@
+import { activateBody } from '../verification/dto/verification.dto';
 import {
   Body,
   Controller,
@@ -30,18 +31,25 @@ export class AuthController {
   @Post('register')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
-  async register(
-    @Req() request: Request,
-    @Body() body: unknown,
-    @Res({ passthrough: true }) response: Response,
-  ) {
+  async register(@Req() request: Request, @Body() body: unknown) {
     await this.rates.consume('REGISTER', request.ip);
     return this.ok(
       await this.auth.register(
         validateUserBody(body, 'register') as unknown as RegisterDto,
-        response,
       ),
     );
+  }
+  @Post('activate')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  async activate(
+    @Req() request: Request,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    await this.rates.consume('VERIFICATION_VERIFY', request.ip);
+    const { verificationId, code } = activateBody(body);
+    return this.ok(await this.auth.activate(verificationId, code, response));
   }
   @Post('login')
   @HttpCode(200)

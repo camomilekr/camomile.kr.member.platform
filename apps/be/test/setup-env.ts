@@ -14,3 +14,5 @@ process.env.APP_ORIGIN = 'http://127.0.0.1:5173';
 process.env.CORS_ALLOWED_ORIGINS = '';
 for (const key of Object.keys(process.env))
   if (key.startsWith('RATE_')) delete process.env[key];
+process.env.VERIFICATION_SECRET =
+  'test-only-verification-secret-at-least-32-bytes';

@@ -1,4 +1,4 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Request, Response } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
@@ -68,14 +68,22 @@ export class SessionService {
     return session;
   }
   async revoke(session: ActiveSession | null) {
-    if (session) await this.redis.revoke(session.userId, session.sessionHash);
+    if (session) await this.revokeHash(session.userId, session.sessionHash);
+  }
+  private async revokeHash(userId: number, hash: string) {
+    try {
+      return await this.redis.revoke(userId, hash);
+    } catch (error) {
+      Logger.error('Session revocation failed', SessionService.name);
+      throw error;
+    }
   }
   async logout(request: Request, response: Response) {
     const identity = this.cookieIdentity(request);
     // A stale request must not clear a newer login in the same browser.
     if (
       identity &&
-      !(await this.redis.revoke(identity.userId, identity.sessionHash))
+      !(await this.revokeHash(identity.userId, identity.sessionHash))
     )
       return;
     response.clearCookie(SESSION_COOKIE_NAME, this.cookie);

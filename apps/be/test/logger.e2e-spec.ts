@@ -96,6 +96,24 @@ describe('HTTP body logging (e2e)', () => {
     await app.close();
   });
 
+  it('omits activation codes and identifiers from request and response logs', async () => {
+    const payload = {
+      verificationId: 'private-id',
+      verificationSecret: 'private-secret',
+      credentialBinding: 'private-binding',
+    };
+    await request(app.getHttpServer())
+      .post('/logger-test?code=private-code')
+      .send(payload)
+      .expect(201);
+    expect(lines.join('')).not.toContain('private-');
+    await request(app.getHttpServer())
+      .post('/api/auth/activate')
+      .send({ code: 'private-code', ...payload })
+      .expect(404);
+    expect(lines.join('')).not.toContain('private-');
+  });
+
   it('logs JSON request/response bodies once without changing the response', async () => {
     const body = { name: 'member', items: [1, 2], active: true };
     await request(app.getHttpServer())

@@ -52,21 +52,23 @@ location /api/ {
 - **J** — `Content-Type: application/json`과 JSON 본문. 예시 비밀번호는 가상 값입니다. 로컬 외에는 HTTPS로 입력 원문을 보내고 공백·대소문자·유니코드를 변경하지 않습니다.
 - **B** — `Authorization: Bearer <accessToken>`. 쿠키만으로 인증할 수 없습니다. C 헤더가 필요하지 않습니다.
 
-| 요청                           | 인증 및 헤더                 | 본문   | 성공 예시                | 실패 예시       |
-| ------------------------------ | ---------------------------- | ------ | ------------------------ | --------------- |
-| POST /api/auth/register        | 비로그인 C J                 | 가입   | 로그인 결과 + Set-Cookie | 409 중복        |
-| POST /api/auth/login           | 비로그인 C J                 | 로그인 | 로그인 결과 + Set-Cookie | 401 로그인 실패 |
-| GET /api/auth/me               | B                            | 없음   | 프로필                   | 401 인증 만료   |
-| POST /api/auth/refresh         | C + member.sid               | 없음   | 갱신                     | 401 인증 만료   |
-| PUT /api/auth/logout           | C + member.sid (없어도 성공) | 없음   | 빈 결과 + 쿠키 만료      | 403 출처 오류   |
-| GET /api/users?page=1&limit=20 | B                            | 없음   | 목록                     | 400 입력 오류   |
-| GET /api/users/:userId         | B                            | 없음   | 프로필                   | 404 회원 없음   |
-| PUT /api/users/:userId         | B J                          | 수정   | 프로필                   | 403 권한 부족   |
-| DELETE /api/users/:userId      | B                            | 없음   | 빈 결과                  | 403 권한 부족   |
+| 요청                           | 인증 및 헤더                 | 본문                | 성공 예시                               | 실패 예시       |
+| ------------------------------ | ---------------------------- | ------------------- | --------------------------------------- | --------------- |
+| POST /api/auth/register        | 비로그인 C J                 | 가입                | 인증 대기                               | 409 중복        |
+| POST /api/auth/login           | 비로그인 C J                 | 로그인              | 인증 대기 또는 로그인 결과 + Set-Cookie | 401 로그인 실패 |
+| POST /api/auth/activate        | 비로그인 C J                 | 인증 요청 ID + 번호 | 로그인 결과 + Set-Cookie                | 400 인증 실패   |
+| POST /api/verification/resend  | 비로그인 C J                 | 인증 요청 ID        | 새 인증 요청                            | 429 대기        |
+| GET /api/auth/me               | B                            | 없음                | 프로필                                  | 401 인증 만료   |
+| POST /api/auth/refresh         | C + member.sid               | 없음                | 갱신                                    | 401 인증 만료   |
+| PUT /api/auth/logout           | C + member.sid (없어도 성공) | 없음                | 빈 결과 + 쿠키 만료                     | 403 출처 오류   |
+| GET /api/users?page=1&limit=20 | B                            | 없음                | 목록                                    | 400 입력 오류   |
+| GET /api/users/:userId         | B                            | 없음                | 프로필                                  | 404 회원 없음   |
+| PUT /api/users/:userId         | B J                          | 수정                | 프로필                                  | 403 권한 부족   |
+| DELETE /api/users/:userId      | B                            | 없음                | 빈 결과                                 | 403 권한 부족   |
 
 ### 요청 본문 예시
 
-가입은 아래 다섯 필드가 모두 필요합니다. loginId는 이메일 형식 최대 500자, name은 공백만으로 구성할 수 없으며 최대 200자, phone은 숫자 1~12자리 문자열입니다. 공개 가입은 MEMBER만 가능합니다. 가입·변경 비밀번호는 유니코드 코드 포인트 15~128자입니다.
+loginId는 앞뒤 공백을 제거하고 전체를 소문자로 저장·비교합니다. 점과 +alias는 유지됩니다. 가입은 아래 다섯 필드가 모두 필요합니다. loginId는 이메일 형식 최대 500자, name은 공백만으로 구성할 수 없으며 최대 200자, phone은 숫자 1~12자리 문자열입니다. 공개 가입은 MEMBER만 가능하고 status 지정은 400입니다. 가입·변경 비밀번호는 유니코드 코드 포인트 15~128자입니다.
 
 ```json
 {
@@ -84,19 +86,70 @@ location /api/ {
 { "loginId": "demo@example.com", "password": "example password 123" }
 ```
 
-수정은 name, phone, password, role 중 변경할 필드만 하나 이상 보냅니다. loginId는 수정할 수 없습니다. MEMBER는 본인만 수정·삭제하며 role을 포함하면 403입니다. ADMIN은 다른 회원도 수정·삭제하고 MEMBER 또는 ADMIN으로 권한을 지정할 수 있습니다.
+수정은 name, phone, password, role, status 중 변경할 필드만 하나 이상 보냅니다. loginId는 수정할 수 없습니다. MEMBER는 본인만 수정·삭제하며 role 또는 status를 포함하면 403입니다. ADMIN은 다른 회원도 수정·삭제하고 MEMBER 또는 ADMIN으로 권한을 지정할 수 있습니다.
 
 ```json
 { "name": "테스트", "phone": "01012345678" }
 ```
 
-목록과 단건은 로그인한 회원 모두 조회 가능합니다. `:userId`는 1~2147483647의 정수 PK입니다. 목록은 userId 오름차순이며 삭제된 회원은 제외합니다. page는 1~21474836(기본 1), limit은 1~100(기본 20)입니다. 중복 키, 선행 0, 알 수 없는 쿼리는 400입니다.
+ADMIN은 `PUT /api/users/:userId`에 `{"status":"PAUSED"}` 또는 `{"status":"ACTIVE"}`를 보내 정지·해제합니다. 응답은 아래 프로필이며 변경 후 상태를 담습니다. 본인 정지는 403, CREATED를 지정하거나 CREATED 회원의 상태를 직접 바꾸면 409입니다.
+
+MEMBER에게 목록·total·페이지는 ACTIVE 회원만 포함하고 그 외 상태 단건은 404입니다. ADMIN은 모든 상태를 조회합니다. `:userId`는 1~2147483647의 정수 PK입니다. 목록은 userId 오름차순이며 삭제된 회원은 제외합니다. page는 1~21474836(기본 1), limit은 1~100(기본 20)입니다. 중복 키, 선행 0, 알 수 없는 쿼리는 400입니다.
 
 ### 성공 응답 예시
 
 표의 같은 결과 이름은 동일한 JSON 구조입니다. 토큰은 예시로 대체했습니다.
 
-**로그인 결과** (가입·로그인)
+**가입 및 미인증 로그인 결과** — `POST /api/auth/register`와 올바른 비밀번호를 입력한 CREATED 상태의 `POST /api/auth/login`입니다.
+
+```json
+{
+  "status": 200,
+  "data": {
+    "result": "EMAIL_VERIFICATION_REQUIRED",
+    "status": "CREATED",
+    "verificationId": "4412ae58-e15b-492b-9060-36f3e999770c",
+    "expiresAt": "2026-12-16T01:00:00.000Z",
+    "resendAvailableAt": "2026-12-16T00:01:00.000Z"
+  },
+  "error": null
+}
+```
+
+최상위 status는 HTTP 상태, data.status는 회원 상태, data.result는 인증 결과입니다. HTTP 200만 보고 로그인 완료로 처리하지 마세요.
+
+1. EMAIL_VERIFICATION_REQUIRED이면 이메일 인증 화면을 표시합니다. 세션 쿠키·JWT는 발급되지 않습니다. 신규 가입 시 메일을 보내고 미인증 로그인은 기존 유효 요청을 재사용합니다. 기존 계정에 다시 가입하면 409이며 발송되지 않습니다.
+2. 현재 탭의 sessionStorage에 목적 ACCOUNT_ACTIVATION, verificationId, expiresAt, resendAvailableAt만 보관하면 새로고침 시 입력 화면을 복구할 수 있습니다. 비밀번호와 번호는 저장하지 마세요. 이전 로그인 쿠키는 다른 회원의 것일 수 있으므로 refresh로 인증 대기 상태를 대체하지 마세요.
+3. 6자리 문자열의 앞자리 0을 유지합니다. 인증은 같은 가입·로그인에서 받은 ID와 메일 번호가 모두 필요합니다. 아래 ID와 번호는 문서 예시입니다.
+4. 성공·취소·만료 시 임시 정보를 지웁니다. 1시간 경과, 5회 오답, ID 유실 시 로그인으로 돌아갑니다. 재발송 대기 중이면 429의 Retry-After 이후 다시 시도하세요. 발송 장애 503도 로그인부터 복구합니다.
+
+**재발송** — 대기시간 60초 후 유효한 요청에만 `POST /api/verification/resend`를 호출합니다. 수신 주소나 목적을 보내지 마세요.
+
+```json
+{ "verificationId": "4412ae58-e15b-492b-9060-36f3e999770c" }
+```
+
+```json
+{
+  "status": 200,
+  "data": {
+    "verificationId": "00574806-3536-44a1-9ae2-348af54946ac",
+    "expiresAt": "2026-12-16T01:02:00.000Z",
+    "resendAvailableAt": "2026-12-16T00:03:00.000Z"
+  },
+  "error": null
+}
+```
+
+새 응답으로 ID와 두 시각을 교체하고 번호 입력을 비우세요. 기존 번호와 ID는 무효입니다.
+
+**활성화** — `POST /api/auth/activate`에 최신 요청 정보와 번호를 보냅니다.
+
+```json
+{ "verificationId": "00574806-3536-44a1-9ae2-348af54946ac", "code": "012345" }
+```
+
+**로그인 결과** — 활성화 성공 또는 ACTIVE 로그인 시 동일합니다. AUTHENTICATED를 확인하고 인증 화면에서 로그인 완료 화면으로 이동합니다.
 
 ```json
 {
@@ -107,9 +160,11 @@ location /api/ {
     "name": "테스트",
     "phone": "01012345678",
     "role": "MEMBER",
+    "status": "ACTIVE",
     "createdAt": "2026-12-16T00:00:00.000Z",
     "updatedAt": "2026-12-16T00:00:00.000Z",
     "deletedAt": null,
+    "result": "AUTHENTICATED",
     "accessToken": "<JWT>",
     "accessTokenExpiresAt": "2026-12-16T00:15:00.000Z"
   },
@@ -128,6 +183,7 @@ location /api/ {
     "name": "테스트",
     "phone": "01012345678",
     "role": "MEMBER",
+    "status": "ACTIVE",
     "createdAt": "2026-12-16T00:00:00.000Z",
     "updatedAt": "2026-12-16T00:00:00.000Z",
     "deletedAt": null
@@ -162,6 +218,7 @@ location /api/ {
         "name": "테스트",
         "phone": "01012345678",
         "role": "MEMBER",
+        "status": "ACTIVE",
         "createdAt": "2026-12-16T00:00:00.000Z",
         "updatedAt": "2026-12-16T00:00:00.000Z",
         "deletedAt": null
@@ -183,29 +240,37 @@ location /api/ {
 
 ## 인증 상태 관리
 
-1. 가입·로그인 성공 시 프로필을 반영하고 Access Token과 만료 시각은 메모리에만 둡니다. JWT는 최대 15분입니다. 사용자당 세션은 하나이며 재로그인은 이전 세션을 폐기합니다.
+1. 활성화·ACTIVE 로그인 성공 시 프로필을 반영하고 Access Token과 만료 시각은 메모리에만 둡니다. JWT는 최대 15분입니다. 사용자당 세션은 하나이며 재로그인은 이전 세션을 폐기합니다.
 2. 브라우저 새로고침 시 **POST /api/auth/refresh → Access Token 획득 → GET /api/auth/me → 프로필로 인증 상태 복구** 순으로 진행합니다. 첫 방문의 refresh 401은 비로그인으로 처리합니다. me는 조회 전용입니다.
 3. Bearer 요청의 만료 401이 겹치면 같은 탭에서 진행 중인 refresh 하나를 기다립니다. 이미 토큰이 바뀌었다면 새 토큰을 사용합니다. 같은 사용자와 로그인 상태임을 확인하고 원래 요청을 최대 한 번만 재시도합니다. 로그인·refresh 자체의 401에는 이 처리를 적용하지 않습니다.
 4. 탭별 토큰은 독립적이고 쿠키는 공유됩니다. 동시 refresh는 이전 토큰이나 쿠키를 교체하지 않습니다. BroadcastChannel 등으로 로그인 변경·로그아웃만 알리고 다른 탭은 캐시를 지운 뒤 필요한 경우 다시 복구합니다. 토큰은 방송하지 않습니다.
-5. 가입·로그인·로그아웃은 탭 간에도 Web Locks 등으로 직렬화합니다. 서버의 최종 확인 후에도 응답 도착 순서가 바뀔 수 있습니다. 인증 상태가 바뀌면 이전 요청의 늦은 응답을 버리고 사용자별 캐시와 대기 중인 재시도를 정리합니다.
+5. 가입·활성화·로그인·로그아웃은 탭 간에도 Web Locks 등으로 직렬화합니다. 서버의 최종 확인 후에도 응답 도착 순서가 바뀔 수 있습니다. 인증 상태가 바뀌면 이전 요청의 늦은 응답을 버리고 사용자별 캐시와 대기 중인 재시도를 정리합니다.
 6. 로그아웃은 이미 만료된 세션도 200입니다. 교체된 옛 세션의 로그아웃은 최신 쿠키를 지우지 않습니다. 503이면 서버 폐기가 확인되지 않았으므로 재시도 안내를 표시합니다.
-7. 이름·전화번호 변경은 토큰을 유지합니다. 비밀번호 변경·실제 role 변경은 대상 사용자만 재로그인이 필요합니다. 탈퇴하면 대상 세션이 폐기되고 loginId는 계속 예약됩니다.
+7. 이름·전화번호 변경은 토큰을 유지합니다. 비밀번호 변경·실제 role 변경·이용 정지은 대상 사용자만 재로그인이 필요합니다. 탈퇴하면 대상 세션이 폐기되고 loginId는 계속 예약됩니다.
 
-서명 쿠키 `member.sid`는 HttpOnly, SameSite=Lax, Path=/, Domain 생략, 운영 Secure입니다. 가입·로그인 시 Redis와 같은 30일 고정 만료 시각을 설정합니다. refresh는 쿠키 만료를 연장하지 않으며 JWT도 세션 만료를 넘지 않습니다. 별도 Refresh Token은 없습니다.
+서명 쿠키 `member.sid`는 HttpOnly, SameSite=Lax, Path=/, Domain 생략, 운영 Secure입니다. 활성화·ACTIVE 로그인 시 Redis와 같은 30일 고정 만료 시각을 설정합니다. refresh는 쿠키 만료를 연장하지 않으며 JWT도 세션 만료를 넘지 않습니다. 별도 Refresh Token은 없습니다.
+
+갱신을 시도해도 최종 401이거나 갱신 후 me가 401이면 Access Token, 회원 정보와 해당 회원의 캐시를 지우고 로그인 화면으로 이동하세요. 로그인 비밀번호 오류는 입력 화면에서 처리합니다. 429와 일시적 503에는 로그인 상태를 초기화하지 마세요. 비밀번호·권한·상태 변경이 503이면 DB에 반영됐을 수 있어 자동 반복을 피합니다.
+
+기본 제한은 발송 대상·목적별 5회, 재발송 IP별 10회, 활성화 IP별 30회, 회원·목적별 누적 오답 10회로 각각 10분 기준입니다. 재발송은 누적 제한을 해제하지 않습니다. 실제 화면의 타이머는 응답 시각과 Retry-After(초)를 우선합니다.
 
 ## 실패 응답 예시와 처리
 
-| 상황        | JSON 응답 예시                                                                                                                      | 화면 처리                                                                                               |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| 입력 오류   | `{"status":400,"data":null,"error":{"code":"BAD_REQUEST","message":"입력한 정보가 잘못되었습니다."}}`                               | 필드·ID·페이지를 확인합니다. 로그인 입력 오류 메시지는 로그인 실패와 같습니다.                          |
-| 로그인 실패 | `{"status":401,"data":null,"error":{"code":"UNAUTHORIZED","message":"로그인 정보가 잘못되었습니다."}}`                              | 가입 여부를 추측하지 않고 재입력을 받습니다.                                                            |
-| 인증 만료   | `{"status":401,"data":null,"error":{"code":"UNAUTHORIZED","message":"권한이 없습니다."}}`                                           | Bearer 요청은 위 복구 절차를 따릅니다. refresh 실패 시 인증 상태를 지웁니다.                            |
-| 출처 오류   | `{"status":403,"data":null,"error":{"code":"FORBIDDEN","message":"요청 출처 또는 보안 헤더가 올바르지 않습니다."}}`                 | Origin·필수 헤더·JSON 설정을 확인합니다. 차단된 교차 출처에서는 브라우저가 응답을 숨길 수도 있습니다.   |
-| 권한 부족   | `{"status":403,"data":null,"error":{"code":"FORBIDDEN","message":"권한이 없습니다."}}`                                              | 로그인은 유지하고 수정·삭제 권한을 확인합니다.                                                          |
-| 회원 없음   | `{"status":404,"data":null,"error":{"code":"NOT_FOUND","message":"사용자가 존재하지 않습니다."}}`                                   | 목록을 갱신합니다.                                                                                      |
-| 중복        | `{"status":409,"data":null,"error":{"code":"CONFLICT","message":"이미 존재하는 회원입니다."}}`                                      | 다른 이메일을 받습니다.                                                                                 |
-| 요청 제한   | `{"status":429,"data":null,"error":{"code":"TOO_MANY_REQUESTS","message":"요청 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요."}}` | Retry-After(초) 동안 해당 요청을 멈추고 남은 시간을 안내합니다. 세션을 지우지 않습니다.                 |
-| 내부 오류   | `{"status":500,"data":null,"error":{"code":"INTERNAL_SERVER_ERROR","message":"서버에서 오류가 발생했습니다."}}`                     | 처리 결과를 확인하고 쓰기 요청을 자동 반복하지 않습니다.                                                |
-| 저장소 장애 | `{"status":503,"data":null,"error":{"code":"SERVICE_UNAVAILABLE","message":"인증 저장소에 연결할 수 없습니다."}}`                   | 로그아웃으로 단정하지 않습니다. 가입·변경·삭제가 DB에만 반영됐을 수 있으므로 복구 후 상태를 확인합니다. |
+| 상황                         | JSON 응답 예시                                                                                                                      | 화면 처리                                                                                               |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| 인증번호 불일치              | `{"status":400,"data":null,"error":{"code":"INVALID_VERIFICATION_CODE","message":"인증번호가 올바르지 않습니다."}}`                 | 번호 재입력                                                                                             |
+| 만료·교체·이미 소비·5회 실패 | `{"status":400,"data":null,"error":{"code":"VERIFICATION_EXPIRED","message":"인증 절차를 다시 시작해 주세요."}}`                    | 최신 ID가 없다면 로그인 재개                                                                            |
+| 이용 정지                    | `{"status":403,"data":null,"error":{"code":"ACCOUNT_PAUSED","message":"이용이 정지된 계정입니다."}}`                                | 올바른 비밀번호 확인 후에만 표시합니다. 로그인 진행을 중단하세요.                                       |
+| 허용하지 않는 상태 전이      | `{"status":409,"data":null,"error":{"code":"INVALID_STATUS_TRANSITION","message":"허용되지 않은 회원 상태 변경입니다."}}`           | 대상 회원 상태를 다시 확인합니다.                                                                       |
+| 입력 오류                    | `{"status":400,"data":null,"error":{"code":"BAD_REQUEST","message":"입력한 정보가 잘못되었습니다."}}`                               | 필드·ID·페이지를 확인합니다. 로그인 입력 오류 메시지는 로그인 실패와 같습니다.                          |
+| 로그인 실패                  | `{"status":401,"data":null,"error":{"code":"UNAUTHORIZED","message":"로그인 정보가 잘못되었습니다."}}`                              | 가입 여부를 추측하지 않고 재입력을 받습니다.                                                            |
+| 인증 만료                    | `{"status":401,"data":null,"error":{"code":"UNAUTHORIZED","message":"권한이 없습니다."}}`                                           | Bearer 요청은 위 복구 절차를 따릅니다. refresh 실패 시 인증 상태를 지웁니다.                            |
+| 출처 오류                    | `{"status":403,"data":null,"error":{"code":"FORBIDDEN","message":"요청 출처 또는 보안 헤더가 올바르지 않습니다."}}`                 | Origin·필수 헤더·JSON 설정을 확인합니다. 차단된 교차 출처에서는 브라우저가 응답을 숨길 수도 있습니다.   |
+| 권한 부족                    | `{"status":403,"data":null,"error":{"code":"FORBIDDEN","message":"권한이 없습니다."}}`                                              | 로그인은 유지하고 수정·삭제 권한을 확인합니다.                                                          |
+| 회원 없음                    | `{"status":404,"data":null,"error":{"code":"NOT_FOUND","message":"사용자가 존재하지 않습니다."}}`                                   | 목록을 갱신합니다.                                                                                      |
+| 중복                         | `{"status":409,"data":null,"error":{"code":"CONFLICT","message":"이미 존재하는 회원입니다."}}`                                      | 이미 가입했다면 로그인을 안내합니다.                                                                    |
+| 요청 제한                    | `{"status":429,"data":null,"error":{"code":"TOO_MANY_REQUESTS","message":"요청 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요."}}` | Retry-After(초) 동안 해당 요청을 멈추고 남은 시간을 안내합니다. 세션을 지우지 않습니다.                 |
+| 내부 오류                    | `{"status":500,"data":null,"error":{"code":"INTERNAL_SERVER_ERROR","message":"서버에서 오류가 발생했습니다."}}`                     | 처리 결과를 확인하고 쓰기 요청을 자동 반복하지 않습니다.                                                |
+| 저장소 장애                  | `{"status":503,"data":null,"error":{"code":"SERVICE_UNAVAILABLE","message":"인증 저장소에 연결할 수 없습니다."}}`                   | 로그아웃으로 단정하지 않습니다. 가입·변경·삭제가 DB에만 반영됐을 수 있으므로 복구 후 상태를 확인합니다. |
 
 메시지는 오류 원인에 따라 달라질 수 있습니다. 분기는 요청 목적과 HTTP 상태, error.code를 기준으로 합니다. [제한별 기본값과 운영 설정](../README.md#브라우저-보호와-요청-제한)을 참고하세요.

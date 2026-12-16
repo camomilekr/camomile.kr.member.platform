@@ -3,6 +3,10 @@ import { type Options, stdSerializers } from 'pino-http';
 import { type LoggedResponse, responseBody } from './response-body.middleware';
 
 const sensitiveKeys = new Set([
+  'verificationid',
+  'verificationsecret',
+  'codehash',
+  'credentialbinding',
   'password',
   'passwordhash',
   'passwordconfirmation',
@@ -22,16 +26,18 @@ const sensitiveKeys = new Set([
   'apikey',
 ]);
 
-function maskSensitiveValues(value: unknown): unknown {
+function maskSensitiveValues(value: unknown, request = false): unknown {
   if (Buffer.isBuffer(value)) return '[Binary body omitted]';
-  if (Array.isArray(value)) return value.map(maskSensitiveValues);
+  if (Array.isArray(value))
+    return value.map((item) => maskSensitiveValues(item, request));
   if (value !== null && typeof value === 'object') {
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
+        (request && key.toLowerCase() === 'code') ||
         sensitiveKeys.has(key.replace(/[-_]/g, '').toLowerCase())
           ? '[Redacted]'
-          : maskSensitiveValues(item),
+          : maskSensitiveValues(item, request),
       ]),
     );
   }
@@ -47,8 +53,14 @@ export const loggerOptions: Options = {
   serializers: {
     req: (req: Request) => ({
       ...stdSerializers.req(req),
-      headers: maskSensitiveValues(req.headers),
-      body: maskSensitiveValues(req.body),
+      url: req.originalUrl.split('?')[0],
+      query: maskSensitiveValues(req.query, true),
+      headers: maskSensitiveValues(req.headers, true),
+      body: /^(?:\/api\/auth\/activate|\/api\/verification)(?:\/|$)/i.test(
+        req.path,
+      )
+        ? '[Redacted]'
+        : maskSensitiveValues(req.body, true),
     }),
     res: (res: LoggedResponse) => ({
       ...stdSerializers.res(res),

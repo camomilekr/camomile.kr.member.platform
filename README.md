@@ -1,7 +1,7 @@
 # Member Platform
 
 회원가입·로그인·회원관리 애플리케이션을 개발하기 위한 pnpm Workspace 초기 환경입니다.
-이번 초기화에는 실행 확인용 FE 화면과 NestJS 기본 `GET /` 응답만 포함합니다.
+NestJS 백엔드는 회원가입 이메일 인증, 로그인, 세션 갱신과 회원 관리를 제공합니다. FE와 Electron은 별도로 개발합니다.
 
 ## 개발 환경
 
@@ -108,10 +108,14 @@ pnpm --filter @member-platform/be test:e2e --runInBand
 │   │   ├── .env.dev.example
 │   │   ├── .env.production.example
 │   │   ├── src/
+│   │   │   ├── auth/
+│   │   │   ├── common/
 │   │   │   ├── database/
-│   │   │   │   ├── database.module.ts
-│   │   │   │   ├── database.options.ts
-│   │   │   │   └── database.options.spec.ts
+│   │   │   │   └── migrations/
+│   │   │   ├── mail/
+│   │   │   ├── session/
+│   │   │   ├── user/
+│   │   │   ├── verification/
 │   │   │   ├── config/
 │   │   │   │   ├── environment.ts
 │   │   │   │   └── environment.spec.ts
@@ -128,7 +132,10 @@ pnpm --filter @member-platform/be test:e2e --runInBand
 │   │   │   ├── app.module.ts
 │   │   │   ├── app.service.ts
 │   │   │   └── main.ts
+│   │   ├── docs/frontend-integration.md
+│   │   ├── postman/user-api.postman_collection.json
 │   │   ├── test/
+│   │   │   ├── verification.e2e-spec.ts
 │   │   │   ├── app.e2e-spec.ts
 │   │   │   ├── database-shutdown.e2e-spec.ts
 │   │   │   ├── health.e2e-spec.ts
@@ -149,7 +156,7 @@ pnpm --filter @member-platform/be test:e2e --runInBand
 │       ├── package.json
 │       └── tsconfig.json
 ├── packages/.gitkeep
-├── infra/.gitkeep
+├── infra/compose.redis.yaml
 ├── .gitignore
 ├── .prettierignore
 ├── .prettierrc
@@ -180,17 +187,20 @@ TypeORM으로 Supabase PostgreSQL에 연결하며 스키마 자동 동기화는 
 로그인 실패는 401, 인증 후 권한 부족은 403입니다. [회원 응답과 오류 처리](apps/be/README.md#회원-응답과-오류-처리)를 참고하세요.
 비밀번호는 HTTPS로 원문을 전송하고 BE에서 Argon2id로 해시합니다. 가입·변경 시 공백을 포함한 15~128자를 허용합니다.
 기존 암호문으로는 로그인할 수 없습니다. [개발 데이터 초기화 안내](apps/be/README.md#개발용-회원과-세션-초기화)를 확인하세요.
-실행 전 JWT·세션 환경 변수 설정 및 명시적인 마이그레이션 적용이 필요합니다. [사용자 API 안내](apps/be/README.md#인증-및-사용자-api)를 참고하세요.
+가입과 미인증 로그인은 200 EMAIL_VERIFICATION_REQUIRED를 반환합니다. 이메일의 6자리 번호를 1시간 안에 `POST /api/auth/activate`로 제출하면 ACTIVE가 되고 로그인됩니다. `POST /api/verification/resend`는 60초 후부터 가능합니다.
+MEMBER는 ACTIVE 회원만, ADMIN은 CREATED·ACTIVE·PAUSED 회원을 조회합니다. 탈퇴 회원은 항상 제외됩니다.
+실행 전 JWT_SECRET·SESSION_SECRET·VERIFICATION_SECRET을 각각 설정하고 이메일 수신 테스트에는 Brevo 설정이 필요합니다. production에서는 메일 설정이 필수입니다.
+신규 마이그레이션은 기존 회원도 CREATED로 설정합니다. 이메일 전체를 trim 후 소문자로 변환하며 탈퇴 계정을 포함한 중복이 있으면 중단합니다. [사용자 API 안내](apps/be/README.md#인증-및-사용자-api)를 참고하세요.
 Docker·Kubernetes 배포 설정은 구현하지 않았습니다.
 
-[Frontend 연동 가이드](apps/be/docs/frontend-integration.md)에서 9개 API의 요청·응답, 인증 복구 및 프록시 예시를 확인하세요.
+[Frontend 연동 가이드](apps/be/docs/frontend-integration.md)에서 11개 API의 요청·응답, 인증 복구 및 프록시 예시를 확인하세요.
 화면은 `/api` 상대경로를 사용합니다. Vite·Nginx·Ingress는 경로를 유지하며 실제 설정은 별도 작업입니다.
 BE의 `APP_ORIGIN`은 개발 기본 `http://127.0.0.1:5173`, production 필수입니다. `CORS_ALLOWED_ORIGINS`는 기본 비활성입니다.
-가입·로그인·갱신·로그아웃에는 신뢰된 Origin과 `X-Requested-With: XMLHttpRequest`가 필요합니다. [Redis 요청 제한](apps/be/README.md#브라우저-보호와-요청-제한) 초과 시 429와 Retry-After(초)를 받습니다.
+가입·로그인·활성화·재발송·갱신·로그아웃에는 신뢰된 Origin과 `X-Requested-With: XMLHttpRequest`가 필요합니다. [Redis 요청 제한](apps/be/README.md#브라우저-보호와-요청-제한) 초과 시 429와 Retry-After(초)를 받습니다.
 
 인증은 사용자당 하나의 Redis 세션(30일 고정)과 메모리에 보관하는 JWT Access Token(최대 15분)을 사용합니다.
 브라우저 새로고침 후에는 HttpOnly 쿠키로 `POST /api/auth/refresh`를 호출하고 받은 Bearer 토큰으로 `GET /api/auth/me`를 조회합니다.
-`PUT /api/auth/logout`은 쿠키로 인증합니다. 비밀번호·실제 권한 변경 및 탈퇴 시 대상 세션을 폐기합니다.
+`PUT /api/auth/logout`은 쿠키로 인증합니다. 비밀번호·실제 권한 또는 상태 변경 및 탈퇴 시 대상 세션을 폐기합니다.
 기존 DB 토큰과 세션 테이블을 제거하므로 [마이그레이션 안내](apps/be/README.md#환경-설정-및-마이그레이션)와 [인증 흐름](apps/be/README.md#브라우저-인증-흐름)을 먼저 확인하세요.
 
 접속 문자열, TLS 인증서와 연결 풀 설정은 [BE README](apps/be/README.md)의 DB 설정을 참고하세요.
@@ -204,7 +214,7 @@ BE 환경 변수는 전역 `ConfigModule`과 `ConfigService`로 관리합니다.
 프로세스 환경 변수가 환경 파일보다 우선하고 `PORT`의 기본값은 3000입니다.
 빌드 결과에 환경 변수를 포함하지 않으므로 프로덕션 실행 시에도 환경 파일이나 프로세스 환경 변수가 필요합니다.
 
-## 실행 검증
+## 초기 환경 실행 검증
 
 2026-12-14, macOS arm64 / Node.js 24.14.0 / pnpm 12.23.0 환경에서 검증했습니다.
 

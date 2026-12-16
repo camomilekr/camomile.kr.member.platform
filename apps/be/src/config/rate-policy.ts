@@ -5,6 +5,10 @@ const defaults = {
   REFRESH: [30, 60],
   INVALID_REFRESH: [30, 60],
   PASSWORD: [5, 600],
+  VERIFICATION_SEND: [5, 600],
+  VERIFICATION_RESEND: [10, 600],
+  VERIFICATION_VERIFY: [30, 600],
+  VERIFICATION_FAILURE: [10, 600],
 } as const;
 
 export type Action = keyof typeof defaults;

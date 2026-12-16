@@ -1,3 +1,5 @@
+import { VerificationService } from '../verification/verification.service';
+import { DomainException } from '../common/api-response.filter';
 import type { ActiveSession } from '../session/session-data';
 import type { Request, Response } from 'express';
 import { RateLimitService } from '../session/rate-limit.service';
@@ -9,7 +11,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { QueryFailedError } from 'typeorm';
-import { User, UserRole } from '../user/user.entity';
+import { User, UserRole, UserStatus } from '../user/user.entity';
 import { UserRepository } from '../user/user.repository';
 import { presentUserProfile } from '../user/user.presenter';
 import { AuthCryptoService } from './auth-crypto.service';
@@ -19,30 +21,32 @@ import type { LoginDto, RegisterDto } from './dto/auth.dto';
 @Injectable()
 export class AuthService {
   constructor(
+    private readonly verification: VerificationService,
     private readonly users: UserRepository,
     private readonly crypto: AuthCryptoService,
     private readonly identity: IdentityService,
     private readonly rates: RateLimitService,
     private readonly sessions: SessionService,
   ) {}
-  async register(body: RegisterDto, response: Response) {
+  async register(body: RegisterDto) {
     // Public registration cannot grant administrator privileges.
     if (body.role !== UserRole.MEMBER)
       throw new BadRequestException('입력한 정보가 잘못되었습니다.');
+    if (await this.users.existsIncludingDeleted(body.loginId))
+      throw new ConflictException('이미 존재하는 회원입니다.');
     const password = await this.crypto.hash(body.password);
     try {
       const created = await this.users.transaction(async (manager) => {
-        if (await this.users.findByLoginId(manager, body.loginId, true))
-          throw new ConflictException('이미 존재하는 회원입니다.');
         const user = manager.create(User, {
           ...body,
           password,
-          lastLoginAt: new Date(),
+          status: UserStatus.CREATED,
+          lastLoginAt: null,
           passwordChangedAt: new Date(),
         });
         return this.users.save(manager, user);
       });
-      return this.startSession(created, null, response);
+      return this.verification.begin(created);
     } catch (error) {
       if (
         error instanceof QueryFailedError &&
@@ -51,6 +55,25 @@ export class AuthService {
         throw new ConflictException('이미 존재하는 회원입니다.');
       throw error;
     }
+  }
+
+  async activate(id: string, code: string, response: Response) {
+    const record = await this.verification.consumeActivation(id, code);
+    const { user, previousHash } = await this.users.transaction(
+      async (manager) => {
+        const user = await this.users.findByIdForUpdate(manager, record.userId);
+        this.verification.assertActivation(user, record);
+        // Existing development accounts may still have a pre-migration session.
+        const previous = await this.sessions.current(user.userId);
+        user.status = UserStatus.ACTIVE;
+        user.lastLoginAt = new Date();
+        return {
+          user: await this.users.save(manager, user),
+          previousHash: previous?.sessionHash ?? null,
+        };
+      },
+    );
+    return this.startSession(user, previousHash, response);
   }
 
   private async verifyLogin(body: LoginDto) {
@@ -84,6 +107,14 @@ export class AuthService {
           user.password !== credentials.password
         )
           throw new UnauthorizedException('로그인 정보가 잘못되었습니다.');
+        if (user.status === UserStatus.PAUSED)
+          throw new DomainException(
+            'ACCOUNT_PAUSED',
+            '이용이 정지된 계정입니다.',
+            403,
+          );
+        if (user.status === UserStatus.CREATED)
+          return { authenticated: user, previousHash: null };
         // Capture the expected session while the verified user row is locked.
         // A delayed login must not take a fresh snapshot after another login wins.
         const previous = await this.sessions.current(user.userId);
@@ -94,6 +125,8 @@ export class AuthService {
         };
       },
     );
+    if (authenticated.status === UserStatus.CREATED)
+      return this.verification.begin(authenticated);
     return this.startSession(authenticated, previousHash, response);
   }
 
@@ -115,9 +148,20 @@ export class AuthService {
       throw error;
     }
     await this.rates.consume('REFRESH', session.sessionHash);
-    if (!(await this.users.findById(session.userId)))
+    const user = await this.users.findById(session.userId);
+    if (user?.status !== UserStatus.ACTIVE) {
+      await this.sessions.revoke(session);
       throw new UnauthorizedException('권한이 없습니다.');
-    return this.crypto.issue(session);
+    }
+    try {
+      const tokens = await this.crypto.issue(session);
+      await this.sessions.requireActive(session.userId, session.sessionHash);
+      return tokens;
+    } catch (error) {
+      if (error instanceof UnauthorizedException)
+        await this.sessions.revoke(session);
+      throw error;
+    }
   }
 
   private async startSession(
@@ -138,6 +182,7 @@ export class AuthService {
       !current ||
       current.userId !== user.userId ||
       current.password !== user.password ||
+      current.status !== UserStatus.ACTIVE ||
       current.role !== user.role
     ) {
       await this.sessions.revoke(session);
@@ -147,6 +192,10 @@ export class AuthService {
     // A concurrent login or logout may have won while we were signing.
     await this.sessions.requireActive(session.userId, session.sessionHash);
     this.sessions.setCookie(response, session, id);
-    return { ...presentUserProfile(current), ...tokens };
+    return {
+      result: 'AUTHENTICATED' as const,
+      ...presentUserProfile(current),
+      ...tokens,
+    };
   }
 }

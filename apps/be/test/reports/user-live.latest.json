@@ -1,7 +1,7 @@
 {
-  "runId": "live-1797406349124-c2043727",
-  "completedAt": "2026-12-16T07:32:29.788Z",
-  "origin": "http://127.0.0.1:24189",
+  "runId": "live-1797408986118-e25907ce",
+  "completedAt": "2026-12-16T08:16:27.320Z",
+  "origin": "http://127.0.0.1:3001",
   "database": "configured development PostgreSQL (real connection)",
   "failure500Method": "Temporary repository.save failure injection in this process only; restored after each case",
   "metadata": {
@@ -20,6 +20,9 @@
       },
       {
         "name": "RedisAuth1797408000000"
+      },
+      {
+        "name": "AddUserStatus1797494400000"
       }
     ],
     "tables": [
@@ -29,8 +32,8 @@
       }
     ]
   },
-  "total": 118,
-  "passed": 118,
+  "total": 120,
+  "passed": 120,
   "failed": 0,
   "fatal": null,
   "cleanup": {
@@ -49,7 +52,7 @@
       "status": 429
     },
     {
-      "name": "register / 200 / MEMBER registration",
+      "name": "register and activate / 200 / MEMBER registration",
       "passed": true,
       "status": 200
     },
@@ -64,7 +67,7 @@
       "status": 200
     },
     {
-      "name": "register / 15 min JWT, Argon2id and 30 day Redis session",
+      "name": "activate / 15 min JWT, Argon2id and 30 day Redis session",
       "passed": true
     },
     {
@@ -214,6 +217,14 @@
     },
     {
       "name": "register / concurrent identical IDs / one 200 and one 409",
+      "passed": true
+    },
+    {
+      "name": "activation / cooldown and single consumption across simultaneous requests",
+      "passed": true
+    },
+    {
+      "name": "pause / revoke session, restrict visibility and resume",
       "passed": true
     },
     {
@@ -537,7 +548,7 @@
       "passed": true
     },
     {
-      "name": "users list / 200 / MEMBER may query all profiles without credentials",
+      "name": "users list / 200 / MEMBER may query active profiles without credentials",
       "passed": true,
       "status": 200
     },
