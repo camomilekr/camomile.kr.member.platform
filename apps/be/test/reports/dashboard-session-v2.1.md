@@ -1,5 +1,7 @@
 # PR #15 v2.1 인증 수정 및 통합 검증
 
+> #14 병합 전의 검증 기록입니다. 현재는 실제 PostgreSQL 사용 시 명시적 활성화와 실행별 격리 검증이 필요합니다. 아래 과거 명령 대신 [Backend README의 실행 절차](../../README.md#redis-세션-관리)를 사용하세요.
+
 검증일: 2026-12-16 (Asia/Seoul). 기준 명세: Product Designer의 `PR15-spec-v2.1.md` 전체 및 `PR14-spec-v1.md`의 14-01/02/08.
 
 ## 기준과 변경 범위

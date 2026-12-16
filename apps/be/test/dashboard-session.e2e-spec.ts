@@ -14,13 +14,12 @@ import { AuthCryptoService } from '../src/auth/auth-crypto.service';
 import { IdentityService } from '../src/auth/identity.service';
 import { DashboardRepository } from '../src/dashboard/dashboard.repository';
 import { DashboardService } from '../src/dashboard/dashboard.service';
-import { createDatabaseOptions } from '../src/database/database.options';
 import { MailService } from '../src/mail/mail.service';
 import { SessionRedisService } from '../src/session/session-redis.service';
 import { SessionService } from '../src/session/session.service';
 import { User, UserRole, UserStatus } from '../src/user/user.entity';
 import { UserRepository } from '../src/user/user.repository';
-import { createTestDatabase } from './helpers/test-database';
+import { dashboardDatabase } from './helpers/dashboard-database';
 import { createSessionStoreStub } from './session-store.stub';
 
 process.env.LOG_LEVEL = 'silent';
@@ -45,6 +44,7 @@ function latch() {
 }
 
 describe('Dashboard original-session consistency G1-G7', () => {
+  const database = dashboardDatabase(process.env);
   let db: DataSource;
   let app: INestApplication;
   let store: SessionRedisService;
@@ -105,56 +105,59 @@ describe('Dashboard original-session consistency G1-G7', () => {
     return r;
   }
   beforeAll(async () => {
-    db = process.env.PR15_TEST_DATABASE_URL
-      ? new DataSource({
-          ...createDatabaseOptions(
-            new ConfigService({
-              DB_CONNECTION_STRING: process.env.PR15_TEST_DATABASE_URL,
-              DB_SSL: 'false',
-              DB_POOL_SIZE: '5',
-            }),
-          ),
-        })
-      : createTestDatabase();
-    await db.initialize();
-    await db.runMigrations();
-    const builder = Test.createTestingModule({ imports: [AppModule] })
-      .overrideProvider(DataSource)
-      .useValue(db)
-      .overrideProvider(MailService)
-      .useValue({ send: jest.fn().mockResolvedValue(undefined) });
-    builder.overrideProvider(SessionRedisService).useValue(
-      process.env.AUTH_TEST_REDIS_URL
-        ? new SessionRedisService(
-            new ConfigService({
-              NODE_ENV: 'test-' + randomUUID(),
-              REDIS_URL: process.env.AUTH_TEST_REDIS_URL,
-              SESSION_SECRET: process.env.SESSION_SECRET,
-            }),
-          )
-        : stub,
-    );
-    const module = await builder.compile();
-    app = module.createNestApplication();
-    await app.init();
-    store = app.get(SessionRedisService);
-    repository = app.get(DashboardRepository);
-    for (const method of [
-      'summary',
-      'userStatus',
-      'registrations',
-      'recentUsers',
-      'recentLogins',
-    ] as const)
-      reads.push(jest.spyOn(repository, method));
-    if (withOps)
-      app.get(ConfigService).getOrThrow<{ key?: string }>('opsPolicy').key =
-        opsKey;
+    try {
+      db = await database.start();
+      const builder = Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(DataSource)
+        .useValue(db)
+        .overrideProvider(MailService)
+        .useValue({ send: jest.fn().mockResolvedValue(undefined) });
+      builder.overrideProvider(SessionRedisService).useValue(
+        process.env.AUTH_TEST_REDIS_URL
+          ? new SessionRedisService(
+              new ConfigService({
+                NODE_ENV: 'test-' + randomUUID(),
+                REDIS_URL: process.env.AUTH_TEST_REDIS_URL,
+                SESSION_SECRET: process.env.SESSION_SECRET,
+              }),
+            )
+          : stub,
+      );
+      const module = await builder.compile();
+      app = module.createNestApplication();
+      await app.init();
+      store = app.get(SessionRedisService);
+      repository = app.get(DashboardRepository);
+      for (const method of [
+        'summary',
+        'userStatus',
+        'registrations',
+        'recentUsers',
+        'recentLogins',
+      ] as const)
+        reads.push(jest.spyOn(repository, method));
+      if (withOps)
+        app.get(ConfigService).getOrThrow<{ key?: string }>('opsPolicy').key =
+          opsKey;
+      database.activate();
+    } catch {
+      await database.failInitialization();
+      throw new Error(
+        `Dashboard test suite initialization failed at ${database.failureStage}; target details omitted`,
+      );
+    }
   }, 30000);
   async function clean() {
-    for (const { userId } of await db.manager.find(User, {
-      withDeleted: true,
-    })) {
+    let users: User[] = [];
+    await database.cleanup(async (manager) => {
+      users = await manager.find(User, {
+        select: { userId: true },
+        withDeleted: true,
+      });
+      await manager.query('TRUNCATE users RESTART IDENTITY');
+    });
+    if (!database.ready) return;
+    for (const { userId } of users) {
       const session = await store.read(userId);
       if (session) await store.revoke(userId, session.sessionHash);
       await store.clearLoginFailures(userId);
@@ -165,17 +168,23 @@ describe('Dashboard original-session consistency G1-G7', () => {
       if (keys.length) await store.client.del(keys);
     }
     stub.reset();
-    await db.query('TRUNCATE users RESTART IDENTITY CASCADE');
   }
   beforeEach(async () => {
+    if (!database.ready)
+      throw new Error('Dashboard test database is not ready');
     await clean();
     reads.forEach((spy) => spy.mockClear());
   });
   afterAll(async () => {
-    if (app) {
+    try {
       await clean();
-      await app.close();
-    } else if (db?.isInitialized) await db.destroy();
+    } finally {
+      try {
+        if (app) await app.close();
+      } finally {
+        await database.close();
+      }
+    }
   });
 
   it.each(paths)('G1 ACTIVE ADMIN %s uses one account lookup', async (path) => {

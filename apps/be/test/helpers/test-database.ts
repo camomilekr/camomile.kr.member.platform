@@ -9,6 +9,15 @@ import { User } from '../../src/user/user.entity';
 import { RedisAuth1797408000000 } from '../../src/database/migrations/1797408000000-RedisAuth';
 import { CreateUsers1797292800000 } from '../../src/database/migrations/1797292800000-CreateUsers';
 
+export const testMigrations = [
+  CreateUsers1797292800000,
+  AddEntityLifecycleColumns1797318000000,
+  AddSessionIdentifier1797321600000,
+  LinkRedisSessions1797330000000,
+  RedisAuth1797408000000,
+  AddUserStatus1797494400000,
+];
+
 // Only the pg transport is adapted. PostgreSQL executes the real migrations and
 // repository SQL; no application service or repository is mocked.
 export function createTestDatabase() {
@@ -50,14 +59,7 @@ export function createTestDatabase() {
     driver: { Pool },
     database: 'postgres',
     entities: [User],
-    migrations: [
-      CreateUsers1797292800000,
-      AddEntityLifecycleColumns1797318000000,
-      AddSessionIdentifier1797321600000,
-      LinkRedisSessions1797330000000,
-      RedisAuth1797408000000,
-      AddUserStatus1797494400000,
-    ],
+    migrations: testMigrations,
     synchronize: false,
     installExtensions: false,
   });

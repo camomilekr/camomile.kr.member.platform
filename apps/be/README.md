@@ -753,20 +753,20 @@ Dashboard와 공통 Bearer 인증은 DB 회원 조회 후 최초 요청의 userI
 
 실제 DB 대상은 `127.0.0.1`, 포트 49152~65535, 사용자 `pr15_test`, DB 이름 `pr15_test_<소문자 hex 32자리>`로 제한합니다. 비밀번호는 실행 전용 임의 값이며 URL의 쿼리·fragment는 금지합니다. 기존 서버를 가져오는 옵션이 아닙니다. 테스트가 로컬 Docker daemon과 캐시된 `postgres:17` 이미지로 **새 일회성 컨테이너를 직접 생성**합니다. 포트가 이미 사용 중이면 실패하며 기존 DB에 접속하지 않습니다. 원격 Docker daemon·기존 컨테이너·호스트 데이터 마운트는 허용하지 않습니다.
 
-실행별 무작위 소유 라벨과 생성 ID·루프백 포트 바인딩을 확인하고, 연결 후 READ ONLY 트랜잭션에서 실제 DB·사용자·DB 소유자·서버 주소/포트 및 사용자 객체·추가 스키마 부재를 확인합니다. 이 모든 확인 뒤에만 기존 마이그레이션을 실행합니다. Nest 초기화까지 성공해야 beforeEach/afterAll의 데이터 정리가 허용됩니다. 설정 거부·대상/소유권 확인 실패·초기화 실패에는 데이터 삭제 SQL을 실행하지 않고 열린 연결과 직접 소유한 일회성 자원만 닫습니다. 오류에는 URL·비밀값을 출력하지 않습니다.
+실행별 무작위 소유 라벨과 생성 ID·루프백 포트 바인딩을 확인하고, 연결 후 READ ONLY 트랜잭션에서 실제 DB·사용자·DB 소유자·서버 주소/포트 및 사용자 객체·추가 스키마 부재를 확인합니다. 이 모든 확인 뒤에만 기존 마이그레이션을 실행합니다. Nest 초기화까지 성공해야 정리를 허용합니다. 매 테스트 전과 종료 시 같은 DB 연결의 트랜잭션에서 실행별 식별자, DB·소유자·사용자, 주소·포트와 추가 스키마 여부를 재검증한 뒤 users만 초기화합니다. 설정 거부·대상/소유권 확인 실패·초기화 실패에는 데이터 삭제 SQL을 실행하지 않고 열린 연결과 직접 소유한 일회성 자원만 닫습니다. 오류에는 URL·비밀값을 출력하지 않습니다.
 
 루트에서 전용 값을 프로세스에만 주입하여 실행합니다. URL을 출력하거나 저장하지 마세요. PostgreSQL 컨테이너는 테스트가 생성·정리하며 기존 서버 URL은 사용할 수 없습니다. 실제 Redis를 사용할 경우에도 별도로 직접 생성한 전용 로컬 일회성 Redis만 `AUTH_TEST_REDIS_URL`에 지정합니다. Redis namespace는 실행별 무작위 값으로 유지합니다.
 
 ```bash
-PR15_USE_REAL_DATABASE=true PR15_TEST_DATABASE_URL=<전용-로컬-URL> \
-  AUTH_TEST_REDIS_URL=<전용-일회성-Redis-URL> \
+PR15_USE_REAL_DATABASE=true PR15_WITH_OPS=1 \
+  PR15_TEST_DATABASE_URL="postgresql://pr15_test:$(openssl rand -hex 32)@127.0.0.1:55439/pr15_test_$(openssl rand -hex 16)" \
+  AUTH_TEST_REDIS_URL="${AUTH_TEST_REDIS_URL:?전용 Redis URL을 설정하세요}" \
   pnpm --filter @member-platform/be test:e2e --runInBand dashboard-session
 # 안전 거부 경로는 실제 잘못된 DB에 연결하지 않고 모의 객체로만 검증합니다.
 pnpm --filter @member-platform/be test:e2e --runInBand dashboard-database
 ```
 
-v3 현재 단계는 A(DB 보호)뿐입니다. #14가 실제 main에 병합되기 전 임시 통합 및 B~D 검증은 금지하며, 기존 `PR15_WITH_OPS` 분기와 v2.1 통합 결과는 이번 인수 근거로 실행·재사용하지 않습니다. G1~G7의 경합은 최초 인증 성공 후 DB 조회 전 신호로 제어합니다. Redis 장애 검증은 메서드 예외 주입입니다.
-
+`PR15_WITH_OPS=1`로 운영자 API와 Dashboard의 통합 사례 8개를 추가합니다. G1~G7의 경합은 최초 인증 성공 후 DB 조회 전 신호로 제어합니다. Redis 장애 검증은 메서드 예외 주입입니다.
 
 `SessionModule`은 `cookie-parser`로 서명 쿠키를 검증하고 `redis` 클라이언트로 직접 세션을 관리합니다.
 사용자별 키 `member-platform:<NODE_ENV>:active:<userId>`에 `userId`, 무작위 세션 ID의 SHA-256 해시인 `sessionHash`, 절대 만료 시각 `expiresAt`(Unix 밀리초)을 저장합니다.

@@ -1,7 +1,7 @@
 {
-  "runId": "live-1797421646769-d7cd162d",
-  "completedAt": "2026-12-16T11:47:28.902Z",
-  "origin": "http://127.0.0.1:58938",
+  "runId": "live-1797451100378-4433bdce",
+  "completedAt": "2026-12-16T19:58:22.047Z",
+  "origin": "http://127.0.0.1:58463",
   "database": "configured development PostgreSQL (real connection)",
   "failure500Method": "Temporary repository.save failure injection in this process only; restored after each case",
   "metadata": {
@@ -32,12 +32,12 @@
       }
     ]
   },
-  "total": 140,
-  "passed": 140,
+  "total": 146,
+  "passed": 146,
   "failed": 0,
   "fatal": null,
   "cleanup": {
-    "removed": 4,
+    "removed": 12,
     "remaining": 0
   },
   "results": [
@@ -155,6 +155,32 @@
       "name": "dashboard / 400 / recent-logins?limit=1&limit=2",
       "passed": true,
       "status": 400
+    },
+    {
+      "name": "ops / in-flight list cannot acquire ADMIN visibility through a replacement session",
+      "passed": true
+    },
+    {
+      "name": "ops / in-flight detail cannot acquire ADMIN visibility through a replacement session",
+      "passed": true
+    },
+    {
+      "name": "ops / concurrent creation reserves one login ID without verification or session",
+      "passed": true,
+      "status": 200
+    },
+    {
+      "name": "ops / revocation failure preserves MEMBER and retry invalidates only target credentials",
+      "passed": true
+    },
+    {
+      "name": "ops / delayed login with no previous session cannot inherit promoted authority",
+      "passed": true
+    },
+    {
+      "name": "ops / concurrent promotions revoke old credentials once and preserve subsequent login",
+      "passed": true,
+      "status": 200
     },
     {
       "name": "activate / 15 min JWT, Argon2id and 30 day Redis session",
