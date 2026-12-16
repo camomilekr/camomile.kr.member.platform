@@ -454,6 +454,292 @@ async function main() {
       );
     }
 
+    const opsPath = '/api/ops/admins';
+    const { key } = config.getOrThrow('opsPolicy');
+    if (!key) {
+      await test('ops / disabled by default', async () => {
+        const r = await http(opsPath, {});
+        assert.equal(r.status, 404);
+        assert.equal(r.body.error.code, 'NOT_FOUND');
+        return r;
+      });
+    } else {
+      const auth = 'ApiKey ' + key;
+      for (const route of ['list', 'detail']) {
+        await test(`ops / in-flight ${route} cannot acquire ADMIN visibility through a replacement session`, async () => {
+          const input = fixture('ops-read-' + route);
+          const original = (await signupAndActivate(input)).body.data;
+          const hidden = fixture('hidden-' + route);
+          await register(hidden);
+          const hiddenId = (
+            await db.query('SELECT user_id FROM users WHERE login_id=$1', [
+              hidden.loginId,
+            ])
+          )[0].user_id;
+          const path =
+            route === 'list'
+              ? '/api/users?limit=100'
+              : '/api/users/' + hiddenId;
+          const normal = await http(path, undefined, bearer(original), 'GET');
+          if (route === 'list') {
+            assert.equal(normal.status, 200);
+            assert.ok(
+              normal.body.data.items.every((item) => item.status === 'ACTIVE'),
+            );
+            assert.equal(
+              normal.body.data.total,
+              Number(
+                (
+                  await db.query(
+                    "SELECT count(*) FROM users WHERE deleted_at IS NULL AND status='ACTIVE'",
+                  )
+                )[0].count,
+              ),
+            );
+          } else assert.equal(normal.status, 404);
+          const identity = app.get(
+            require('../dist/auth/identity.service').IdentityService,
+          );
+          const authenticateSession = identity.identity;
+          let entered;
+          let resume;
+          const waiting = new Promise((resolve) => {
+            entered = resolve;
+          });
+          const gate = new Promise((resolve) => {
+            resume = resolve;
+          });
+          let paused = false;
+          identity.identity = async (...args) => {
+            const session = await authenticateSession.apply(identity, args);
+            if (!paused && session.userId === original.userId) {
+              paused = true;
+              entered();
+              await gate;
+            }
+            return session;
+          };
+          const pending = http(path, undefined, bearer(original), 'GET');
+          try {
+            await waiting;
+            assert.equal(
+              (
+                await http(
+                  opsPath + '/' + original.userId,
+                  undefined,
+                  auth,
+                  'PUT',
+                )
+              ).status,
+              200,
+            );
+            const fresh = (await login(credentials(input))).body.data;
+            const current = await redis.read(original.userId);
+            resume();
+            const stale = await pending;
+            if (stale.status === 200) {
+              const exposed =
+                route === 'list'
+                  ? stale.body.data.items.some(
+                      (item) => item.userId === hiddenId,
+                    )
+                  : stale.body.data.userId === hiddenId;
+              console.log(
+                `READ_RACE_REPRO ${route} status=200 hiddenVisible=${exposed}`,
+              );
+            }
+            assert.equal(stale.status, 401);
+            assert.equal(stale.body.data, null);
+            assert.equal(stale.body.error.code, 'UNAUTHORIZED');
+            assert.deepEqual(await redis.read(original.userId), current);
+            const allowed = await http(path, undefined, bearer(fresh), 'GET');
+            assert.equal(allowed.status, 200);
+            if (route === 'list') {
+              assert.ok(
+                allowed.body.data.items.some(
+                  (item) => item.userId === hiddenId,
+                ),
+              );
+              assert.equal(
+                allowed.body.data.total,
+                Number(
+                  (
+                    await db.query(
+                      'SELECT count(*) FROM users WHERE deleted_at IS NULL',
+                    )
+                  )[0].count,
+                ),
+              );
+            } else assert.equal(allowed.body.data.userId, hiddenId);
+            await me(fresh);
+          } finally {
+            resume();
+            await pending;
+            identity.identity = authenticateSession;
+          }
+        });
+      }
+      await test('ops / concurrent creation reserves one login ID without verification or session', async () => {
+        const input = fixture('ops-admin');
+        delete input.role;
+        const pair = await Promise.all([
+          http(opsPath, input, auth),
+          http(opsPath, input, auth),
+        ]);
+        assert.deepEqual(pair.map((r) => r.status).sort(), [200, 409]);
+        const created = pair.find((r) => r.status === 200);
+        const profile = created.body.data;
+        assertProfile(profile);
+        assert.equal(profile.role, 'ADMIN');
+        assert.equal(profile.status, 'ACTIVE');
+        assert.equal(created.cookie, undefined);
+        assert.equal(sent.has(input.loginId), false);
+        assert.equal(await redis.read(profile.userId), null);
+        assert.equal((await login(credentials(input))).body.data.role, 'ADMIN');
+        return created;
+      });
+      await test('ops / revocation failure preserves MEMBER and retry invalidates only target credentials', async () => {
+        const original = await signupAndActivate(fixture('ops-retry'));
+        const target = original.body.data;
+        const before = await db.query('SELECT * FROM users WHERE user_id=$1', [
+          target.userId,
+        ]);
+        const revoke = redis.revoke;
+        redis.revoke = async (id, hash) => {
+          if (id === target.userId)
+            throw new (require('@nestjs/common').ServiceUnavailableException)();
+          return revoke.call(redis, id, hash);
+        };
+        try {
+          const failed = await http(
+            opsPath + '/' + target.userId,
+            undefined,
+            auth,
+            'PUT',
+          );
+          assert.equal(failed.status, 503);
+          assert.equal(failed.body.error.code, 'SERVICE_UNAVAILABLE');
+          assert.equal(failed.body.data, null);
+          assert.deepEqual(
+            await db.query('SELECT * FROM users WHERE user_id=$1', [
+              target.userId,
+            ]),
+            before,
+          );
+        } finally {
+          redis.revoke = revoke;
+        }
+        await me(target);
+        await me(a);
+        const promoted = await http(
+          opsPath + '/' + target.userId,
+          undefined,
+          auth,
+          'PUT',
+        );
+        assert.equal(promoted.status, 200);
+        assert.equal(promoted.body.data.role, 'ADMIN');
+        await me(target, 401);
+        assert.equal(
+          (
+            await http(
+              '/api/auth/refresh',
+              undefined,
+              undefined,
+              'POST',
+              false,
+              original.cookie,
+            )
+          ).status,
+          401,
+        );
+        await me(a);
+      });
+      await test('ops / delayed login with no previous session cannot inherit promoted authority', async () => {
+        const input = fixture('ops-delayed');
+        const original = await signupAndActivate(input);
+        const target = original.body.data;
+        await http(
+          '/api/auth/logout',
+          undefined,
+          undefined,
+          'PUT',
+          false,
+          original.cookie,
+        );
+        const replace = redis.replace;
+        let entered;
+        let resume;
+        const waiting = new Promise((resolve) => {
+          entered = resolve;
+        });
+        const gate = new Promise((resolve) => {
+          resume = resolve;
+        });
+        redis.replace = async (session, ...args) => {
+          if (session.userId === target.userId) {
+            entered();
+            await gate;
+          }
+          return replace.call(redis, session, ...args);
+        };
+        const pending = http('/api/auth/login', credentials(input));
+        try {
+          await waiting;
+          const promoted = await http(
+            opsPath + '/' + target.userId,
+            undefined,
+            auth,
+            'PUT',
+          );
+          assert.equal(promoted.status, 200);
+          resume();
+          const delayed = await pending;
+          assert.equal(delayed.status, 401);
+          assert.equal(delayed.cookie, undefined);
+          assert.equal(await redis.read(target.userId), null);
+        } finally {
+          resume();
+          await pending;
+          redis.replace = replace;
+        }
+        assert.equal((await login(credentials(input))).body.data.role, 'ADMIN');
+      });
+      await test('ops / concurrent promotions revoke old credentials once and preserve subsequent login', async () => {
+        const target = (await signupAndActivate(fixture('ops-target'))).body
+          .data;
+        const promote = () =>
+          expectHttp(
+            opsPath + '/' + target.userId,
+            undefined,
+            200,
+            undefined,
+            auth,
+            'PUT',
+          );
+        await expectHttp(
+          opsPath,
+          {},
+          401,
+          messages.unauthorized,
+          bearer(target),
+        );
+        const [first, second] = await Promise.all([promote(), promote()]);
+        assertProfile(first.body.data);
+        assert.equal(first.body.data.role, 'ADMIN');
+        assert.deepEqual(first.body, second.body);
+        assert.equal(first.cookie, undefined);
+        assert.equal(second.cookie, undefined);
+        await me(target, 401);
+        await me(a);
+        const renewed = (await login(credentials(target))).body.data;
+        assert.equal(renewed.role, 'ADMIN');
+        await promote();
+        await me(renewed);
+        return first;
+      });
+    }
+
     const initialCookie = sessionCookies.get(a.loginId);
     sessionHashForTests = jwt.decode(a.accessToken).sessionHash;
     await test('activate / 15 min JWT, Argon2id and 30 day Redis session', async () => {

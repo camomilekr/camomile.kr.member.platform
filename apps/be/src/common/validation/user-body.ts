@@ -4,7 +4,7 @@ import { UserRole, UserStatus } from '../../user/user.entity';
 
 export function validateUserBody(
   value: unknown,
-  kind: 'login' | 'register' | 'update' | 'forgot' | 'reset',
+  kind: 'login' | 'admin' | 'register' | 'update' | 'forgot' | 'reset',
 ): Record<string, string> {
   const message =
     kind === 'login'
@@ -23,6 +23,7 @@ export function validateUserBody(
     reset: ['resetToken', 'newPassword'],
     update: ['name', 'phone', 'password', 'role', 'status'],
     login: ['loginId', 'password'],
+    admin: ['loginId', 'password', 'name', 'phone'],
     register: ['loginId', 'password', 'name', 'phone', 'role'],
   }[kind];
   if (Object.keys(body).some((key) => !allowed.includes(key))) return fail();

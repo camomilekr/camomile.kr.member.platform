@@ -1,3 +1,4 @@
+import { UserCreationService } from './user-creation.service';
 import { VerificationService } from '../verification/verification.service';
 import { DomainException } from '../common/api-response.filter';
 import type { ActiveSession } from '../session/session-data';
@@ -7,11 +8,9 @@ import { LoginFailureService } from '../session/login-failure.service';
 import { SessionService } from '../session/session.service';
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
-import { QueryFailedError } from 'typeorm';
 import { User, UserRole, UserStatus } from '../user/user.entity';
 import { UserRepository } from '../user/user.repository';
 import { presentUserProfile } from '../user/user.presenter';
@@ -22,6 +21,7 @@ import type { LoginDto, RegisterDto } from './dto/auth.dto';
 @Injectable()
 export class AuthService {
   constructor(
+    private readonly creation: UserCreationService,
     private readonly verification: VerificationService,
     private readonly users: UserRepository,
     private readonly crypto: AuthCryptoService,
@@ -34,29 +34,8 @@ export class AuthService {
     // Public registration cannot grant administrator privileges.
     if (body.role !== UserRole.MEMBER)
       throw new BadRequestException('입력한 정보가 잘못되었습니다.');
-    if (await this.users.existsIncludingDeleted(body.loginId))
-      throw new ConflictException('이미 존재하는 회원입니다.');
-    const password = await this.crypto.hash(body.password);
-    try {
-      const created = await this.users.transaction(async (manager) => {
-        const user = manager.create(User, {
-          ...body,
-          password,
-          status: UserStatus.CREATED,
-          lastLoginAt: null,
-          passwordChangedAt: new Date(),
-        });
-        return this.users.save(manager, user);
-      });
-      return this.verification.begin(created);
-    } catch (error) {
-      if (
-        error instanceof QueryFailedError &&
-        (error.driverError as { code?: string }).code === '23505'
-      )
-        throw new ConflictException('이미 존재하는 회원입니다.');
-      throw error;
-    }
+    const created = await this.creation.create(body, UserStatus.CREATED);
+    return this.verification.begin(created);
   }
 
   async activate(id: string, code: string, response: Response) {

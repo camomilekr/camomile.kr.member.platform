@@ -30,6 +30,7 @@ pnpm 워크스페이스입니다. 루트 `package.json` 기준 Node.js `>=24.14.
 | `auth/`                         | `/api/auth`의 가입·활성화·로그인·me·refresh·logout·비밀번호 찾기, CSRF 검사, JWT와 비밀번호 처리 |
 | `dashboard/`                    | ACTIVE ADMIN 전용 `/api/dashboard` 조회 5개, 서울 기준 집계와 최근 회원 목록                     |
 | `user/`                         | `/api/users`의 목록·단건 조회·수정·탈퇴, User 엔티티와 공개 프로필 변환                          |
+| `ops/`                          | 운영자 전용 ApiKey Guard와 관리자 생성·승급                                                      |
 | `session/`                      | 서명 쿠키, 사용자당 단일 세션, Redis 연결·원자 연산, IP 요청 제한과 회원별 로그인 잠금           |
 | `verification/`                 | 두 목적의 인증번호 발급·검증·폐기, `/api/verification/resend`, 재설정 권한과 메일 템플릿         |
 | `mail/`                         | `MailService`를 통한 Brevo 이메일 발송                                                           |
@@ -43,6 +44,7 @@ pnpm 워크스페이스입니다. 루트 `package.json` 기준 Node.js `>=24.14.
 - **1~2차** — 비밀번호는 Argon2id로 저장합니다. 엔티티에서 공개 필드만 선택하고, 화면이 메시지 문자열에 의존하지 않도록 HTTP 상태와 `error.code`를 구분합니다.
 - **3~4차** — JWT가 남아 있어도 세션 폐기와 최신 권한을 반영할 수 있도록 Redis 단일 세션과 DB 회원 상태를 함께 검증합니다. 브라우저 요청은 CORS·CSRF 검사와 Redis 요청 제한을 적용합니다.
 - **5~6차** — 회원 활성화와 비밀번호 재설정은 인증번호 처리만 공유합니다. 두 목적의 권한을 분리해 비밀번호 재설정으로 회원이 활성화되거나 로그인되는 일을 막습니다.
+- **7차** — `/api/ops/admins`의 생성·승급만 독립적인 운영자 키와 IP 한도를 사용합니다. 기본 비활성이며 FE·`VITE_*`에 키를 노출하지 않습니다. 신규 ADMIN은 ACTIVE로 생성하고 기존 ACTIVE MEMBER 승급은 행 잠금 중 대상 세션만 먼저 폐기한 뒤 커밋합니다. 기존 ADMIN은 변경하지 않습니다. [운영자 설정 및 Postman 09](apps/be/README.md#운영자-관리자-계정-관리)를 참고하세요.
 
 ## 회원 상태와 API 계약
 
@@ -86,7 +88,7 @@ pnpm 워크스페이스입니다. 루트 `package.json` 기준 Node.js `>=24.14.
 
 ## 세션과 동시성
 
-- PostgreSQL에는 회원 정보를 저장합니다. Redis의 `member-platform:<NODE_ENV>:` 아래에 세션(`active:`), 인증 요청·권한(`verification:`), 요청 제한(`rate:`)을 분리합니다. DB 트랜잭션 안에서 Redis 데이터를 변경하지 않습니다.
+- PostgreSQL에는 회원 정보를 저장합니다. Redis의 `member-platform:<NODE_ENV>:` 아래에 세션(`active:`), 인증 요청·권한(`verification:`), 요청 제한(`rate:`)을 분리합니다. 실제 role 변경(운영자 승급·회원 수정)만 예외로 행 잠금 중 대상 세션을 먼저 폐기하고 DB 변경을 커밋합니다. 폐기 실패 시 기존 role을 유지하며, 폐기 후 DB 롤백 시 세션은 복원하지 않습니다. 그 외에는 DB 트랜잭션 안에서 Redis 데이터를 변경하지 않습니다.
 - 이메일 인증 후 자동 로그인 또는 ACTIVE 로그인 성공 시 무작위 세션 ID를 발급합니다. 사용자당 활성 세션은 하나이며, 검증 시점의 세션과 일치할 때만 원자적으로 교체합니다. 쿠키 설정 직전에 활성 세션을 재확인하고 교체된 요청에는 쿠키를 보내지 않습니다. 만료는 최초 발급부터 30일로 고정합니다.
 - 서명 쿠키 `member.sid`는 HttpOnly, SameSite=Lax, Path=/이며 production에서 Secure입니다. JWT와 Redis에는 세션 ID의 SHA-256 해시만 사용합니다. 원문 ID와 별도 Refresh Token을 본문에 포함하지 않습니다.
 - `GET /api/auth/me`와 회원 API는 Bearer 전용입니다. JWT의 HS256 서명·issuer·audience·종류·만료, Redis의 회원·세션 연결·만료, DB의 활성 상태와 현재 권한을 검증합니다.
