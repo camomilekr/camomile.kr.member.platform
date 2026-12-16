@@ -60,10 +60,11 @@ export function verificationStub() {
         live.verificationId !== record.verificationId ||
         live.attempts >= max
       )
-        return -1;
-      if (live.codeHash !== hash) return ++live.attempts >= max ? -1 : 0;
+        return 'invalid';
+      if (live.codeHash !== hash)
+        return ++live.attempts >= max ? 'last_mismatch' : 'mismatch';
       records.delete(record.userId);
-      return 1;
+      return 'consumed';
     },
     async remove(record: VerificationRecord) {
       if (records.get(record.userId)?.verificationId === record.verificationId)

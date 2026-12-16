@@ -5,6 +5,13 @@ export function createSessionStoreStub() {
   const records = new Map<number, ActiveSession>();
   const windows = new Map<string, { expires: number; slots: Set<string> }>();
   return {
+    countReservations(prefix: string) {
+      let count = 0;
+      for (const [key, window] of windows)
+        if (key.startsWith(prefix) && window.expires > Date.now())
+          count += window.slots.size;
+      return count;
+    },
     resetRates: () => windows.clear(),
     reset: () => {
       records.clear();

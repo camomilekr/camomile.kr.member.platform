@@ -142,18 +142,32 @@
           "  const tag = Date.now() + '-' + Math.random().toString(16).slice(2, 10);",
           "  const email = key => String(pm.variables.get(key) || '').trim().toLowerCase();",
           "  if (!email('loginId') || !email('otherLoginIdOverride') || email('loginId') === email('otherLoginIdOverride')) throw new Error('서로 다른 두 테스트 이메일을 설정하세요.');",
-          "  pm.collectionVariables.set('activeLoginId', email('loginId'));",
-          "  pm.collectionVariables.set('otherLoginId', email('otherLoginIdOverride'));",
-          "  for (const key of ['verificationCode','verificationId','expiresAt','resendAvailableAt']) pm.collectionVariables.unset(key);",
-          "  pm.collectionVariables.set('missingLoginId', 'postman-missing-' + tag + '@example.com');",
-          "  pm.collectionVariables.set('currentPasswordPlain', pm.variables.get('passwordPlain'));",
-          "  for (const key of ['userId','accessToken','otherUserId','revokedAccessToken','adminAccessToken']) pm.collectionVariables.unset(key);",
+          "  pm.variables.set('activeLoginId', email('loginId'));",
+          "  pm.variables.set('otherLoginId', email('otherLoginIdOverride'));",
+          "  pm.variables.set('missingLoginId', 'postman-missing-' + tag + '@example.com');",
           "}",
-          "const current = pm.collectionVariables.get('currentPasswordPlain') || pm.variables.get('passwordPlain');",
+          "const current = pm.info.requestName === '01 회원가입' ? pm.variables.get('passwordPlain') : pm.collectionVariables.get('currentPasswordPlain') || pm.variables.get('passwordPlain');",
           "pm.variables.set('passwordJson', JSON.stringify(current));",
           "pm.variables.set('newPasswordJson', JSON.stringify(pm.variables.get('newPasswordPlain')));",
           "pm.variables.set('wrongPasswordJson', JSON.stringify(current === 'incorrect-password' ? 'another-password' : 'incorrect-password'));",
           "pm.variables.set('adminPasswordJson', JSON.stringify(pm.variables.get('adminPasswordPlain')));"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (pm.response.code >= 400) pm.test('오류 응답 형식', () => {",
+          "  const response = pm.response.json();",
+          "  pm.expect(response).to.be.an('object');",
+          "  pm.expect(response.status).to.eql(pm.response.code);",
+          "  pm.expect(response.data).to.eql(null);",
+          "  pm.expect(response.error).to.be.an('object');",
+          "  pm.expect(response.error.code).to.be.a('string');",
+          "  pm.expect(response.error.message).to.be.a('string');",
+          "});"
         ]
       }
     }
@@ -202,21 +216,27 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "pm.test('CREATED 인증 대기',()=>{pm.expect(response.data.result).to.eql('EMAIL_VERIFICATION_REQUIRED');pm.expect(response.data.status).to.eql('CREATED');pm.expect(response.data).not.to.have.property('accessToken');pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false);});",
-                  "for(const key of ['verificationId','expiresAt','resendAvailableAt']) pm.collectionVariables.set(key,response.data[key]);",
-                  "pm.test('인증 정보와 만료 시각',()=>{pm.expect(response.data.verificationId).to.be.a('string');pm.expect(Date.parse(response.data.expiresAt)).to.be.above(Date.parse(response.data.resendAvailableAt));});"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data.result).to.eql('EMAIL_VERIFICATION_REQUIRED');",
+                  "  pm.expect(data.status).to.eql('CREATED');",
+                  "  pm.expect(data).not.to.have.property('accessToken');",
+                  "  pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false);",
+                  "  pm.expect(typeof data.verificationId === 'string' && data.verificationId.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.expiresAt === 'string' && typeof data.resendAvailableAt === 'string').to.eql(true);",
+                  "  pm.expect(Date.parse(data.expiresAt) > Date.parse(data.resendAvailableAt)).to.eql(true);",
+                  "  for (const key of ['activeLoginId', 'otherLoginId', 'missingLoginId']) pm.collectionVariables.set(key, pm.variables.get(key));",
+                  "  pm.collectionVariables.set('currentPasswordPlain', pm.variables.get('passwordPlain'));",
+                  "  for (const key of ['userId','accessToken','otherUserId','revokedAccessToken','adminAccessToken']) pm.collectionVariables.unset(key);",
+                  "  if (pm.collectionVariables.get('verificationId') !== data.verificationId) pm.collectionVariables.unset('verificationCode');",
+                  "  for (const key of ['verificationId', 'expiresAt', 'resendAvailableAt']) pm.collectionVariables.set(key, data[key]);",
+                  "});"
                 ]
               }
             }
@@ -262,24 +282,27 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, response.data[key]);",
-                  "}",
-                  "pm.test('Access Token과 서명 쿠키 발급', () => {\n    const data = pm.response.json().data;\n    pm.expect(typeof data.accessToken).to.equal('string');\n    pm.expect(Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.equal(true);\n    pm.expect('refreshToken' in data).to.equal(false);\n    pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.equal(true);\n});",
-                  "pm.test('활성 회원 로그인',()=>{pm.expect(pm.response.json().data.result).to.eql('AUTHENTICATED');pm.expect(pm.response.json().data.status).to.eql('ACTIVE');});",
-                  "if(pm.response.code===200) for(const key of ['verificationCode','verificationId','expiresAt','resendAvailableAt']) pm.collectionVariables.unset(key);"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data.result).to.eql('AUTHENTICATED');",
+                  "  pm.expect(data.status).to.eql('ACTIVE');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(typeof data.accessToken === 'string' && data.accessToken.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.accessTokenExpiresAt === 'string' && Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.eql(true);",
+                  "  pm.expect(data).not.to.have.property('refreshToken');",
+                  "  pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.eql(true);",
+                  "  for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, data[key]);",
+                  "  for (const key of ['verificationCode', 'verificationId', 'expiresAt', 'resendAvailableAt']) pm.collectionVariables.unset(key);",
+                  "});"
                 ]
               }
             }
@@ -325,23 +348,38 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  if (data.result === 'EMAIL_VERIFICATION_REQUIRED') {",
+                  "    pm.expect(data.result).to.eql('EMAIL_VERIFICATION_REQUIRED');",
+                  "    pm.expect(data.status).to.eql('CREATED');",
+                  "    pm.expect(data).not.to.have.property('accessToken');",
+                  "    pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false);",
+                  "    pm.expect(typeof data.verificationId === 'string' && data.verificationId.trim().length > 0).to.eql(true);",
+                  "    pm.expect(typeof data.expiresAt === 'string' && typeof data.resendAvailableAt === 'string').to.eql(true);",
+                  "    pm.expect(Date.parse(data.expiresAt) > Date.parse(data.resendAvailableAt)).to.eql(true);",
+                  "    if (pm.collectionVariables.get('verificationId') !== data.verificationId) pm.collectionVariables.unset('verificationCode');",
+                  "    for (const key of ['verificationId', 'expiresAt', 'resendAvailableAt']) pm.collectionVariables.set(key, data[key]);",
+                  "    return;",
                   "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, response.data[key]);",
-                  "}",
-                  "pm.test('Access Token과 서명 쿠키 발급', () => {\n    const data = pm.response.json().data;\n    pm.expect(typeof data.accessToken).to.equal('string');\n    pm.expect(Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.equal(true);\n    pm.expect('refreshToken' in data).to.equal(false);\n    pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.equal(true);\n});",
-                  "pm.test('활성 회원 로그인',()=>{pm.expect(pm.response.json().data.result).to.eql('AUTHENTICATED');pm.expect(pm.response.json().data.status).to.eql('ACTIVE');});"
+                  "  pm.expect(data.result).to.eql('AUTHENTICATED');",
+                  "  pm.expect(data.status).to.eql('ACTIVE');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(typeof data.accessToken === 'string' && data.accessToken.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.accessTokenExpiresAt === 'string' && Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.eql(true);",
+                  "  pm.expect(data).not.to.have.property('refreshToken');",
+                  "  pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.eql(true);",
+                  "  for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, data[key]);",
+                  "});"
                 ]
               }
             }
@@ -407,19 +445,20 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "pm.test('수정 결과는 공개 회원 정보만 포함', () => pm.expect(response.data).to.have.all.keys('userId','loginId','name','phone','role','status','createdAt','updatedAt','deletedAt'));"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['createdAt','deletedAt','loginId','name','phone','role','status','updatedAt','userId']);",
+                  "});"
                 ]
               }
             }
@@ -485,22 +524,21 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "pm.collectionVariables.set(\"currentPasswordPlain\", pm.variables.get(\"newPasswordPlain\"));",
-                  "}",
-                  "pm.test('수정 결과는 공개 회원 정보만 포함', () => pm.expect(response.data).to.have.all.keys('userId','loginId','name','phone','role','status','createdAt','updatedAt','deletedAt'));"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['createdAt','deletedAt','loginId','name','phone','role','status','updatedAt','userId']);",
+                  "  pm.collectionVariables.set('currentPasswordPlain', pm.variables.get('newPasswordPlain'));",
+                  "});"
                 ]
               }
             }
@@ -546,23 +584,26 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, response.data[key]);",
-                  "}",
-                  "pm.test('Access Token과 서명 쿠키 발급', () => {\n    const data = pm.response.json().data;\n    pm.expect(typeof data.accessToken).to.equal('string');\n    pm.expect(Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.equal(true);\n    pm.expect('refreshToken' in data).to.equal(false);\n    pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.equal(true);\n});",
-                  "pm.test('활성 회원 로그인',()=>{pm.expect(pm.response.json().data.result).to.eql('AUTHENTICATED');pm.expect(pm.response.json().data.status).to.eql('ACTIVE');});"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data.result).to.eql('AUTHENTICATED');",
+                  "  pm.expect(data.status).to.eql('ACTIVE');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(typeof data.accessToken === 'string' && data.accessToken.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.accessTokenExpiresAt === 'string' && Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.eql(true);",
+                  "  pm.expect(data).not.to.have.property('refreshToken');",
+                  "  pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.eql(true);",
+                  "  for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, data[key]);",
+                  "});"
                 ]
               }
             }
@@ -608,21 +649,24 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "pm.test('CREATED 인증 대기',()=>{pm.expect(response.data.result).to.eql('EMAIL_VERIFICATION_REQUIRED');pm.expect(response.data.status).to.eql('CREATED');pm.expect(response.data).not.to.have.property('accessToken');pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false);});",
-                  "for(const key of ['verificationId','expiresAt','resendAvailableAt']) pm.collectionVariables.set(key,response.data[key]);",
-                  "pm.test('인증 정보와 만료 시각',()=>{pm.expect(response.data.verificationId).to.be.a('string');pm.expect(Date.parse(response.data.expiresAt)).to.be.above(Date.parse(response.data.resendAvailableAt));});"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data.result).to.eql('EMAIL_VERIFICATION_REQUIRED');",
+                  "  pm.expect(data.status).to.eql('CREATED');",
+                  "  pm.expect(data).not.to.have.property('accessToken');",
+                  "  pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false);",
+                  "  pm.expect(typeof data.verificationId === 'string' && data.verificationId.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.expiresAt === 'string' && typeof data.resendAvailableAt === 'string').to.eql(true);",
+                  "  pm.expect(Date.parse(data.expiresAt) > Date.parse(data.resendAvailableAt)).to.eql(true);",
+                  "  if (pm.collectionVariables.get('verificationId') !== data.verificationId) pm.collectionVariables.unset('verificationCode');",
+                  "  for (const key of ['verificationId', 'expiresAt', 'resendAvailableAt']) pm.collectionVariables.set(key, data[key]);",
+                  "});"
                 ]
               }
             }
@@ -668,23 +712,27 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "pm.collectionVariables.set(\"otherUserId\", response.data.userId);",
-                  "}",
-                  "pm.test('활성 회원 로그인',()=>{pm.expect(pm.response.json().data.result).to.eql('AUTHENTICATED');pm.expect(pm.response.json().data.status).to.eql('ACTIVE');});",
-                  "if(pm.response.code===200) for(const key of ['verificationCode','verificationId','expiresAt','resendAvailableAt']) pm.collectionVariables.unset(key);"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data.result).to.eql('AUTHENTICATED');",
+                  "  pm.expect(data.status).to.eql('ACTIVE');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(typeof data.accessToken === 'string' && data.accessToken.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.accessTokenExpiresAt === 'string' && Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.eql(true);",
+                  "  pm.expect(data).not.to.have.property('refreshToken');",
+                  "  pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.eql(true);",
+                  "  pm.collectionVariables.set('otherUserId', data.userId);",
+                  "  for (const key of ['verificationCode', 'verificationId', 'expiresAt', 'resendAvailableAt']) pm.collectionVariables.unset(key);",
+                  "});"
                 ]
               }
             }
@@ -735,9 +783,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -783,9 +829,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -831,9 +875,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -879,9 +921,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -927,9 +967,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -975,9 +1013,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1023,9 +1059,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1071,9 +1105,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1119,9 +1151,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1167,9 +1197,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1215,9 +1243,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 409', () => pm.response.to.have.status(409));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(409));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 409, \"data\": null, \"error\": {\"code\": \"CONFLICT\", \"message\": \"이미 존재하는 회원입니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 409, \"data\": null, \"error\": {\"code\": \"CONFLICT\", \"message\": \"이미 존재하는 회원입니다.\"}}));"
                 ]
               }
             }
@@ -1263,9 +1289,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1311,9 +1335,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1359,9 +1381,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1407,9 +1427,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1455,9 +1473,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1523,9 +1539,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1591,9 +1605,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1659,9 +1671,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1727,9 +1737,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1795,9 +1803,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1863,9 +1869,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1931,9 +1935,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -1975,9 +1977,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -2039,9 +2039,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
@@ -2107,9 +2105,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(403));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 403, \"data\": null, \"error\": {\"code\": \"FORBIDDEN\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 403, \"data\": null, \"error\": {\"code\": \"FORBIDDEN\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
@@ -2175,9 +2171,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(403));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 403, \"data\": null, \"error\": {\"code\": \"FORBIDDEN\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 403, \"data\": null, \"error\": {\"code\": \"FORBIDDEN\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
@@ -2243,9 +2237,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
@@ -2296,23 +2288,26 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, response.data[key]);",
-                  "}",
-                  "pm.test('Access Token과 서명 쿠키 발급', () => {\n    const data = pm.response.json().data;\n    pm.expect(typeof data.accessToken).to.equal('string');\n    pm.expect(Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.equal(true);\n    pm.expect('refreshToken' in data).to.equal(false);\n    pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.equal(true);\n});",
-                  "pm.test('활성 회원 로그인',()=>{pm.expect(pm.response.json().data.result).to.eql('AUTHENTICATED');pm.expect(pm.response.json().data.status).to.eql('ACTIVE');});"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data.result).to.eql('AUTHENTICATED');",
+                  "  pm.expect(data.status).to.eql('ACTIVE');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(typeof data.accessToken === 'string' && data.accessToken.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.accessTokenExpiresAt === 'string' && Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.eql(true);",
+                  "  pm.expect(data).not.to.have.property('refreshToken');",
+                  "  pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.eql(true);",
+                  "  for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, data[key]);",
+                  "});"
                 ]
               }
             }
@@ -2341,23 +2336,19 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "pm.test(\"빈 data\", () => pm.expect(response.data).to.deep.eql({}));",
-                  "pm.collectionVariables.set(\"revokedAccessToken\", pm.collectionVariables.get(\"accessToken\"));",
-                  "pm.collectionVariables.unset(\"accessToken\");",
-                  "}"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data).to.eql({});",
+                  "  const previous = pm.collectionVariables.get('accessToken');",
+                  "  if (previous) pm.collectionVariables.set('revokedAccessToken', previous);",
+                  "  pm.collectionVariables.unset('accessToken');",
+                  "});"
                 ]
               }
             }
@@ -2423,9 +2414,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
@@ -2454,9 +2443,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const {status,data:payload,error} = pm.response.json();",
-                  "pm.test('공통 응답', () => pm.expect(status).to.eql(401));",
-                  "pm.test('인증 실패',()=>pm.expect(error.code).to.equal('UNAUTHORIZED'));"
+                  "pm.test('인증 실패 응답', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(401);",
+                  "  pm.expect(response.data).to.eql(null);",
+                  "  pm.expect(response.error).to.be.an('object');",
+                  "  pm.expect(response.error.code).to.eql('UNAUTHORIZED');",
+                  "});"
                 ]
               }
             }
@@ -2502,23 +2496,26 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, response.data[key]);",
-                  "}",
-                  "pm.test('Access Token과 서명 쿠키 발급', () => {\n    const data = pm.response.json().data;\n    pm.expect(typeof data.accessToken).to.equal('string');\n    pm.expect(Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.equal(true);\n    pm.expect('refreshToken' in data).to.equal(false);\n    pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.equal(true);\n});",
-                  "pm.test('활성 회원 로그인',()=>{pm.expect(pm.response.json().data.result).to.eql('AUTHENTICATED');pm.expect(pm.response.json().data.status).to.eql('ACTIVE');});"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data.result).to.eql('AUTHENTICATED');",
+                  "  pm.expect(data.status).to.eql('ACTIVE');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(typeof data.accessToken === 'string' && data.accessToken.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.accessTokenExpiresAt === 'string' && Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.eql(true);",
+                  "  pm.expect(data).not.to.have.property('refreshToken');",
+                  "  pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.eql(true);",
+                  "  for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, data[key]);",
+                  "});"
                 ]
               }
             }
@@ -2547,21 +2544,17 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "pm.collectionVariables.unset(\"accessToken\");",
-                  "}"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data).to.eql({});",
+                  "  pm.collectionVariables.unset('accessToken');",
+                  "});"
                 ]
               }
             }
@@ -2590,8 +2583,16 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const {status,data:payload,error} = pm.response.json();",
-                  "pm.test('공통 응답', () => pm.expect(status).to.eql(200));"
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data).to.eql({});",
+                  "});"
                 ]
               }
             }
@@ -2652,21 +2653,26 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "pm.collectionVariables.set(\"adminAccessToken\", response.data.accessToken);",
-                  "}"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data.result).to.eql('AUTHENTICATED');",
+                  "  pm.expect(data.status).to.eql('ACTIVE');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(typeof data.accessToken === 'string' && data.accessToken.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.accessTokenExpiresAt === 'string' && Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.eql(true);",
+                  "  pm.expect(data).not.to.have.property('refreshToken');",
+                  "  pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.eql(true);",
+                  "  pm.collectionVariables.set('adminAccessToken', data.accessToken);",
+                  "});"
                 ]
               }
             }
@@ -2743,19 +2749,20 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "pm.test('수정 결과는 공개 회원 정보만 포함', () => pm.expect(response.data).to.have.all.keys('userId','loginId','name','phone','role','status','createdAt','updatedAt','deletedAt'));"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['createdAt','deletedAt','loginId','name','phone','role','status','updatedAt','userId']);",
+                  "});"
                 ]
               }
             }
@@ -2832,19 +2839,20 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "pm.test('수정 결과는 공개 회원 정보만 포함', () => pm.expect(response.data).to.have.all.keys('userId','loginId','name','phone','role','status','createdAt','updatedAt','deletedAt'));"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['createdAt','deletedAt','loginId','name','phone','role','status','updatedAt','userId']);",
+                  "});"
                 ]
               }
             }
@@ -2895,9 +2903,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(404));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 404, \"data\": null, \"error\": {\"code\": \"NOT_FOUND\", \"message\": \"사용자가 존재하지 않습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 404, \"data\": null, \"error\": {\"code\": \"NOT_FOUND\", \"message\": \"사용자가 존재하지 않습니다.\"}}));"
                 ]
               }
             }
@@ -2974,20 +2980,21 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "pm.test('수정 결과는 공개 회원 정보만 포함', () => pm.expect(response.data).to.have.all.keys('userId','loginId','name','phone','role','status','createdAt','updatedAt','deletedAt'));",
-                  "if(pm.response.code===200) pm.test('상태 변경',()=>pm.expect(response.data.status).to.eql('PAUSED'));"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['createdAt','deletedAt','loginId','name','phone','role','status','updatedAt','userId']);",
+                  "  pm.expect(data.status).to.eql('PAUSED');",
+                  "});"
                 ]
               }
             }
@@ -3064,20 +3071,21 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "pm.test('수정 결과는 공개 회원 정보만 포함', () => pm.expect(response.data).to.have.all.keys('userId','loginId','name','phone','role','status','createdAt','updatedAt','deletedAt'));",
-                  "if(pm.response.code===200) pm.test('상태 변경',()=>pm.expect(response.data.status).to.eql('ACTIVE'));"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['createdAt','deletedAt','loginId','name','phone','role','status','updatedAt','userId']);",
+                  "  pm.expect(data.status).to.eql('ACTIVE');",
+                  "});"
                 ]
               }
             }
@@ -3129,23 +3137,26 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, response.data[key]);",
-                  "}",
-                  "pm.test('Access Token과 서명 쿠키 발급', () => {\n    const data = pm.response.json().data;\n    pm.expect(typeof data.accessToken).to.equal('string');\n    pm.expect(Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.equal(true);\n    pm.expect('refreshToken' in data).to.equal(false);\n    pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.equal(true);\n});",
-                  "pm.test('활성 회원 로그인',()=>{pm.expect(pm.response.json().data.result).to.eql('AUTHENTICATED');pm.expect(pm.response.json().data.status).to.eql('ACTIVE');});"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data.result).to.eql('AUTHENTICATED');",
+                  "  pm.expect(data.status).to.eql('ACTIVE');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(typeof data.accessToken === 'string' && data.accessToken.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.accessTokenExpiresAt === 'string' && Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.eql(true);",
+                  "  pm.expect(data).not.to.have.property('refreshToken');",
+                  "  pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.eql(true);",
+                  "  for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, data[key]);",
+                  "});"
                 ]
               }
             }
@@ -3170,9 +3181,20 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const {status,data:payload,error} = pm.response.json();",
-                  "pm.test('공통 응답', () => pm.expect(status).to.eql(200));",
-                  "pm.test('공개 프로필만 반환',()=>pm.expect(Object.keys(payload).sort()).to.eql(['createdAt','deletedAt','loginId','name','phone','role','status','updatedAt','userId']));"
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['createdAt','deletedAt','loginId','name','phone','role','status','updatedAt','userId']);",
+                  "});"
                 ]
               }
             }
@@ -3192,9 +3214,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const {status,data:payload,error} = pm.response.json();",
-                  "pm.test('공통 응답', () => pm.expect(status).to.eql(401));",
-                  "pm.test('인증 실패',()=>pm.expect(error.code).to.equal('UNAUTHORIZED'));"
+                  "pm.test('인증 실패 응답', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(401);",
+                  "  pm.expect(response.data).to.eql(null);",
+                  "  pm.expect(response.error).to.be.an('object');",
+                  "  pm.expect(response.error.code).to.eql('UNAUTHORIZED');",
+                  "});"
                 ]
               }
             }
@@ -3223,10 +3250,19 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const {status,data:payload,error} = pm.response.json();",
-                  "pm.test('공통 응답', () => pm.expect(status).to.eql(200));",
-                  "pm.test('토큰 및 만료만 제공',()=>pm.expect(Object.keys(payload).sort()).to.eql(['accessToken','accessTokenExpiresAt']));",
-                  "pm.collectionVariables.set('accessToken',payload.accessToken);"
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['accessToken','accessTokenExpiresAt']);",
+                  "  pm.expect(typeof data.accessToken === 'string' && data.accessToken.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.accessTokenExpiresAt === 'string' && Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.eql(true);",
+                  "  pm.collectionVariables.set('accessToken', data.accessToken);",
+                  "});"
                 ]
               }
             }
@@ -3255,24 +3291,20 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data.items).to.be.an('array');",
+                  "  for (const item of data.items) {",
+                  "    pm.expect(item).to.be.an('object');",
+                  "    pm.expect(Object.keys(item).sort()).to.eql(['createdAt','deletedAt','loginId','name','phone','role','status','updatedAt','userId']);",
                   "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "  const profiles = response.data.items;",
-                  "  pm.test(\"조회 결과에서 비밀번호·인증 토큰 제외\", () => {",
-                  "    for (const item of profiles) pm.expect(item).to.have.all.keys('userId','loginId','name','phone','role','status','createdAt','updatedAt','deletedAt');",
-                  "  });",
-                  "}"
+                  "});"
                 ]
               }
             }
@@ -3325,24 +3357,20 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "  const profiles = [response.data];",
-                  "  pm.test(\"조회 결과에서 비밀번호·인증 토큰 제외\", () => {",
-                  "    for (const item of profiles) pm.expect(item).to.have.all.keys('userId','loginId','name','phone','role','status','createdAt','updatedAt','deletedAt');",
-                  "  });",
-                  "}"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['createdAt','deletedAt','loginId','name','phone','role','status','updatedAt','userId']);",
+                  "});"
                 ]
               }
             }
@@ -3395,24 +3423,20 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "  const profiles = [response.data];",
-                  "  pm.test(\"조회 결과에서 비밀번호·인증 토큰 제외\", () => {",
-                  "    for (const item of profiles) pm.expect(item).to.have.all.keys('userId','loginId','name','phone','role','status','createdAt','updatedAt','deletedAt');",
-                  "  });",
-                  "}"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['createdAt','deletedAt','loginId','name','phone','role','status','updatedAt','userId']);",
+                  "});"
                 ]
               }
             }
@@ -3436,9 +3460,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
@@ -3467,9 +3489,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(404));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 404, \"data\": null, \"error\": {\"code\": \"NOT_FOUND\", \"message\": \"사용자가 존재하지 않습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 404, \"data\": null, \"error\": {\"code\": \"NOT_FOUND\", \"message\": \"사용자가 존재하지 않습니다.\"}}));"
                 ]
               }
             }
@@ -3498,9 +3518,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -3525,8 +3543,20 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const {status,data:payload,error} = pm.response.json();",
-                  "pm.test('공통 응답', () => pm.expect(status).to.eql(200));"
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
+                  "  pm.expect(response.error).to.eql(null);",
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(Object.keys(data).sort()).to.eql(['createdAt','deletedAt','loginId','name','phone','role','status','updatedAt','userId']);",
+                  "});"
                 ]
               }
             }
@@ -3551,9 +3581,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const {status,data:payload,error} = pm.response.json();",
-                  "pm.test('공통 응답', () => pm.expect(status).to.eql(401));",
-                  "pm.test('인증 실패',()=>pm.expect(error.code).to.equal('UNAUTHORIZED'));"
+                  "pm.test('인증 실패 응답', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(401);",
+                  "  pm.expect(response.data).to.eql(null);",
+                  "  pm.expect(response.error).to.be.an('object');",
+                  "  pm.expect(response.error.code).to.eql('UNAUTHORIZED');",
+                  "});"
                 ]
               }
             }
@@ -3605,23 +3640,26 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, response.data[key]);",
-                  "}",
-                  "pm.test('Access Token과 서명 쿠키 발급', () => {\n    const data = pm.response.json().data;\n    pm.expect(typeof data.accessToken).to.equal('string');\n    pm.expect(Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.equal(true);\n    pm.expect('refreshToken' in data).to.equal(false);\n    pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.equal(true);\n});",
-                  "pm.test('활성 회원 로그인',()=>{pm.expect(pm.response.json().data.result).to.eql('AUTHENTICATED');pm.expect(pm.response.json().data.status).to.eql('ACTIVE');});"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data.result).to.eql('AUTHENTICATED');",
+                  "  pm.expect(data.status).to.eql('ACTIVE');",
+                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
+                  "  pm.expect(data.createdAt).to.be.a('string');",
+                  "  pm.expect(data.updatedAt).to.be.a('string');",
+                  "  pm.expect(data.deletedAt).to.eql(null);",
+                  "  pm.expect(typeof data.accessToken === 'string' && data.accessToken.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.accessTokenExpiresAt === 'string' && Number.isFinite(Date.parse(data.accessTokenExpiresAt))).to.eql(true);",
+                  "  pm.expect(data).not.to.have.property('refreshToken');",
+                  "  pm.expect((pm.response.headers.get('Set-Cookie') || '').includes('HttpOnly')).to.eql(true);",
+                  "  for (const key of ['userId', 'accessToken']) pm.collectionVariables.set(key, data[key]);",
+                  "});"
                 ]
               }
             }
@@ -3650,9 +3688,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(400));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 400, \"data\": null, \"error\": {\"code\": \"BAD_REQUEST\", \"message\": \"입력한 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -3705,9 +3741,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(403));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 403, \"data\": null, \"error\": {\"code\": \"FORBIDDEN\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 403, \"data\": null, \"error\": {\"code\": \"FORBIDDEN\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
@@ -3755,9 +3789,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
@@ -3810,23 +3842,19 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "if (pm.response.code === 200) {",
-                  "pm.test(\"빈 data\", () => pm.expect(response.data).to.deep.eql({}));",
-                  "pm.collectionVariables.set(\"revokedAccessToken\", pm.collectionVariables.get(\"accessToken\"));",
-                  "pm.collectionVariables.unset(\"accessToken\");",
-                  "}"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data).to.eql({});",
+                  "  const previous = pm.collectionVariables.get('accessToken');",
+                  "  if (previous) pm.collectionVariables.set('revokedAccessToken', previous);",
+                  "  pm.collectionVariables.unset('accessToken');",
+                  "});"
                 ]
               }
             }
@@ -3872,9 +3900,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"로그인 정보가 잘못되었습니다.\"}}));"
                 ]
               }
             }
@@ -3927,9 +3953,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
@@ -3995,9 +4019,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(401));",
-                  "pm.test('오류 data/code/message 검증', () => pm.expect(response).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
+                  "pm.test('오류 data/code/message 검증', () => pm.expect(pm.response.json()).to.deep.eql({\"status\": 401, \"data\": null, \"error\": {\"code\": \"UNAUTHORIZED\", \"message\": \"권한이 없습니다.\"}}));"
                 ]
               }
             }
@@ -4026,9 +4048,14 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 401', () => pm.response.to.have.status(401));",
-                  "const {status,data:payload,error} = pm.response.json();",
-                  "pm.test('공통 응답', () => pm.expect(status).to.eql(401));",
-                  "pm.test('인증 실패',()=>pm.expect(error.code).to.equal('UNAUTHORIZED'));"
+                  "pm.test('인증 실패 응답', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(401);",
+                  "  pm.expect(response.data).to.eql(null);",
+                  "  pm.expect(response.error).to.be.an('object');",
+                  "  pm.expect(response.error.code).to.eql('UNAUTHORIZED');",
+                  "});"
                 ]
               }
             }
@@ -4079,21 +4106,24 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "pm.test('CREATED 인증 대기',()=>{pm.expect(response.data.result).to.eql('EMAIL_VERIFICATION_REQUIRED');pm.expect(response.data.status).to.eql('CREATED');pm.expect(response.data).not.to.have.property('accessToken');pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false);});",
-                  "for(const key of ['verificationId','expiresAt','resendAvailableAt']) pm.collectionVariables.set(key,response.data[key]);",
-                  "pm.test('인증 정보와 만료 시각',()=>{pm.expect(response.data.verificationId).to.be.a('string');pm.expect(Date.parse(response.data.expiresAt)).to.be.above(Date.parse(response.data.resendAvailableAt));});"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(data.result).to.eql('EMAIL_VERIFICATION_REQUIRED');",
+                  "  pm.expect(data.status).to.eql('CREATED');",
+                  "  pm.expect(data).not.to.have.property('accessToken');",
+                  "  pm.expect(pm.response.headers.has('Set-Cookie')).to.eql(false);",
+                  "  pm.expect(typeof data.verificationId === 'string' && data.verificationId.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.expiresAt === 'string' && typeof data.resendAvailableAt === 'string').to.eql(true);",
+                  "  pm.expect(Date.parse(data.expiresAt) > Date.parse(data.resendAvailableAt)).to.eql(true);",
+                  "  if (pm.collectionVariables.get('verificationId') !== data.verificationId) pm.collectionVariables.unset('verificationCode');",
+                  "  for (const key of ['verificationId', 'expiresAt', 'resendAvailableAt']) pm.collectionVariables.set(key, data[key]);",
+                  "});"
                 ]
               }
             }
@@ -4139,21 +4169,21 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "const response = pm.response.json();",
-                  "pm.test('공통 응답 status 일치', () => pm.expect(response.status).to.eql(200));",
-                  "pm.test('정상 응답 형식 및 비밀번호 미포함', () => {",
+                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "  const response = pm.response.json();",
+                  "  pm.expect(response).to.be.an('object');",
+                  "  pm.expect(response.status).to.eql(200);",
                   "  pm.expect(response.error).to.eql(null);",
-                  "  pm.expect(response.data).to.be.an('object');",
-                  "  pm.expect(response.data).not.to.have.property('password');",
-                  "  if (response.data.userId) {",
-                  "    pm.expect(response.data.createdAt).to.be.a('string');",
-                  "    pm.expect(response.data.updatedAt).to.be.a('string');",
-                  "    pm.expect(response.data.deletedAt).to.eql(null);",
-                  "  }",
-                  "});",
-                  "for(const key of ['verificationId','expiresAt','resendAvailableAt']) pm.collectionVariables.set(key,response.data[key]);",
-                  "pm.test('인증 정보와 만료 시각',()=>{pm.expect(response.data.verificationId).to.be.a('string');pm.expect(Date.parse(response.data.expiresAt)).to.be.above(Date.parse(response.data.resendAvailableAt));});",
-                  "pm.collectionVariables.unset('verificationCode');"
+                  "  const data = response.data;",
+                  "  pm.expect(data).to.be.an('object');",
+                  "  pm.expect(data).not.to.have.property('password');",
+                  "  pm.expect(typeof data.verificationId === 'string' && data.verificationId.trim().length > 0).to.eql(true);",
+                  "  pm.expect(typeof data.expiresAt === 'string' && typeof data.resendAvailableAt === 'string').to.eql(true);",
+                  "  pm.expect(Date.parse(data.expiresAt) > Date.parse(data.resendAvailableAt)).to.eql(true);",
+                  "  pm.expect(data.verificationId !== pm.collectionVariables.get('verificationId')).to.eql(true);",
+                  "  for (const key of ['verificationId', 'expiresAt', 'resendAvailableAt']) pm.collectionVariables.set(key, data[key]);",
+                  "  pm.collectionVariables.unset('verificationCode');",
+                  "});"
                 ]
               }
             }

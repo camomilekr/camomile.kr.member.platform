@@ -74,6 +74,12 @@ describe('Email activation', () => {
       .auth(token, { type: 'bearer' });
   const wrong = () =>
     mailbox.codes.get(loginId) === '000000' ? '000001' : '000000';
+  async function failures() {
+    const prefix = 'VERIFICATION_FAILURE:';
+    if (!redis) return sessions.countReservations(prefix);
+    const keys = await redis.client.keys(redis.ratePrefix + prefix + '*');
+    return keys.length ? redis.client.sCard(keys[0]) : 0;
+  }
   async function clear() {
     sessions.reset();
     mock.records.clear();
@@ -176,6 +182,54 @@ describe('Email activation', () => {
       await login(' ' + loginId.toUpperCase(), password.trim()).expect(401);
     await login().expect(429);
   });
+  it('refunds a correct code and its concurrent replay after both have reserved slots', async () => {
+    const id = await signup();
+    const consume = records.consume.bind(records);
+    // Hold one request just before Lua so the other consumes the same code first.
+    jest.spyOn(records, 'consume').mockImplementationOnce(async (...args) => {
+      expect(await failures()).toBe(1);
+      await activate(id).expect(200);
+      expect(await failures()).toBe(1);
+      return consume(...args);
+    });
+    const loser = await activate(id).expect(400);
+    expect(loser.body.error.code).toBe('VERIFICATION_EXPIRED');
+    expect(loser.headers['set-cookie']).toBeUndefined();
+    expect(await failures()).toBe(0);
+  });
+
+  it('refunds the reservation when the request disappears after lookup', async () => {
+    const id = await signup();
+    const consume = records.consume.bind(records);
+    jest.spyOn(records, 'consume').mockImplementationOnce(async (...args) => {
+      await records.remove(args[0]);
+      return consume(...args);
+    });
+    const expired = await activate(id, wrong()).expect(400);
+    expect(expired.body.error.code).toBe('VERIFICATION_EXPIRED');
+    expect(await failures()).toBe(0);
+  });
+
+  it('keeps prior mistakes but refunds a request replaced during verification', async () => {
+    const id = await signup();
+    await activate(id, wrong()).expect(400);
+    expect(await failures()).toBe(1);
+    await allowResend();
+    const consume = records.consume.bind(records);
+    jest.spyOn(records, 'consume').mockImplementationOnce(async (...args) => {
+      expect(await failures()).toBe(2);
+      await resend(id).expect(200);
+      return consume(...args);
+    });
+    const invalid = await activate(id).expect(400);
+    expect(invalid.body.error.code).toBe('VERIFICATION_EXPIRED');
+    expect(await failures()).toBe(1);
+    const next = (await records.current(1, purpose))!;
+    expect(next.attempts).toBe(0);
+    await activate(next.verificationId).expect(200);
+    expect(await failures()).toBe(1);
+  });
+
   it('rotates on resend once, enforces cooldown, consumes only once and rejects overrides', async () => {
     const id = await signup();
     const old = mailbox.codes.get(loginId);
@@ -210,6 +264,7 @@ describe('Email activation', () => {
         expect(result.body.error.code).toBe(
           n === 5 ? 'VERIFICATION_EXPIRED' : 'INVALID_VERIFICATION_CODE',
         );
+        expect(await failures()).toBe(round * 5 + n);
       }
       await activate(id).expect(400);
       await resend(id).expect(400);
@@ -329,6 +384,7 @@ describe('Email activation', () => {
       .spyOn(records, 'consume')
       .mockRejectedValueOnce(new ServiceUnavailableException());
     const failed = await activate(id).expect(503);
+    expect(await failures()).toBe(0);
     expect(failed.headers['set-cookie']).toBeUndefined();
     expect((await db.manager.findOneByOrFail(User, { userId: 1 })).status).toBe(
       'CREATED',

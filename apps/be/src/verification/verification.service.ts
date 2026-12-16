@@ -151,20 +151,26 @@ export class VerificationService {
     const release = await this.rates.reserveVerification(
       purpose + ':' + record.userId,
     );
-    const hash = this.digest(purpose, record.userId, id, code);
-    const result = await this.records.consume(
-      record,
-      hash,
-      this.policy.attempts,
-    );
-    if (result === 0)
-      throw new DomainException(
-        'INVALID_VERIFICATION_CODE',
-        '인증번호가 올바르지 않습니다.',
+    let mismatch = false;
+    try {
+      const hash = this.digest(purpose, record.userId, id, code);
+      const result = await this.records.consume(
+        record,
+        hash,
+        this.policy.attempts,
       );
-    if (result !== 1) expired();
-    await release();
-    return record;
+      // The last wrong code expires this request but still counts across resends.
+      mismatch = result === 'mismatch' || result === 'last_mismatch';
+      if (result === 'mismatch')
+        throw new DomainException(
+          'INVALID_VERIFICATION_CODE',
+          '인증번호가 올바르지 않습니다.',
+        );
+      if (result !== 'consumed') expired();
+      return record;
+    } finally {
+      if (!mismatch) await release();
+    }
   }
   async invalidate(userId: number) {
     const record = await this.records.current(userId, purpose);

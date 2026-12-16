@@ -65,20 +65,20 @@ export class VerificationRepository {
 
   // Preserve the original deadline and cooldown even when the last attempt fails.
   async consume(record: VerificationRecord, hash: string, max: number) {
-    const result = await this.redis.run(() =>
+    return this.redis.run(() =>
       this.redis.client.eval(
         `local raw=redis.call('GET',KEYS[1])
-    if not raw then return -1 end
+    if not raw then return 'invalid' end
     local current=cjson.decode(raw)
-    if current.verificationId ~= ARGV[1] or current.attempts >= tonumber(ARGV[3]) then return -1 end
+    if current.verificationId ~= ARGV[1] or current.attempts >= tonumber(ARGV[3]) then return 'invalid' end
     if current.codeHash ~= ARGV[2] then
       current.attempts=current.attempts+1
       redis.call('SET',KEYS[1],cjson.encode(current),'KEEPTTL')
-      if current.attempts >= tonumber(ARGV[3]) then return -1 end
-      return 0
+      if current.attempts >= tonumber(ARGV[3]) then return 'last_mismatch' end
+      return 'mismatch'
     end
     redis.call('DEL',KEYS[1],KEYS[2])
-    return 1`,
+    return 'consumed'`,
         {
           keys: [
             this.currentKey(record.userId, record.purpose),
@@ -88,7 +88,6 @@ export class VerificationRepository {
         },
       ),
     );
-    return Number(result);
   }
 
   async remove(record: VerificationRecord) {
