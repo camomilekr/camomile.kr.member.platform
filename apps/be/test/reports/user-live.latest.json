@@ -1,6 +1,6 @@
 {
-  "runId": "live-1797403193097-17405c57",
-  "completedAt": "2026-12-16T06:39:53.686Z",
+  "runId": "live-1797404810189-2dfbaa37",
+  "completedAt": "2026-12-16T07:06:50.825Z",
   "origin": "http://127.0.0.1:55489",
   "database": "configured development PostgreSQL (real connection)",
   "failure500Method": "Temporary repository.save failure injection in this process only; restored after each case",

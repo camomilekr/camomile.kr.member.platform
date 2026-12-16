@@ -647,19 +647,37 @@ async function main() {
     });
     await test('parallel login / exactly one active cookie and bearer', async () => {
       const pair = await Promise.all([
-        login(credentials(concurrent)),
-        login(credentials(concurrent)),
+        http('/api/auth/login', credentials(concurrent)),
+        http('/api/auth/login', credentials(concurrent)),
       ]);
-      const statuses = await Promise.all(
-        pair.map((r) =>
-          http('/api/auth/me', undefined, bearer(r.body.data), 'GET'),
-        ),
-      );
-      assert.deepEqual(statuses.map((r) => r.status).sort(), [200, 401]);
-      const winner = statuses.findIndex((r) => r.status === 200);
-      await logout(pair[1 - winner].cookie);
-      await refresh(pair[winner].cookie);
-      await me(pair[winner].body.data);
+      // A losing login may be rejected before sending its cookie. Both can
+      // also finish successfully if the first response precedes replacement.
+      const active = [];
+      for (const r of pair) {
+        if (r.status === 401) {
+          assert.equal(r.cookie, undefined);
+          assert.equal(r.body.data, null);
+          assert.equal(r.body.error.code, 'UNAUTHORIZED');
+          continue;
+        }
+        assert.equal(r.status, 200);
+        assert.ok(r.cookie);
+        const result = await http(
+          '/api/auth/me',
+          undefined,
+          bearer(r.body.data),
+          'GET',
+        );
+        if (result.status === 200) active.push(r);
+        else {
+          assert.equal(result.status, 401);
+          await refresh(r.cookie, 401);
+          await logout(r.cookie);
+        }
+      }
+      assert.equal(active.length, 1);
+      await refresh(active[0].cookie);
+      await me(active[0].body.data);
     });
     await test('users list / 200 / MEMBER may query all profiles without credentials', async () => {
       const r = await expectHttp(

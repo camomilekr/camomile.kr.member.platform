@@ -15,7 +15,7 @@ class TestController {
   constructor(private readonly sessions: SessionService) {}
   @Get('cookie')
   async cookie(@Res({ passthrough: true }) response: Response) {
-    const { session, id } = await this.sessions.establish(1);
+    const { session, id } = await this.sessions.establish(1, null);
     this.sessions.setCookie(response, session, id);
     return {};
   }
@@ -57,7 +57,7 @@ it('maps driver failures to 503 without exposing their details', async () => {
   };
   for (const work of [
     () => redis.read(1),
-    () => redis.replace(session),
+    () => redis.replace(session, null),
     () => redis.revoke(1, session.sessionHash),
   ]) {
     await expect(work()).rejects.toMatchObject({
@@ -81,18 +81,35 @@ it('maps driver failures to 503 without exposing their details', async () => {
     try {
       await first.onModuleInit();
       await second.onModuleInit();
-      const { session } = await new SessionService(config, first).establish(1);
+      const { session } = await new SessionService(config, first).establish(
+        1,
+        null,
+      );
       expect(await second.read(1)).toEqual(session);
       expect(await second.client.pExpireTime(key)).toBe(session.expiresAt);
       await first.onApplicationShutdown();
       expect(first.client.isOpen).toBe(false);
       await restarted.onModuleInit();
       expect(await restarted.read(1)).toEqual(session);
-      const next = await new SessionService(config, second).establish(1);
+      const next = await new SessionService(config, second).establish(
+        1,
+        session.sessionHash,
+      );
+      expect(await restarted.replace(session, null)).toBe(false);
+      expect(await restarted.replace(session, session.sessionHash)).toBe(false);
       expect(await restarted.revoke(1, session.sessionHash)).toBe(false);
       expect(await restarted.read(1)).toEqual(next.session);
-      await restarted.replace({ ...next.session, expiresAt: Date.now() + 100 });
+      expect(
+        await restarted.replace(
+          { ...next.session, expiresAt: Date.now() + 100 },
+          next.session.sessionHash,
+        ),
+      ).toBe(true);
       await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(await second.read(1)).toBeNull();
+      expect(await restarted.replace(session, next.session.sessionHash)).toBe(
+        false,
+      );
       expect(await second.read(1)).toBeNull();
     } finally {
       if (second.client.isReady) await second.client.del(key);

@@ -1,3 +1,4 @@
+import { AuthCryptoService } from '../src/auth/auth-crypto.service';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { SessionRedisService } from '../src/session/session-redis.service';
@@ -191,6 +192,68 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     expect(stale.headers['set-cookie']).toBeUndefined();
     await refresh(cookieOf(login)).expect(200);
     await me(login.body.data.accessToken).expect(200);
+  });
+
+  it('keeps the new password login when an older login reaches Redis late', async () => {
+    const { userId, accessToken } = (await register().expect(200)).body.data;
+    const nextPassword = 'changed password during login';
+    const replace = store.replace.bind(store);
+    let latest!: request.Response;
+    const delayed = jest
+      .spyOn(store, 'replace')
+      .mockImplementationOnce(async (...args) => {
+        await request(app.getHttpServer())
+          .put('/api/users/' + userId)
+          .auth(accessToken, { type: 'bearer' })
+          .send({ password: nextPassword })
+          .expect(200);
+        latest = await request(app.getHttpServer())
+          .post('/api/auth/login')
+          .send({ loginId: body.loginId, password: nextPassword })
+          .expect(200);
+        return replace(...args);
+      });
+    try {
+      const stale = await request(app.getHttpServer())
+        .post('/api/auth/login')
+        .send({ loginId: body.loginId, password })
+        .expect(401);
+      expect(stale.headers['set-cookie']).toBeUndefined();
+      await me(latest.body.data.accessToken).expect(200);
+      await refresh(cookieOf(latest)).expect(200);
+    } finally {
+      delayed.mockRestore();
+    }
+  });
+
+  it('keeps the newer cookie in one browser when login responses finish in reverse order', async () => {
+    await register().expect(200);
+    const browser = request.agent(app.getHttpServer());
+    const login = () =>
+      browser.post('/api/auth/login').send({ loginId: body.loginId, password });
+    const crypto = app.get(AuthCryptoService);
+    const issue = crypto.issue.bind(crypto);
+    let latest!: request.Response;
+    const delayed = jest
+      .spyOn(crypto, 'issue')
+      .mockImplementationOnce(async (session) => {
+        const tokens = await issue(session);
+        latest = await login().expect(200);
+        return tokens;
+      });
+    try {
+      const stale = await login();
+      const restored = await browser.post('/api/auth/refresh');
+      expect([
+        stale.status,
+        Boolean(stale.headers['set-cookie']),
+        restored.status,
+      ]).toEqual([401, false, 200]);
+      await me(latest.body.data.accessToken).expect(200);
+      await me(restored.body.data.accessToken).expect(200);
+    } finally {
+      delayed.mockRestore();
+    }
   });
 
   it('denies deleted users and expired records even if Redis still has data', async () => {

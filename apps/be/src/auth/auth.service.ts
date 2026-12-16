@@ -39,7 +39,7 @@ export class AuthService {
         });
         return this.users.save(manager, user);
       });
-      return this.startSession(created, response);
+      return this.startSession(created, null, response);
     } catch (error) {
       if (
         error instanceof QueryFailedError &&
@@ -58,18 +58,26 @@ export class AuthService {
     )
       throw new UnauthorizedException('로그인 정보가 잘못되었습니다.');
     // Recheck the verified hash under lock before updating lastLoginAt.
-    const authenticated = await this.users.transaction(async (manager) => {
-      const user = await this.users.findByLoginId(manager, body.loginId);
-      if (
-        !user ||
-        user.userId !== credentials.userId ||
-        user.password !== credentials.password
-      )
-        throw new UnauthorizedException('로그인 정보가 잘못되었습니다.');
-      user.lastLoginAt = new Date();
-      return this.users.save(manager, user);
-    });
-    return this.startSession(authenticated, response);
+    const { authenticated, previousHash } = await this.users.transaction(
+      async (manager) => {
+        const user = await this.users.findByLoginId(manager, body.loginId);
+        if (
+          !user ||
+          user.userId !== credentials.userId ||
+          user.password !== credentials.password
+        )
+          throw new UnauthorizedException('로그인 정보가 잘못되었습니다.');
+        // Capture the expected session while the verified user row is locked.
+        // A delayed login must not take a fresh snapshot after another login wins.
+        const previous = await this.sessions.current(user.userId);
+        user.lastLoginAt = new Date();
+        return {
+          authenticated: await this.users.save(manager, user),
+          previousHash: previous?.sessionHash ?? null,
+        };
+      },
+    );
+    return this.startSession(authenticated, previousHash, response);
   }
 
   me(authorization?: string) {
@@ -87,8 +95,15 @@ export class AuthService {
     return this.crypto.issue(session);
   }
 
-  private async startSession(user: User, response: Response) {
-    const { session, id } = await this.sessions.establish(user.userId);
+  private async startSession(
+    user: User,
+    previousHash: string | null,
+    response: Response,
+  ) {
+    const { session, id } = await this.sessions.establish(
+      user.userId,
+      previousHash,
+    );
     // Wait for any concurrent credential change which captured the previous
     // session before our Redis write. An unlocked read could see stale data.
     const current = await this.users.transaction((manager) =>
@@ -104,6 +119,8 @@ export class AuthService {
       throw new UnauthorizedException('권한이 없습니다.');
     }
     const tokens = await this.crypto.issue(session);
+    // A concurrent login or logout may have won while we were signing.
+    await this.sessions.requireActive(session.userId, session.sessionHash);
     this.sessions.setCookie(response, session, id);
     return { ...presentUserProfile(current), ...tokens };
   }

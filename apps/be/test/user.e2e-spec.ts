@@ -37,12 +37,13 @@ function expectPublicProfile(profile: object) {
 describe('User API with PostgreSQL (e2e)', () => {
   let app: INestApplication;
   let db: DataSource;
+  const store = createSessionStoreStub();
   beforeAll(async () => {
     db = await createTestDatabase().initialize();
     await db.runMigrations();
     const module = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(SessionRedisService)
-      .useValue(createSessionStoreStub())
+      .useValue(store)
       .overrideProvider(DataSource)
       .useValue(db)
       .compile();
@@ -50,6 +51,7 @@ describe('User API with PostgreSQL (e2e)', () => {
     await app.init();
   }, 30000);
   beforeEach(async () => {
+    store.reset();
     await db.query('TRUNCATE users RESTART IDENTITY CASCADE');
   });
   afterAll(async () => {
@@ -547,6 +549,7 @@ describe('User API with PostgreSQL (e2e)', () => {
       [{ table_name: null }],
     );
     await db.runMigrations();
+    store.reset();
     await register().expect(200);
   });
 });

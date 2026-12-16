@@ -65,12 +65,29 @@ export class SessionRedisService
     });
   }
 
-  async replace(session: ActiveSession) {
-    await this.run(() =>
-      this.client.set(this.prefix + session.userId, JSON.stringify(session), {
-        expiration: { type: 'PXAT', value: session.expiresAt },
-      }),
+  // Compare and set one key atomically. A null expectation requires an absent key.
+  async replace(session: ActiveSession, previousHash: string | null) {
+    const result = await this.run(() =>
+      this.client.eval(
+        `local current = redis.call('GET', KEYS[1])
+         if current then
+           if cjson.decode(current).sessionHash ~= ARGV[1] then return 0 end
+         elseif ARGV[1] ~= '' then
+           return 0
+         end
+         redis.call('SET', KEYS[1], ARGV[2], 'PXAT', ARGV[3])
+         return 1`,
+        {
+          keys: [this.prefix + session.userId],
+          arguments: [
+            previousHash ?? '',
+            JSON.stringify(session),
+            String(session.expiresAt),
+          ],
+        },
+      ),
     );
+    return result === 1;
   }
 
   // An old logout or post-commit cleanup must never remove a newer login.

@@ -23,14 +23,15 @@ export class SessionService {
       sameSite: 'lax' as const,
     };
   }
-  async establish(userId: number) {
+  async establish(userId: number, previousHash: string | null) {
     const id = randomBytes(32).toString('base64url');
     const session = {
       userId,
       sessionHash: digest(id),
       expiresAt: (Math.floor(Date.now() / 1000) + lifetimeSeconds) * 1000,
     };
-    await this.redis.replace(session);
+    if (!(await this.redis.replace(session, previousHash)))
+      throw new UnauthorizedException('권한이 없습니다.');
     return { session, id };
   }
   setCookie(response: Response, session: ActiveSession, id: string) {
