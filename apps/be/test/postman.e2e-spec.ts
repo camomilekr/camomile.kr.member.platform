@@ -485,3 +485,20 @@ it('stores operator workflow variables only after validating profile, role and a
     }
   }
 });
+
+it('checks Dashboard Simulation responses without changing collection variables', () => {
+  const items = collection.item[10].item;
+  const error = failure(500, 'INTERNAL_SERVER_ERROR');
+  const success = ok({ totalUsers: 1 });
+  const responses = [
+    error,
+    success,
+    error,
+    failure(400, 'BAD_REQUEST'),
+    success,
+  ];
+  expect(items).toHaveLength(responses.length);
+  items.forEach((item, index) => {
+    expect(run(item, responses[index])).toEqual({ vars: original, failed: [] });
+  });
+});

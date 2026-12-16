@@ -35,6 +35,20 @@ describe('Environment validation', () => {
     ).toThrow('MAIL_FROM_EMAIL must be a valid email address');
   });
 
+  it('enables dashboard simulation only for explicit true', () => {
+    expect(validateEnvironment({}).DEMO_MODE_ENABLED).toBe(false);
+    expect(
+      validateEnvironment({ DEMO_MODE_ENABLED: 'false' }).DEMO_MODE_ENABLED,
+    ).toBe(false);
+    expect(
+      validateEnvironment({ DEMO_MODE_ENABLED: 'true' }).DEMO_MODE_ENABLED,
+    ).toBe(true);
+    for (const value of ['', '1', 'TRUE', 'yes'])
+      expect(() => validateEnvironment({ DEMO_MODE_ENABLED: value })).toThrow(
+        'DEMO_MODE_ENABLED',
+      );
+  });
+
   it('uses the default port when PORT is absent', () => {
     expect(validateEnvironment({}).PORT).toBe(3000);
   });
@@ -43,6 +57,7 @@ describe('Environment validation', () => {
     expect(validateEnvironment({ PORT: '3100', EXAMPLE: 'value' })).toEqual({
       NODE_ENV: 'development',
       PORT: 3100,
+      DEMO_MODE_ENABLED: false,
       opsPolicy: {},
       LOGIN_MAX_FAILED_ATTEMPTS: 5,
       ratePolicy: ratePolicy({}),
