@@ -37,3 +37,10 @@
 - `POST /api/auth/refresh`는 쿠키로 활성 세션과 회원을 확인하고 Access Token과 만료 시각만 발급합니다. 유효기간은 최대 15분이며 세션 만료를 넘지 않습니다. 기존 JWT와 세션 ID·만료는 유지합니다.
 - `PUT /api/auth/logout`은 쿠키로 멱등 처리합니다. 비밀번호 변경·실제 role 변경·탈퇴 시에도 대상 세션을 폐기합니다. Redis에서 식별자 해시를 비교해 일치하는 세션만 삭제합니다. 일반 프로필 변경은 인증에 영향을 주지 않습니다.
 - Redis 장애와 폐기 실패는 503으로 처리합니다. DB 커밋 후 폐기 실패 시 부분 반영 가능성을 안내합니다. 비밀번호·해시·토큰·쿠키·예외 원문은 테스트 보고서에 기록하지 않습니다.
+
+## 브라우저 및 요청 제한
+
+- 화면은 `/api` 상대경로를 사용하고 프록시는 경로와 Origin을 유지합니다. `APP_ORIGIN`은 외부 브라우저 Origin이며 production 필수입니다. CORS는 명시한 `CORS_ALLOWED_ORIGINS`만 허용하며 기본 비활성입니다.
+- 가입·로그인·갱신·로그아웃은 APP_ORIGIN 또는 CORS 허용 Origin과 `X-Requested-With: XMLHttpRequest`를 확인합니다. Origin 누락·null·불일치나 보안 헤더 오류는 403입니다. 본문은 JSON을 사용하고 갱신·로그아웃은 본문 없이 호출합니다.
+- IP는 `TRUST_PROXY_HOPS`에 따른 Express req.ip를 사용합니다. 요청 Host·전달 헤더를 직접 신뢰하지 않습니다. Redis 요청 제한은 원문 식별자 없이 원자적으로 처리하고 초과 시 429와 Retry-After(초), 저장소 장애 시 503을 반환합니다.
+- 테스트별 제한 키를 격리하고 API 계약 변경 시 환경변수 예제·Postman·검증 스크립트·`apps/be/docs/frontend-integration.md`를 함께 확인합니다.

@@ -1,3 +1,4 @@
+import { RateLimitService } from '../session/rate-limit.service';
 import { SessionService } from '../session/session.service';
 import {
   BadRequestException,
@@ -17,6 +18,7 @@ import type { UpdateUserDto } from './dto/user.dto';
 @Injectable()
 export class UserService {
   constructor(
+    private readonly rates: RateLimitService,
     private readonly sessions: SessionService,
     private readonly users: UserRepository,
     private readonly crypto: AuthCryptoService,
@@ -57,6 +59,7 @@ export class UserService {
         (actor.userId !== userId || body.role !== undefined)
       )
         throw new ForbiddenException('권한이 없습니다.');
+      await this.rates.consume('PASSWORD', actor.userId);
       passwordHash = await this.crypto.hash(body.password);
     }
     const result = await this.users.transaction(async (manager) => {

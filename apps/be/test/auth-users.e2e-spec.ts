@@ -14,6 +14,10 @@ import { UserRepository } from '../src/user/user.repository';
 import { createTestDatabase } from './helpers/test-database';
 
 process.env.LOG_LEVEL = 'silent';
+const csrf = {
+  Origin: 'http://127.0.0.1:5173',
+  'X-Requested-With': 'XMLHttpRequest',
+};
 const password = ' test password 유니코드 ';
 const body = {
   loginId: 'auth@example.com',
@@ -27,7 +31,14 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   let app: INestApplication;
   let db: DataSource;
   let store: SessionRedisService;
+  const stub = createSessionStoreStub();
+  const keys = new Set<string>();
   async function cleanSessions() {
+    stub.resetRates();
+    if (keys.size) {
+      await store.client.del([...keys]);
+      keys.clear();
+    }
     for (const { userId } of await db.manager.find(User, {
       withDeleted: true,
     })) {
@@ -40,9 +51,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     await db.runMigrations();
     const builder = Test.createTestingModule({ imports: [AppModule] });
     if (!process.env.AUTH_TEST_REDIS_URL)
-      builder
-        .overrideProvider(SessionRedisService)
-        .useValue(createSessionStoreStub());
+      builder.overrideProvider(SessionRedisService).useValue(stub);
     else
       builder.overrideProvider(SessionRedisService).useValue(
         new SessionRedisService(
@@ -60,6 +69,13 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     app = module.createNestApplication();
     await app.init();
     store = app.get(SessionRedisService);
+    if (store.client) {
+      const consume = store.consume.bind(store);
+      store.consume = (key, ...args) => {
+        keys.add(store.ratePrefix + key);
+        return consume(key, ...args);
+      };
+    }
   }, 30000);
   beforeEach(async () => {
     await cleanSessions();
@@ -74,6 +90,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   const register = (loginId = body.loginId) =>
     request(app.getHttpServer())
       .post('/api/auth/register')
+      .set(csrf)
       .send({ ...body, loginId });
   const cookieOf = (response: { headers: Record<string, unknown> }) => {
     const value = (response.headers['set-cookie'] as string[])[0].split(';')[0];
@@ -86,9 +103,13 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   const refresh = (cookie: string) =>
     request(app.getHttpServer())
       .post('/api/auth/refresh')
+      .set(csrf)
       .set('Cookie', cookie);
   const logout = (cookie: string) =>
-    request(app.getHttpServer()).put('/api/auth/logout').set('Cookie', cookie);
+    request(app.getHttpServer())
+      .put('/api/auth/logout')
+      .set(csrf)
+      .set('Cookie', cookie);
   const users = (path: string, token?: string) => {
     const req = request(app.getHttpServer()).get('/api/users' + path);
     return token ? req.set('Authorization', `Bearer ${token}`) : req;
@@ -98,6 +119,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     const r = await register().expect(200);
     const cookie = cookieOf(r);
     const header = r.headers['set-cookie'][0];
+    expect(header.includes('Domain=')).toBe(false);
     expect(header.startsWith('member.sid=s%3A')).toBe(true);
     for (const attr of ['HttpOnly', 'SameSite=Lax', 'Path=/'])
       expect(header.includes(attr)).toBe(true);
@@ -126,6 +148,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     await refresh(cookie + 'x').expect(401);
     await request(app.getHttpServer())
       .post('/api/auth/refresh')
+      .set(csrf)
       .auth(accessToken, { type: 'bearer' })
       .expect(401);
     const result = await me(accessToken).expect(200);
@@ -173,6 +196,13 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       .auth(expired, { type: 'bearer' })
       .expect(200);
     expect(result.headers['set-cookie'][0]).toMatch(/^member.sid=;/);
+    for (const attr of [
+      'Path=/',
+      'HttpOnly',
+      'SameSite=Lax',
+      'Expires=Thu, 01 Jan 1970',
+    ])
+      expect(result.headers['set-cookie'][0].includes(attr)).toBe(true);
     await logout(cookie).expect(200);
     await me(accessToken).expect(401);
     await me(renewed.body.data.accessToken).expect(401);
@@ -183,6 +213,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     const r = await register().expect(200);
     const login = await request(app.getHttpServer())
       .post('/api/auth/login')
+      .set(csrf)
       .send({ loginId: body.loginId, password })
       .expect(200);
     expect(cookieOf(login) === cookieOf(r)).toBe(false);
@@ -209,6 +240,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
           .expect(200);
         latest = await request(app.getHttpServer())
           .post('/api/auth/login')
+          .set(csrf)
           .send({ loginId: body.loginId, password: nextPassword })
           .expect(200);
         return replace(...args);
@@ -216,6 +248,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     try {
       const stale = await request(app.getHttpServer())
         .post('/api/auth/login')
+        .set(csrf)
         .send({ loginId: body.loginId, password })
         .expect(401);
       expect(stale.headers['set-cookie']).toBeUndefined();
@@ -230,7 +263,10 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     await register().expect(200);
     const browser = request.agent(app.getHttpServer());
     const login = () =>
-      browser.post('/api/auth/login').send({ loginId: body.loginId, password });
+      browser
+        .post('/api/auth/login')
+        .set(csrf)
+        .send({ loginId: body.loginId, password });
     const crypto = app.get(AuthCryptoService);
     const issue = crypto.issue.bind(crypto);
     let latest!: request.Response;
@@ -243,7 +279,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       });
     try {
       const stale = await login();
-      const restored = await browser.post('/api/auth/refresh');
+      const restored = await browser.post('/api/auth/refresh').set(csrf);
       expect([
         stale.status,
         Boolean(stale.headers['set-cookie']),
@@ -419,6 +455,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       try {
         const response = await request(app.getHttpServer())
           .post('/api/auth/login')
+          .set(csrf)
           .send({ loginId: body.loginId, password })
           .expect(503);
         expect(response.body).toEqual({
@@ -445,6 +482,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     try {
       await request(app.getHttpServer())
         .post('/api/auth/login')
+        .set(csrf)
         .send({ loginId: body.loginId, password })
         .expect(429)
         .expect({
@@ -485,6 +523,85 @@ describe('Separated auth/users APIs and refresh sessions', () => {
         spy.mockRestore();
       }
     }
+  });
+
+  it('limits concurrent failures before password verification, independently of login IP', async () => {
+    await register().expect(200);
+    const login = (loginId: string, password: string) =>
+      request(app.getHttpServer())
+        .post('/api/auth/login')
+        .set(csrf)
+        .send({ loginId, password });
+    const spy = jest.spyOn(app.get(AuthCryptoService), 'matches');
+    try {
+      for (const id of [body.loginId, 'absent@example.com']) {
+        const responses = await Promise.all(
+          Array.from({ length: 7 }, () => login(id, 'wrong')),
+        );
+        expect(responses.filter((r) => r.status === 401)).toHaveLength(5);
+        expect(responses.filter((r) => r.status === 429)).toHaveLength(2);
+        const limited = await login(id, password).expect(429);
+        expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+        expect(limited.body).toEqual({
+          status: 429,
+          data: null,
+          error: {
+            code: 'TOO_MANY_REQUESTS',
+            message: '요청 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요.',
+          },
+        });
+      }
+      expect(spy).toHaveBeenCalledTimes(5);
+      for (let i = 0; i < 4; i++)
+        await login(i + '@example.com', 'wrong').expect(401);
+      await login('another@example.com', 'wrong')
+        .expect(429)
+        .expect('Retry-After', /^\d+$/);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('refunds successful checks and limits password changes by actor across logins', async () => {
+    const first = (await register()).body.data;
+    const second = (await register('other@example.com')).body.data;
+    const change = (user: typeof first) =>
+      request(app.getHttpServer())
+        .put('/api/users/' + user.userId)
+        .auth(user.accessToken, { type: 'bearer' })
+        .send({ password });
+    let current = first;
+    for (let i = 0; i < 5; i++) {
+      await change(current).expect(200);
+      current = (
+        await request(app.getHttpServer())
+          .post('/api/auth/login')
+          .set(csrf)
+          .send({ loginId: body.loginId, password })
+          .expect(200)
+      ).body.data;
+    }
+    await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .set(csrf)
+      .send({ loginId: body.loginId, password: 'wrong' })
+      .expect(401);
+    await change(current).expect(429);
+    await me(current.accessToken).expect(200);
+    await change(second).expect(200);
+  });
+
+  it('separates invalid refresh IPs, active sessions and Bearer reads', async () => {
+    const first = await register().expect(200);
+    const second = await register('other@example.com').expect(200);
+    for (let i = 0; i < 30; i++)
+      await refresh('member.sid=bad' + i).expect(401);
+    await refresh('member.sid=bad').expect(429);
+    for (let i = 0; i < 30; i++) await refresh(cookieOf(first)).expect(200);
+    await refresh(cookieOf(first)).expect(429);
+    await refresh(cookieOf(second)).expect(200);
+    await me(first.body.data.accessToken).expect(200);
+    await logout(cookieOf(first)).expect(200);
   });
 
   it('old auth/user routes are absent', async () => {

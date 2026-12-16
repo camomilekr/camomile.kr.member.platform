@@ -5,6 +5,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { BaseExceptionFilter, HttpAdapterHost } from '@nestjs/core';
+import { RateLimitException } from '../session/rate-limit.service';
 import type { Request, Response } from 'express';
 
 // Distinguish connectivity failures from failed queries and application errors.
@@ -52,6 +53,11 @@ export class ApiResponseFilter extends BaseExceptionFilter {
       exception = new ServiceUnavailableException(
         '인증 저장소에 연결할 수 없습니다.',
       );
+    if (exception instanceof RateLimitException)
+      host
+        .switchToHttp()
+        .getResponse<Response>()
+        .setHeader('Retry-After', exception.retryAfter);
     const status =
       exception instanceof HttpException ? exception.getStatus() : 500;
     const codes: Record<number, string> = {

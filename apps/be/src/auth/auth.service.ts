@@ -1,4 +1,6 @@
+import type { ActiveSession } from '../session/session-data';
 import type { Request, Response } from 'express';
+import { RateLimitService } from '../session/rate-limit.service';
 import { SessionService } from '../session/session.service';
 import {
   BadRequestException,
@@ -20,6 +22,7 @@ export class AuthService {
     private readonly users: UserRepository,
     private readonly crypto: AuthCryptoService,
     private readonly identity: IdentityService,
+    private readonly rates: RateLimitService,
     private readonly sessions: SessionService,
   ) {}
   async register(body: RegisterDto, response: Response) {
@@ -50,13 +53,27 @@ export class AuthService {
     }
   }
 
+  private async verifyLogin(body: LoginDto) {
+    // Reserve before Argon2 so parallel attempts cannot all pass a separate check.
+    const release = await this.rates.reserveLogin(body.loginId);
+    let failed = false;
+    try {
+      const credentials = await this.users.findCredentials(body.loginId);
+      if (
+        !credentials ||
+        !(await this.crypto.matches(body.password, credentials.password))
+      ) {
+        failed = true;
+        throw new UnauthorizedException('로그인 정보가 잘못되었습니다.');
+      }
+      return credentials;
+    } finally {
+      if (!failed) await release();
+    }
+  }
+
   async login(body: LoginDto, response: Response) {
-    const credentials = await this.users.findCredentials(body.loginId);
-    if (
-      !credentials ||
-      !(await this.crypto.matches(body.password, credentials.password))
-    )
-      throw new UnauthorizedException('로그인 정보가 잘못되었습니다.');
+    const credentials = await this.verifyLogin(body);
     // Recheck the verified hash under lock before updating lastLoginAt.
     const { authenticated, previousHash } = await this.users.transaction(
       async (manager) => {
@@ -89,7 +106,15 @@ export class AuthService {
   }
 
   async refresh(request: Request) {
-    const session = await this.sessions.fromCookie(request);
+    let session: ActiveSession;
+    try {
+      session = await this.sessions.fromCookie(request);
+    } catch (error) {
+      if (error instanceof UnauthorizedException)
+        await this.rates.consume('INVALID_REFRESH', request.ip);
+      throw error;
+    }
+    await this.rates.consume('REFRESH', session.sessionHash);
     if (!(await this.users.findById(session.userId)))
       throw new UnauthorizedException('권한이 없습니다.');
     return this.crypto.issue(session);

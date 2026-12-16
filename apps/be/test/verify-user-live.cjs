@@ -82,6 +82,7 @@ async function main() {
     bufferLogs: true,
     forceCloseConnections: false,
   });
+  require('../dist/config/browser-policy').configureCors(app);
   app.useLogger(app.get(Logger));
   app.useGlobalInterceptors(new LoggerErrorInterceptor());
   app.enableShutdownHooks(['SIGINT', 'SIGTERM']);
@@ -96,6 +97,19 @@ async function main() {
   let fatal;
   let cleanup;
   const redis = app.get(SessionRedisService);
+  // Scope only this runner's counters. Restore normal keys for --keep-running.
+  const rateKeys = new Set();
+  const { consume, release } = redis;
+  redis.consume = (key, ...args) => {
+    rateKeys.add(redis.ratePrefix + runId + ':' + key);
+    return consume.call(redis, runId + ':' + key, ...args);
+  };
+  redis.release = (key, ticket) =>
+    release.call(redis, runId + ':' + key, ticket);
+  async function clearRates() {
+    if (rateKeys.size) await redis.client.del([...rateKeys]);
+    rateKeys.clear();
+  }
   let metadata;
   await app.listen(port, '127.0.0.1');
   console.log(`LIVE_SERVER_READY ${origin}`);
@@ -104,7 +118,9 @@ async function main() {
     const response = await fetch(origin + path, {
       method,
       headers: {
-        'Content-Type': 'application/json',
+        Origin: config.get('browserPolicy').app,
+        'X-Requested-With': 'XMLHttpRequest',
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(cookie ? { Cookie: cookie } : {}),
         ...(token !== undefined ? { Authorization: token } : {}),
       },
@@ -117,6 +133,7 @@ async function main() {
     return {
       status: response.status,
       body: json,
+      retryAfter: Number(response.headers.get('retry-after')),
       cookie: cookieHeader?.split(';')[0],
     };
   }
@@ -148,6 +165,7 @@ async function main() {
   }
   async function test(name, work) {
     try {
+      await clearRates();
       const response = await work();
       results.push({
         name,
@@ -267,6 +285,28 @@ async function main() {
     };
     assert.equal(metadata.tables.length, 1);
     assert.ok(metadata.tables.every((row) => row.rowsecurity));
+    await test('CSRF / 403 / untrusted origin cannot refresh', async () => {
+      const response = await fetch(origin + '/api/auth/refresh', {
+        method: 'POST',
+        headers: { Origin: 'null', 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      assert.equal(response.status, 403);
+      assert.equal((await response.json()).error.code, 'FORBIDDEN');
+      return response;
+    });
+    const policy = config.get('ratePolicy').REGISTER;
+    if (policy.limit <= 30)
+      await test('register / 429 / shared IP budget and Retry-After', async () => {
+        for (let i = 0; i < policy.limit; i++)
+          await register({}, 400, messages.bad);
+        const response = await http('/api/auth/register', {});
+        assert.equal(response.status, 429);
+        assert.equal(response.body.error.code, 'TOO_MANY_REQUESTS');
+        assert.ok(
+          response.retryAfter > 0 && response.retryAfter <= policy.seconds,
+        );
+        return response;
+      });
     const aBody = fixture('member-a');
     const bBody = fixture('member-b');
     const adminBody = fixture('admin');
@@ -851,6 +891,8 @@ async function main() {
     fatal = failure(error);
   } finally {
     try {
+      Object.assign(redis, { consume, release });
+      await clearRates();
       const ids = [...emails];
       const rows = await db.query(
         'SELECT user_id FROM users WHERE login_id=ANY($1)',

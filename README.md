@@ -183,9 +183,14 @@ TypeORM으로 Supabase PostgreSQL에 연결하며 스키마 자동 동기화는 
 실행 전 JWT·세션 환경 변수 설정 및 명시적인 마이그레이션 적용이 필요합니다. [사용자 API 안내](apps/be/README.md#인증-및-사용자-api)를 참고하세요.
 Docker·Kubernetes 배포 설정은 구현하지 않았습니다.
 
+[Frontend 연동 가이드](apps/be/docs/frontend-integration.md)에서 9개 API의 요청·응답, 인증 복구 및 프록시 예시를 확인하세요.
+화면은 `/api` 상대경로를 사용합니다. Vite·Nginx·Ingress는 경로를 유지하며 실제 설정은 별도 작업입니다.
+BE의 `APP_ORIGIN`은 개발 기본 `http://127.0.0.1:5173`, production 필수입니다. `CORS_ALLOWED_ORIGINS`는 기본 비활성입니다.
+가입·로그인·갱신·로그아웃에는 신뢰된 Origin과 `X-Requested-With: XMLHttpRequest`가 필요합니다. [Redis 요청 제한](apps/be/README.md#브라우저-보호와-요청-제한) 초과 시 429와 Retry-After(초)를 받습니다.
+
 인증은 사용자당 하나의 Redis 세션(30일 고정)과 메모리에 보관하는 JWT Access Token(최대 15분)을 사용합니다.
 브라우저 새로고침 후에는 HttpOnly 쿠키로 `POST /api/auth/refresh`를 호출하고 받은 Bearer 토큰으로 `GET /api/auth/me`를 조회합니다.
-`PUT /api/auth/logout`은 쿠키만 사용합니다. 비밀번호·실제 권한 변경 및 탈퇴 시 대상 세션을 폐기합니다.
+`PUT /api/auth/logout`은 쿠키로 인증합니다. 비밀번호·실제 권한 변경 및 탈퇴 시 대상 세션을 폐기합니다.
 기존 DB 토큰과 세션 테이블을 제거하므로 [마이그레이션 안내](apps/be/README.md#환경-설정-및-마이그레이션)와 [인증 흐름](apps/be/README.md#브라우저-인증-흐름)을 먼저 확인하세요.
 
 접속 문자열, TLS 인증서와 연결 풀 설정은 [BE README](apps/be/README.md)의 DB 설정을 참고하세요.

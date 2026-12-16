@@ -1,0 +1,218 @@
+import { ratePolicy } from '../src/config/rate-policy';
+import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
+import { type INestApplication } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { browserPolicy, configureCors } from '../src/config/browser-policy';
+import { SessionRedisService } from '../src/session/session-redis.service';
+import { createSessionStoreStub } from './session-store.stub';
+
+process.env.LOG_LEVEL = 'silent';
+const origin = 'https://app.example.com';
+const extra = 'https://other.example.com';
+const csrf = { Origin: origin, 'X-Requested-With': 'XMLHttpRequest' };
+
+async function create(
+  config: Record<string, unknown> = { APP_ORIGIN: origin },
+  hops = 0,
+) {
+  const module = await Test.createTestingModule({ imports: [AppModule] })
+    .overrideProvider(DataSource)
+    .useValue({ isInitialized: false, manager: {} })
+    .overrideProvider(SessionRedisService)
+    .useValue(createSessionStoreStub())
+    .overrideProvider(ConfigService)
+    .useValue(
+      new ConfigService({
+        browserPolicy: browserPolicy(config),
+        ratePolicy: ratePolicy({}),
+        TRUST_PROXY_HOPS: String(hops),
+      }),
+    )
+    .compile();
+  const app = module.createNestApplication();
+  const enable = jest.spyOn(app, 'enableCors');
+  configureCors(app);
+  await app.init();
+  return { app, enable };
+}
+
+describe('Browser security', () => {
+  let app: INestApplication;
+  afterEach(async () => {
+    await app?.close();
+  });
+  it('accepts the FE origin with development defaults and CORS disabled', async () => {
+    const server = await create({ NODE_ENV: 'development' });
+    app = server.app;
+    expect(server.enable).not.toHaveBeenCalled();
+    const logout = (from: string) =>
+      request(app.getHttpServer())
+        .put('/api/auth/logout')
+        .set('Origin', from)
+        .set('X-Requested-With', 'XMLHttpRequest');
+    await logout('http://127.0.0.1:5173').expect(200);
+    await logout('http://localhost:5173').expect(403);
+  });
+
+  it.each([undefined, ''])(
+    'keeps CSRF active without CORS (%p)',
+    async (value) => {
+      const server = await create({
+        APP_ORIGIN: origin,
+        CORS_ALLOWED_ORIGINS: value,
+      });
+      app = server.app;
+      expect(server.enable).not.toHaveBeenCalled();
+      const client = request(app.getHttpServer());
+      const response = await client
+        .put('/api/auth/logout')
+        .set(csrf)
+        .set('Host', 'internal:3000')
+        .expect(200);
+      expect(response.headers['access-control-allow-origin']).toBeUndefined();
+      await client
+        .put('/api/auth/logout')
+        .set(csrf)
+        .set('Origin', extra)
+        .expect(403);
+    },
+  );
+  it('limits preflight and credentialed requests to configured origins', async () => {
+    ({ app } = await create({
+      APP_ORIGIN: origin,
+      CORS_ALLOWED_ORIGINS: ' ' + extra + ', https://second.example.com ',
+    }));
+    const client = request(app.getHttpServer());
+    for (const allowed of [extra, 'https://second.example.com']) {
+      const preflight = await client
+        .options('/api/auth/logout')
+        .set('Origin', allowed)
+        .set('Access-Control-Request-Method', 'PUT')
+        .set(
+          'Access-Control-Request-Headers',
+          'x-requested-with,content-type,authorization',
+        )
+        .expect(204);
+      expect(preflight.headers['access-control-allow-origin']).toBe(allowed);
+      expect(preflight.headers['access-control-allow-credentials']).toBe(
+        'true',
+      );
+      expect(preflight.headers['access-control-allow-methods']).toContain(
+        'PUT',
+      );
+      expect(preflight.headers['access-control-allow-headers']).toContain(
+        'X-Requested-With',
+      );
+      const actual = await client
+        .put('/api/auth/logout')
+        .set(csrf)
+        .set('Origin', allowed)
+        .expect(200);
+      expect(actual.headers['access-control-expose-headers']).toContain(
+        'Retry-After',
+      );
+      expect(actual.headers['access-control-allow-origin']).toBe(allowed);
+    }
+    for (const req of [
+      client.options('/api/auth/login'),
+      client.post('/api/auth/login').set(csrf).expect(403),
+    ]) {
+      const response = await req.set('Origin', 'https://denied.example.com');
+      expect(response.headers['access-control-allow-origin']).toBeUndefined();
+    }
+  });
+  it('rejects missing, null and forged origins, missing or wrong headers and simple bodies', async () => {
+    ({ app } = await create());
+    for (const path of ['login', 'register', 'refresh', 'logout']) {
+      const send = () =>
+        request(app.getHttpServer())[path === 'logout' ? 'put' : 'post'](
+          '/api/auth/' + path,
+        );
+      for (const req of [
+        send().set('Origin', origin),
+        send().set('X-Requested-With', 'XMLHttpRequest'),
+        send().set(csrf).set('X-Requested-With', 'wrong'),
+        send().set(csrf).set('Origin', 'null'),
+        send()
+          .set(csrf)
+          .set('Origin', 'https://bad.example.com')
+          .set('Host', 'bad.example.com'),
+        send().set(csrf).type('form').send({ x: 1 }),
+        send().set(csrf).type('text').send('hello'),
+      ]) {
+        const r = await req.expect(403);
+        expect(r.body).toMatchObject({
+          status: 403,
+          data: null,
+          error: { code: 'FORBIDDEN' },
+        });
+      }
+    }
+    await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .set(csrf)
+      .expect(401);
+  });
+  it.each([0, 1])(
+    'uses Express client IP with %i trusted hops',
+    async (hops) => {
+      ({ app } = await create(undefined, hops));
+      const send = (ip: string) =>
+        request(app.getHttpServer())
+          .post('/api/auth/register')
+          .set(csrf)
+          .set('X-Forwarded-For', '203.0.113.1, ' + ip)
+          .send({});
+      for (let i = 0; i < 5; i++) await send('192.0.2.1').expect(400);
+      await send('192.0.2.1').expect(429);
+      await send('192.0.2.2').expect(hops ? 400 : 429);
+    },
+  );
+});
+
+(process.env.AUTH_TEST_REDIS_URL ? it : it.skip)(
+  'shares an atomic IP window across two Nest servers and expires it',
+  async () => {
+    const namespace = 'test-' + crypto.randomUUID();
+    const apps: INestApplication[] = [];
+    const start = async () => {
+      const config = new ConfigService({
+        NODE_ENV: namespace,
+        REDIS_URL: process.env.AUTH_TEST_REDIS_URL,
+        browserPolicy: browserPolicy({ APP_ORIGIN: origin }),
+        ratePolicy: ratePolicy({ RATE_REGISTER_SECONDS: '1' }),
+      });
+      const module = await Test.createTestingModule({ imports: [AppModule] })
+        .overrideProvider(DataSource)
+        .useValue({ isInitialized: false, manager: {} })
+        .overrideProvider(ConfigService)
+        .useValue(config)
+        .compile();
+      const app = module.createNestApplication();
+      apps.push(app);
+      await app.init();
+      return request(app.getHttpServer());
+    };
+    try {
+      const servers = [await start(), await start()];
+      const send = (index: number) =>
+        servers[index % 2].post('/api/auth/register').set(csrf).send({});
+      const responses = await Promise.all(
+        Array.from({ length: 16 }, (_, i) => send(i)),
+      );
+      expect(responses.filter((r) => r.status === 400)).toHaveLength(5);
+      expect(responses.filter((r) => r.status === 429)).toHaveLength(11);
+      await send(0).expect(429).expect('Retry-After', '1');
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      await send(1).expect(400);
+      const redis = apps[0].get(SessionRedisService);
+      await redis.client.close();
+      await send(0).expect(503);
+    } finally {
+      await Promise.all(apps.map((app) => app.close()));
+    }
+  },
+);

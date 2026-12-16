@@ -7,12 +7,13 @@ import { ConfigService } from '@nestjs/config';
 import { HttpAdapterHost } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import { SessionRedisService } from './session-redis.service';
+import { RateLimitService } from './rate-limit.service';
 import { SessionService } from './session.service';
 import { getSessionOptions } from './session.options';
 
 @Module({
-  providers: [SessionRedisService, SessionService],
-  exports: [SessionService],
+  providers: [SessionRedisService, SessionService, RateLimitService],
+  exports: [SessionService, RateLimitService],
 })
 export class SessionModule implements NestModule {
   constructor(

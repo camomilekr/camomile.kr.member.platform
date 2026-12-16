@@ -12,6 +12,10 @@ import { UserRepository } from '../src/user/user.repository';
 import { createTestDatabase } from './helpers/test-database';
 
 process.env.LOG_LEVEL = 'silent';
+const csrf = {
+  Origin: 'http://127.0.0.1:5173',
+  'X-Requested-With': 'XMLHttpRequest',
+};
 
 const member = {
   loginId: 'member@example.com',
@@ -59,10 +63,14 @@ describe('User API with PostgreSQL (e2e)', () => {
     else if (db?.isInitialized) await db.destroy();
   });
   const register = (body = member) =>
-    request(app.getHttpServer()).post('/api/auth/register').send(body);
+    request(app.getHttpServer())
+      .post('/api/auth/register')
+      .set(csrf)
+      .send(body);
   const login = (password = member.password) =>
     request(app.getHttpServer())
       .post('/api/auth/login')
+      .set(csrf)
       .send({ loginId: member.loginId, password });
   const update = (
     id: number | string,
@@ -131,6 +139,7 @@ describe('User API with PostgreSQL (e2e)', () => {
   it('validates login fields, unknown accounts and wrong passwords', async () => {
     await request(app.getHttpServer())
       .post('/api/auth/login')
+      .set(csrf)
       .send({ loginId: member.loginId })
       .expect(400);
     const missing = await login().expect(401);
@@ -177,6 +186,7 @@ describe('User API with PostgreSQL (e2e)', () => {
       .mockImplementationOnce(async (password) => {
         await request(app.getHttpServer())
           .put('/api/auth/logout')
+          .set(csrf)
           .set('Cookie', registered.headers['set-cookie'][0].split(';')[0])
           .expect(200);
         return hash(password);
@@ -260,6 +270,7 @@ describe('User API with PostgreSQL (e2e)', () => {
     const target = await register({ ...member, loginId: 'other@example.com' });
     await request(app.getHttpServer())
       .put('/api/auth/logout')
+      .set(csrf)
       .set('Cookie', target.headers['set-cookie'])
       .expect(200);
     expectPublicProfile(
@@ -332,6 +343,7 @@ describe('User API with PostgreSQL (e2e)', () => {
   it('returns the common error envelope even for malformed JSON', async () => {
     const response = await request(app.getHttpServer())
       .post('/api/auth/login')
+      .set(csrf)
       .set('Content-Type', 'application/json')
       .send('{')
       .expect(400);
