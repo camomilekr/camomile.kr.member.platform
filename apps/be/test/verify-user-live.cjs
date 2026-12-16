@@ -114,6 +114,7 @@ async function main() {
   const jwt = app.get(JwtService);
   const { ConfigService } = require('@nestjs/config');
   const config = app.get(ConfigService);
+  const demoEnabled = config.get('DEMO_MODE_ENABLED');
   if (Number(config.get('DB_POOL_SIZE', 5)) < 2)
     throw new Error('Live tests require two database connections');
   const reportPath = resolve(__dirname, 'reports/user-live.latest.json');
@@ -372,6 +373,34 @@ async function main() {
       'UPDATE users SET role=$1, updated_at=CURRENT_TIMESTAMP WHERE user_id=$2 AND login_id=$3',
       ['ADMIN', admin.userId, admin.loginId],
     );
+
+    for (const mode of ['error', 'delay', 'delay-error']) {
+      await test('dashboard / simulation / ' + mode, async () => {
+        const start = performance.now();
+        const response = await fetch(origin + '/api/dashboard/summary', {
+          headers: {
+            Authorization: bearer(admin),
+            'X-Demo-Mode': mode,
+            'X-Demo-Delay': '100',
+          },
+        });
+        const elapsed = performance.now() - start;
+        const body = await response.json();
+        if (demoEnabled && mode !== 'error') assert.ok(elapsed >= 99);
+        if (demoEnabled && mode !== 'delay') {
+          assert.equal(response.status, 500);
+          assert.deepEqual(body, {
+            status: 500,
+            data: null,
+            error: { code: codes[500], message: messages.internal },
+          });
+        } else {
+          assert.equal(response.status, 200);
+          assert.ok(body.data.totalUsers >= 3);
+        }
+        return response;
+      });
+    }
 
     for (const path of [
       'summary',
@@ -1460,8 +1489,9 @@ async function main() {
       completedAt: new Date().toISOString(),
       origin,
       database: 'configured development PostgreSQL (real connection)',
+      demoEnabled,
       failure500Method:
-        'Temporary repository.save failure injection in this process only; restored after each case',
+        'Temporary repository.save failure injection restored after each case, plus Dashboard headers when demoEnabled',
       metadata,
       total: results.length,
       passed: results.filter((r) => r.passed).length,
