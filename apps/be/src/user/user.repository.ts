@@ -8,11 +8,22 @@ export class UserRepository {
   transaction<T>(work: (manager: EntityManager) => Promise<T>) {
     return this.dataSource.transaction(work);
   }
-  findByLoginId(manager: EntityManager, loginId: string, withDeleted = false) {
+  findByLoginId(manager: EntityManager, loginId: string) {
     return manager.findOne(User, {
       where: { loginId },
-      withDeleted,
       lock: { mode: 'pessimistic_write' },
+    });
+  }
+  findByIdForUpdate(manager: EntityManager, userId: number) {
+    return manager.findOne(User, {
+      where: { userId },
+      lock: { mode: 'pessimistic_write' },
+    });
+  }
+  existsIncludingDeleted(loginId: string) {
+    return this.dataSource.manager.exists(User, {
+      where: { loginId },
+      withDeleted: true,
     });
   }
   findCredentials(loginId: string) {

@@ -1,3 +1,4 @@
+import { verificationPolicy } from './verification-policy';
 import { ratePolicy } from './rate-policy';
 import { browserPolicy } from './browser-policy';
 import { resolve } from 'node:path';
@@ -14,6 +15,8 @@ export interface EnvironmentVariables {
   browserPolicy: ReturnType<typeof browserPolicy>;
   ratePolicy: ReturnType<typeof ratePolicy>;
   JWT_SECRET: string;
+  VERIFICATION_SECRET: string;
+  verificationPolicy: ReturnType<typeof verificationPolicy>;
   BREVO_API_KEY?: string;
   MAIL_FROM_EMAIL?: string;
   MAIL_FROM_NAME?: string;
@@ -51,11 +54,25 @@ export function validateEnvironment(config: Record<string, unknown>) {
     throw new Error('PORT must be an integer between 1 and 65535');
   }
 
+  const browser = browserPolicy(config);
+  const secret = config.VERIFICATION_SECRET;
+  if (secret !== undefined || environment === 'production') {
+    if (
+      typeof secret !== 'string' ||
+      Buffer.byteLength(secret.trim()) < 32 ||
+      /[\r\n]/.test(secret) ||
+      secret === config.JWT_SECRET ||
+      secret === config.SESSION_SECRET
+    )
+      throw new Error(
+        'VERIFICATION_SECRET must be an independent secret of at least 32 bytes',
+      );
+  }
   const mailKeys = ['BREVO_API_KEY', 'MAIL_FROM_EMAIL', 'MAIL_FROM_NAME'];
   const mailConfigured = mailKeys.some(
     (key) => config[key] !== undefined && config[key] !== '',
   );
-  if (mailConfigured) {
+  if (mailConfigured || environment === 'production') {
     for (const key of mailKeys) {
       const value = config[key];
       if (typeof value !== 'string' || !value.trim() || /[\r\n]/.test(value))
@@ -67,7 +84,8 @@ export function validateEnvironment(config: Record<string, unknown>) {
 
   return {
     ...config,
-    browserPolicy: browserPolicy(config),
+    browserPolicy: browser,
+    verificationPolicy: verificationPolicy(config),
     ratePolicy: ratePolicy(config),
     NODE_ENV: environment,
     PORT: port,

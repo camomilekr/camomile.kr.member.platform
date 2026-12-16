@@ -256,22 +256,24 @@ Kubernetes 클러스터에서의 Pod 종료·트래픽 제외는 검증하지 �
 
 ## 인증 및 사용자 API
 
-`AuthModule`은 `src/auth/`의 회원가입·로그인·로그아웃·토큰 갱신·본인 조회를 담당합니다.
+`AuthModule`은 `src/auth/`의 회원가입·로그인·이메일 활성화·로그아웃·토큰 갱신·본인 조회를 담당합니다.
 `UserModule`은 `src/user/`의 사용자 목록·단건 조회·수정·삭제를 담당합니다.
 공통 인증 검증은 `IdentityModule`, 영속성은 `UserDataModule`로 공유하여 순환 의존성을 만들지 않습니다.
 기존 `/api/user/*` 경로는 제공하지 않습니다.
 
-| 메서드 | 경로                         | 인증               | 설명                                               |
-| ------ | ---------------------------- | ------------------ | -------------------------------------------------- |
-| POST   | `/api/auth/register`         | 없음               | MEMBER 회원가입, 토큰과 세션 쿠키 발급             |
-| POST   | `/api/auth/login`            | 없음               | 로그인, accessToken 및 세션 쿠키 교체              |
-| PUT    | `/api/auth/logout`           | member.sid 쿠키    | 세션 폐기 및 쿠키 삭제                             |
-| GET    | `/api/auth/me`               | Bearer accessToken | 현재 사용자 공개 프로필 조회                       |
-| POST   | `/api/auth/refresh`          | member.sid 쿠키    | 기존 세션으로 Access Token 발급                    |
-| GET    | `/api/users?page=1&limit=20` | Bearer accessToken | 로그인한 모든 사용자가 목록 조회 가능              |
-| GET    | `/api/users/:userId`         | Bearer accessToken | 로그인한 모든 사용자가 단건 조회 가능              |
-| PUT    | `/api/users/:userId`         | Bearer accessToken | MEMBER 본인 수정, ADMIN 다른 사용자·role 수정 가능 |
-| DELETE | `/api/users/:userId`         | Bearer accessToken | MEMBER 본인 삭제, ADMIN 다른 사용자 삭제 가능      |
+| 메서드 | 경로                         | 인증                      | 설명                                          |
+| ------ | ---------------------------- | ------------------------- | --------------------------------------------- |
+| POST   | `/api/auth/register`         | 없음                      | MEMBER 회원가입, 이메일 인증 대기             |
+| POST   | `/api/auth/login`            | 없음                      | 상태별 인증 재개, 로그인 또는 정지 안내       |
+| POST   | `/api/auth/activate`         | 인증 요청 ID와 6자리 번호 | ACTIVE 전환 및 로그인                         |
+| POST   | `/api/verification/resend`   | 인증 요청 ID              | 유효한 요청 교체 및 재발송                    |
+| PUT    | `/api/auth/logout`           | member.sid 쿠키           | 세션 폐기 및 쿠키 삭제                        |
+| GET    | `/api/auth/me`               | Bearer accessToken        | 현재 사용자 공개 프로필 조회                  |
+| POST   | `/api/auth/refresh`          | member.sid 쿠키           | 기존 세션으로 Access Token 발급               |
+| GET    | `/api/users?page=1&limit=20` | Bearer accessToken        | MEMBER는 ACTIVE만, ADMIN은 전체 상태          |
+| GET    | `/api/users/:userId`         | Bearer accessToken        | 목록과 같은 조건, 숨긴 회원은 404             |
+| PUT    | `/api/users/:userId`         | Bearer accessToken        | MEMBER 본인 수정, ADMIN은 role·상태 변경 가능 |
+| DELETE | `/api/users/:userId`         | Bearer accessToken        | MEMBER 본인 삭제, ADMIN 다른 사용자 삭제 가능 |
 
 정상 응답은 `{ status: 200, data: ..., error: null }`, 오류 응답은
 `{ status: HTTP상태, data: null, error: { code, message } }`입니다.
@@ -285,17 +287,21 @@ Kubernetes 클러스터에서의 Pod 종료·트래픽 제외는 검증하지 �
 - `APP_ORIGIN`은 브라우저가 보는 외부 Origin입니다. 개발·테스트 기본값은 `http://127.0.0.1:5173`이고 production은 명시해야 합니다(예시 `https://example.com`). 요청의 Host 또는 전달된 Host로 신뢰 대상을 결정하지 않습니다.
 - `CORS_ALLOWED_ORIGINS`는 미설정·빈 값이면 꺼집니다. 그 외에는 쉼표로 구분한 정확한 Origin만 허용합니다. 예시 `http://127.0.0.1:5173,http://127.0.0.1:4173`. 두 설정 모두 브라우저가 직렬화한 HTTP(S) Origin을 사용하세요. 앞뒤 공백은 제거하며 끝 슬래시, 경로, 기본 포트 명시, 자격 증명, wildcard, 빈 목록 항목 등은 시작 시 거부합니다.
 - CORS를 켜면 credentials와 OPTIONS 사전 요청을 지원합니다. GET·POST·PUT·DELETE·OPTIONS 및 Content-Type, Authorization, X-Requested-With를 허용하고 Retry-After를 노출합니다. CORS 미허용 출처에는 읽기 권한을 부여하지 않습니다.
-- 가입·로그인·갱신·로그아웃은 CORS와 무관하게 APP_ORIGIN 또는 CORS 목록에 있는 Origin과 `X-Requested-With: XMLHttpRequest`가 필수입니다. 추가 출처에도 같은 CSRF 신뢰를 부여하므로 관리하는 화면만 등록하세요. Origin 누락·null·불일치, 헤더 오류, JSON이 아닌 본문은 403입니다. JSON 파싱 실패는 가드 실행 전에 400이 될 수 있습니다. 로그인·가입은 JSON으로 보내고 갱신·로그아웃은 본문 없이 호출하세요.
+- 가입·로그인·활성화·재발송·갱신·로그아웃은 CORS와 무관하게 APP_ORIGIN 또는 CORS 목록에 있는 Origin과 `X-Requested-With: XMLHttpRequest`가 필수입니다. 추가 출처에도 같은 CSRF 신뢰를 부여하므로 관리하는 화면만 등록하세요. Origin 누락·null·불일치, 헤더 오류, JSON이 아닌 본문은 403입니다. JSON 파싱 실패는 가드 실행 전에 400이 될 수 있습니다. 로그인·가입·활성화·재발송은 JSON으로 보내고 갱신·로그아웃은 본문 없이 호출하세요.
 - `TRUST_PROXY_HOPS`는 0~10입니다. 기본 0에서는 소켓 IP와 실제 연결 프로토콜을 사용합니다. 단일 Nginx TLS 종료 시 BE 직접 접근을 막고 1을 지정합니다. 외부 경계에서 X-Forwarded-For를 실제 접속 IP로, X-Forwarded-Proto를 외부 프로토콜로, Host와 X-Forwarded-Host를 검증된 호스트로 덮어씁니다. Ingress/Gateway 뒤에서도 홉 수를 고정하고 우회 경로를 차단하세요. Express의 req.ip는 가까운 프록시부터 신뢰한 뒤 첫 비신뢰 IP를 선택합니다. 홉 수만으로 프록시의 신원은 확인되지 않습니다. production 쿠키에는 전달 헤더와 무관하게 Secure가 붙습니다.
 
-| 한도 변수            | 대상                           | 기본 횟수 | 기간(초) |
-| -------------------- | ------------------------------ | --------: | -------: |
-| RATE_REGISTER        | 가입 IP                        |         5 |      600 |
-| RATE_LOGIN           | 로그인 IP                      |        20 |       60 |
-| RATE_FAILURE         | 로그인 실패 loginId            |         5 |      600 |
-| RATE_REFRESH         | 활성 세션                      |        30 |       60 |
-| RATE_INVALID_REFRESH | 쿠키 없음·위조·세션 만료 등 IP |        30 |       60 |
-| RATE_PASSWORD        | 비밀번호 변경 요청자 userId    |         5 |      600 |
+| 한도 변수                 | 대상                           | 기본 횟수 | 기간(초) |
+| ------------------------- | ------------------------------ | --------: | -------: |
+| RATE_REGISTER             | 가입 IP                        |         5 |      600 |
+| RATE_LOGIN                | 로그인 IP                      |        20 |       60 |
+| RATE_FAILURE              | 로그인 실패 loginId            |         5 |      600 |
+| RATE_REFRESH              | 활성 세션                      |        30 |       60 |
+| RATE_INVALID_REFRESH      | 쿠키 없음·위조·세션 만료 등 IP |        30 |       60 |
+| RATE_PASSWORD             | 비밀번호 변경 요청자 userId    |         5 |      600 |
+| RATE_VERIFICATION_SEND    | 정규화한 이메일 및 목적        |         5 |      600 |
+| RATE_VERIFICATION_RESEND  | 재발송 IP                      |        10 |      600 |
+| RATE_VERIFICATION_VERIFY  | 인증번호 검증 IP               |        30 |      600 |
+| RATE_VERIFICATION_FAILURE | 회원 및 목적별 누적 검증 실패  |        10 |      600 |
 
 각 변수에 `_SECONDS`를 붙여 기간을 조정합니다(예시 `RATE_LOGIN_SECONDS=60`). 횟수와 기간은 1~86400의 정수입니다. 모든 인스턴스에 같은 설정을 적용합니다.
 Redis 키는 `member-platform:<NODE_ENV>:rate:<종류>:<HMAC-SHA256>`이며 SESSION_SECRET을 사용하고 식별자 원문은 넣지 않습니다. 기존 Redis 연결에서 Lua로 첫 요청부터 고정 TTL을 부여합니다. 초과 시 429와 남은 초를 올림한 Retry-After를 반환하고 만료를 연장하지 않습니다. 제한 저장소 장애는 503입니다.
@@ -324,7 +330,7 @@ memoryCost 19456 KiB, timeCost 2, parallelism 1, hashLength 32바이트로 생�
 
 ### 회원 응답과 오류 처리
 
-`GET /api/users`의 각 항목, `GET /api/users/:userId`와 `PUT /api/users/:userId`의 `data`는 아래 8개 필드만 반환합니다.
+`GET /api/users`의 각 항목, `GET /api/users/:userId`와 `PUT /api/users/:userId`의 `data`는 아래 9개 필드만 반환합니다.
 관리자가 다른 회원을 수정할 때도 동일합니다. 비밀번호 변경일·마지막 로그인 시각·토큰·세션 정보는 포함하지 않습니다.
 
 ```http
@@ -344,6 +350,7 @@ Content-Type: application/json
     "name": "김회원",
     "phone": "01012345678",
     "role": "MEMBER",
+    "status": "ACTIVE",
     "createdAt": "2026-12-15T00:00:00.000Z",
     "updatedAt": "2026-12-16T00:00:00.000Z",
     "deletedAt": null
@@ -389,9 +396,33 @@ MEMBER가 타인의 정보를 수정·삭제하거나 본인 요청에 role을 �
 허용하지 않은 본문 필드, 빈 값, 잘못된 이메일·전화번호·role도 400으로 거부합니다.
 
 Bearer 인증은 JWT의 HS256 서명, issuer·audience(`member-platform`), type(`access`), 만료를 검증합니다.
-이어 Redis의 활성 레코드와 JWT의 `userId`·`sessionHash` 및 세션 기한을 확인하고 PostgreSQL에서 삭제 여부와 최신 role을 조회합니다.
+이어 Redis의 활성 레코드와 JWT의 `userId`·`sessionHash` 및 세션 기한을 확인하고 PostgreSQL에서 삭제 여부와 ACTIVE 상태, 최신 role을 조회합니다.
 프로필 수정은 세션에 영향을 주지 않습니다. 비밀번호를 변경하면 `passwordChangedAt`을 갱신합니다.
-비밀번호 변경·실제 role 변경·탈퇴 시 대상 회원의 기존 쿠키와 JWT를 모두 무효화합니다. 다른 회원을 수정한 ADMIN의 세션은 유지됩니다.
+비밀번호 변경·실제 role 또는 상태 변경·탈퇴 시 대상 회원의 기존 쿠키와 JWT를 모두 무효화합니다. 다른 회원을 수정한 ADMIN의 세션은 유지됩니다.
+
+### 이메일 인증 및 회원 상태
+
+`VerificationModule`은 회원 활성화(ACCOUNT_ACTIVATION)만 처리합니다. 요청과 응답 예시는 [FE 계약](docs/frontend-integration.md)을 참고하세요.
+이메일은 `trim().toLowerCase()` 후 저장·조회·중복 검사·발송·요청 제한에 사용합니다. 점이나 +alias는 보존합니다.
+공개 가입은 status를 받지 않으며 CREATED 회원을 생성합니다. 중복은 상태와 무관하게 409입니다. 비밀번호가 맞는 CREATED 로그인은 유효한 요청을 재사용합니다.
+인증 대기 중에는 lastLoginAt을 갱신하지 않고 쿠키와 JWT도 발급하지 않습니다. PAUSED는 올바른 비밀번호 확인 후 403 ACCOUNT_PAUSED입니다.
+ADMIN은 `PUT /api/users/:userId`로 ACTIVE ↔ PAUSED만 전환합니다. 본인 정지·MEMBER의 status 지정은 403, CREATED 전환은 409 INVALID_STATUS_TRANSITION입니다.
+회원 상태 변경·비밀번호 변경·탈퇴 시 해당 회원의 세션과 남은 인증 요청을 폐기합니다. passwordChangedAt은 변경 이력 전용입니다.
+
+| 설정                        | 기본값 | 의미                                                  |
+| --------------------------- | ------ | ----------------------------------------------------- |
+| VERIFICATION_SECRET         | 필수   | JWT 및 세션과 별도로 생성한 32바이트 이상 HMAC 비밀값 |
+| VERIFICATION_TTL_SECONDS    | 3600   | 인증번호와 요청의 유효기간                            |
+| VERIFICATION_RESEND_SECONDS | 60     | 발송 대기시간. 유효기간보다 짧아야 합니다.            |
+| VERIFICATION_MAX_ATTEMPTS   | 5      | 요청별 최대 실패 횟수                                 |
+
+기존 Redis 연결에서 `member-platform:<NODE_ENV>:verification:` 아래 `current:ACCOUNT_ACTIVATION:<userId>`와 `request:<verificationId>`에 같은 절대 만료를 설정합니다.
+숫자 6자리 원문은 메일에만 사용합니다. 사용자·목적·요청별 HMAC과 발급 당시 자격 증명에 대한 별도 HMAC을 기록합니다. 메일에는 요청 ID를 넣지 않습니다.
+Lua로 재발송 시 요청과 번호를 교체하고, 검증 시 오답 횟수 갱신 또는 일회성 소비를 처리합니다. 번호를 바꿔도 누적 제한은 유지됩니다.
+인증 성공 후 회원 행을 잠그고 CREATED 및 발급 당시 자격 증명을 다시 확인합니다. 커밋 후 조건부 세션 교체와 쿠키 발급을 진행합니다.
+실패 1~4회는 400 INVALID_VERIFICATION_CODE, 5회째·만료·교체·소비된 요청은 400 VERIFICATION_EXPIRED입니다. 대기시간이나 누적 한도 초과 시 429 및 Retry-After를 따르세요.
+발송 실패 시 해당 요청만 폐기하고 503을 반환합니다. 가입을 반복하지 말고 로그인으로 복구하세요. 인증번호 소비 후 DB 저장 실패 시에도 로그인으로 다시 발급받습니다. 활성화 커밋 후 세션 생성에 실패했다면 다음 로그인에서 정상 인증할 수 있습니다.
+활성화·재발송 본문과 verificationId, codeHash, credentialBinding 및 VERIFICATION_SECRET은 로그에서 가립니다.
 
 ### Brevo 메일 발송
 
@@ -408,14 +439,14 @@ MAIL_FROM_NAME=회원 서비스
 ```
 
 HTTP API 키를 사용하며 SMTP 키와 구분합니다. 키는 FE에 전달하거나 저장소·로그에 기록하지 않습니다.
-세 변수가 모두 없으면 메일 없이 앱을 시작할 수 있습니다. 일부만 설정하거나 발신 주소가 잘못되면
+production에서는 세 변수 모두 필수입니다. 개발·테스트에서는 세 변수가 모두 없으면 메일 없이 앱을 시작할 수 있습니다. 일부만 설정하거나 발신 주소가 잘못되면
 환경 검증에 실패합니다. 미설정 상태에서 발송을 호출하면 503입니다.
 
 ```typescript
 await this.mail.send({
   to: recipientEmail,
   subject: '이메일 인증',
-  text: `인증번호는 ${code}입니다. 5분 이내에 입력해 주세요.`,
+  text: `인증번호는 ${code}입니다. 1시간 이내에 입력해 주세요.`,
 });
 ```
 
@@ -423,13 +454,13 @@ await this.mail.send({
 성공 시 `{ messageId }`를 반환합니다. 이는 Brevo의 접수 결과이며 수신함 도착을 보장하지 않습니다.
 발송 시간 제한은 10초이며 제공자 오류·잘못된 응답·통신 실패는 제공자 상세 내용을 노출하지 않고 503으로 처리합니다.
 중복 발송을 막기 위해 자동 재시도하지 않습니다. 공개 메일 발송 API는 제공하지 않습니다.
-회원가입·비밀번호 변경 인증번호의 생성, Redis 만료·시도 제한, 검증 및 기존 API 연결은 별도 인증 흐름에서 구현해야 합니다.
+회원가입 인증번호는 VerificationService에서 발송합니다.
 단위 테스트에서는 HTTP 호출을 mock하므로 실제 이메일은 발송하지 않습니다.
 
 ### 브라우저 인증 흐름
 
 회원가입과 로그인은 위 JSON 예시를 `Content-Type: application/json`으로 전송합니다.
-두 요청 모두 성공 시 아래와 같이 공개 프로필 8개 필드에 Access Token과 UTC 만료 시각을 더해 반환합니다.
+가입과 CREATED 로그인은 이메일 인증이 필요합니다. 활성화 성공과 ACTIVE 로그인은 공개 프로필 9개 필드에 result, Access Token과 UTC 만료 시각을 더해 반환합니다.
 
 ```json
 {
@@ -440,9 +471,11 @@ await this.mail.send({
     "name": "테스트",
     "phone": "01012345678",
     "role": "MEMBER",
+    "status": "ACTIVE",
     "createdAt": "2026-12-16T00:00:00.000Z",
     "updatedAt": "2026-12-16T00:00:00.000Z",
     "deletedAt": null,
+    "result": "AUTHENTICATED",
     "accessToken": "<JWT>",
     "accessTokenExpiresAt": "2026-12-16T00:15:00.000Z"
   },
@@ -452,7 +485,7 @@ await this.mail.send({
 
 - Access Token은 메모리에만 저장합니다. 유효기간은 최대 15분이며 세션 만료가 더 빠르면 그 시각에 만료됩니다.
 - 브라우저가 서명된 `member.sid` 쿠키를 보관합니다. HttpOnly, SameSite=Lax, Path=/, production에서는 Secure입니다. 로그인부터 30일 후 Redis와 동시에 만료됩니다. 별도 Refresh Token은 발급하지 않습니다.
-- 가입·로그인·갱신·로그아웃에 `credentials: 'include'`를 사용합니다. 쿠키를 JS에서 읽거나 수동 설정하지 않습니다. 네 요청에 `X-Requested-With: XMLHttpRequest`를 넣고 브라우저 Origin을 허용하세요.
+- 가입·로그인·활성화·재발송·갱신·로그아웃에 `credentials: 'include'`를 사용합니다. 쿠키를 JS에서 읽거나 수동 설정하지 않습니다. 해당 요청에 `X-Requested-With: XMLHttpRequest`를 넣고 브라우저 Origin을 허용하세요.
 - `GET /api/auth/me`와 회원 API는 `Authorization: Bearer <JWT>`를 보냅니다. me는 본문 없이 요청하고 위 회원 수정 예시와 같은 공개 프로필 응답을 받습니다. 쿠키만 있으면 401이며 조회는 세션·토큰을 바꾸지 않습니다.
 
 **새로고침 후 복구**는 다음 순서입니다. 예시는 성공 경로이며 오류는 위 표에 따라 처리합니다.
@@ -493,11 +526,11 @@ const profile = (await me.json()).data;
 
 - **서버가 보장하는 범위** — 사용자당 활성 세션은 하나입니다. 세션 교체 조건이 맞지 않거나 토큰 서명 후 최종 확인 시 이미 폐기된 요청은 401로 끝나며 `Set-Cookie`를 보내지 않습니다. 두 번째 로그인이 첫 요청의 최종 확인 뒤에 세션을 교체하면 두 요청 모두 200일 수 있습니다.
 - **응답 순서의 한계** — 최종 확인 이후에는 네트워크 지연과 브라우저의 쿠키 적용 순서를 서버가 제어할 수 없습니다. 먼저 발급한 쿠키가 나중에 도착하면 브라우저에 만료 전이라도 사용할 수 없는 쿠키가 남을 수 있습니다. JS에서 이전 응답을 무시해도 HttpOnly 쿠키의 적용은 막을 수 없습니다.
-- **FE 처리** — 가입·로그인·로그아웃 요청을 하나의 대기열로 직렬화하세요. 진행 중에는 버튼을 비활성화하고 Enter·연속 클릭의 중복 제출을 막습니다. 로그아웃 응답을 받은 뒤 다음 로그인을 시작하고, 여러 탭도 같은 쿠키를 사용하므로 탭 간 진행 상태를 공유하세요. 중복 로그인 401을 자동 재시도하거나 뒤늦은 실패로 최신 로그인 상태를 지우지 마세요. 모든 요청이 끝난 뒤 쿠키 복구가 필요하면 refresh → me 순으로 확인하고 refresh가 401이면 다시 로그인하세요.
+- **FE 처리** — 가입·활성화·로그인·로그아웃 요청을 하나의 대기열로 직렬화하세요. 진행 중에는 버튼을 비활성화하고 Enter·연속 클릭의 중복 제출을 막습니다. 로그아웃 응답을 받은 뒤 다음 로그인을 시작하고, 여러 탭도 같은 쿠키를 사용하므로 탭 간 진행 상태를 공유하세요. 중복 로그인 401을 자동 재시도하거나 뒤늦은 실패로 최신 로그인 상태를 지우지 마세요. 모든 요청이 끝난 뒤 쿠키 복구가 필요하면 refresh → me 순으로 확인하고 refresh가 401이면 다시 로그인하세요.
 
 ### 환경 설정 및 마이그레이션
 
-JWT_SECRET과 SESSION_SECRET은 각각 별도로 생성한 32바이트 이상의 비밀값을 사용합니다.
+JWT_SECRET, SESSION_SECRET, VERIFICATION_SECRET은 각각 별도로 생성한 32바이트 이상의 비밀값을 사용합니다.
 예제 파일의 빈 값을 그대로 두면 앱을 시작할 수 없습니다. 테스트는 전용 값을 주입합니다.
 기존 ENCRYPTION_KEY는 사용하지 않습니다. JWT 비밀값을 바꾸면 기존 토큰은 무효화됩니다.
 
@@ -515,11 +548,15 @@ pnpm migration:revert
 운영 빌드 산출물만 배포한 경우, 환경 변수를 주입하고
 `NODE_ENV=production pnpm exec typeorm migration:run -d dist/database/data-source.js`를 사용합니다.
 DB 접속 설정과 TLS 정책은 앱과 CLI가 동일한 함수를 사용합니다.
-새 마이그레이션 `RedisAuth1797408000000`은 `users.access_token`, `users.refresh_token`과 `user_refresh_sessions`를 삭제합니다.
+기존 마이그레이션 `RedisAuth1797408000000`은 `users.access_token`, `users.refresh_token`과 `user_refresh_sessions`를 삭제합니다.
 사용자 행, loginId 고유 제약, role enum, 전화번호 제약, 날짜 컬럼과 users RLS는 유지합니다. BE는 소유자 또는 BYPASSRLS 전용 역할을 사용합니다.
 기존 앱과 새 스키마는 호환되지 않습니다. 적용할 DB를 확인하고 백업한 뒤 이전 앱을 모두 중지하고 마이그레이션과 새 버전 배포를 진행하세요.
 이 마이그레이션을 revert하면 비어 있는 세션 테이블과 nullable 토큰 컬럼만 복원됩니다. 삭제한 자격 증명은 복구되지 않으며 새 Redis 키도 자동 삭제되지 않습니다.
 기존 쿠키와 JWT로는 인증할 수 없으므로 재로그인하세요.
+
+**5차 이전 데이터 적용** — `AddUserStatus1797494400000`은 users 쓰기를 잠그고 탈퇴 행까지 정규화 결과를 먼저 검사합니다. 충돌 시 트랜잭션이 중단됩니다. 담당자와 해결 정책을 정한 뒤 재실행하세요. 자동 병합·삭제는 하지 않습니다.
+기존 행도 NOT NULL 기본값 CREATED를 받습니다. 기존 ADMIN도 이메일 인증을 거쳐야 하며 수신 가능한 테스트 주소가 필요합니다. 이전 세션만으로는 접근할 수 없습니다. down은 status 및 enum만 제거하며 이메일 대소문자는 복원할 수 없습니다.
+공유 DB와 Redis는 임의 초기화하지 마세요. 아래 초기화 절차는 이번 마이그레이션의 필수 단계가 아닙니다.
 
 ### 개발용 회원과 세션 초기화
 
@@ -537,7 +574,7 @@ DB 접속 설정과 TLS 정책은 앱과 CLI가 동일한 함수를 사용합니
 2. 로컬 개발 Redis의 호스트·포트·DB 번호가 앱과 같은지 확인합니다. 아래는 로컬 기본값이며 개발 세션 접두어만 대상으로 합니다.
 
    ```bash
-   for prefix in active session; do
+   for prefix in active session verification; do
      redis-cli -h 127.0.0.1 -p 6379 -n 0 --scan --pattern "member-platform:development:$prefix:*" |
        while IFS= read -r key; do
          redis-cli -h 127.0.0.1 -p 6379 -n 0 UNLINK "$key"
@@ -579,7 +616,7 @@ LIVE_TEST_PORT=3002 pnpm test:live
 
 `test/verify-user-live.cjs`는 전용 개발 PostgreSQL·Redis와 실제 Nest HTTP 서버를 사용합니다. `DB_POOL_SIZE`는 2 이상이어야 합니다.
 제한 키는 실행별로 분리해 각 시나리오 전에 정리하고 종료 시 제거합니다.
-가입 중복 경쟁, 동시 로그인·갱신, 지연 로그아웃, 실제 권한 변경, 탈퇴와 활성 세션 폐기를 확인합니다.
+MailService를 테스트 프로세스에서 대체하므로 --keep-running에서도 실제 메일은 발송되지 않습니다. 가입·인증 재개·동시 활성화·정지·해제, 가입 중복 경쟁, 동시 로그인·갱신, 지연 로그아웃, 실제 권한 변경, 탈퇴와 활성 세션 폐기를 확인합니다.
 별도 연결의 `FOR UPDATE NOWAIT`로 Argon2id 처리 시점에 회원 행이 잠겨 있지 않은지 확인합니다.
 가입·로그인·수정 시 테스트 프로세스에서 저장 직후 예외를 주입해 500과 롤백을 검사하고 원래 메서드를 복구합니다.
 실행마다 고유한 이메일을 사용하며 이번 실행에서 만든 회원만 ADMIN으로 승격하거나 물리 삭제하고, 연결된 세션과 행이 남지 않았는지 확인합니다.
@@ -591,21 +628,12 @@ LIVE_TEST_PORT=3002 pnpm test:live
 [User API 컬렉션](postman/user-api.postman_collection.json)을 Postman의 **Import**로 가져오세요.
 별도 Environment 파일은 필요하지 않습니다. 컬렉션의 **Variables**에서 `baseUrl`을 확인하세요.
 기본 주소는 `http://127.0.0.1:3001`입니다. `appOrigin`을 BE의 APP_ORIGIN에 맞추세요.
-전체 Runner는 잘못된 입력을 포함해 가입을 13회 요청하므로 전용 개발 서버에서만 `RATE_REGISTER=30 pnpm start` 등으로 실행하세요. 기본 한도에서 수동 검증할 때는 429의 Retry-After를 따르세요.
+현재 72개 요청입니다. 가입·활성화는 수동 진행하세요. 실제 메일은 승인된 테스트 환경에서만 발송하고 자동 회귀에는 메일 대체가 적용된 E2E 또는 test:live를 사용하세요.
 
-1. `01 정상 흐름` → `02 오류 응답 검증` → `03 로그아웃·폐기 토큰 검증` → `05 인증 세션·사용자 조회` → `06 Soft delete` 순서로 실행하거나 컬렉션 전체를 Run 하세요.
-2. `passwordPlain` / `newPasswordPlain`에 입력한 원문을 JSON 문자열로 이스케이프하여 전송합니다.
-3. 회원가입·로그인 성공 시 `userId`와 `accessToken`을 저장합니다. Cookie Jar를 활성화하세요.
-   비밀번호를 변경하면 새 비밀번호로 다시 로그인합니다. 로그아웃은 Cookie Jar만 사용합니다.
-4. 첫 회원가입을 다시 실행하면 기본값에서 새 이메일을 생성합니다. 고정 이메일은
-   `autoGenerateLoginId=false`와 `loginId`를 설정하세요.
-5. `04 선택 - 기존 ADMIN 계정 필요`는 `adminLoginId` / `adminPasswordPlain`을 설정한 경우에만 실행합니다.
-   해당 ADMIN 로그인은 그 계정의 이전 세션을 폐기합니다.
-
-컬렉션에는 정상·오류 요청 66개가 있고 각 요청의 **Test Results**에서 예상 상태와 공통 응답 형식을 확인할 수 있습니다.
-ADMIN 4개는 기본값에서 건너뜁니다. 500 및 서명된 만료 토큰은 `pnpm test:live`에서 별도로 검증합니다.
-컬렉션은 테스트 사용자 2명을 생성합니다. `06 Soft delete` 폴더는 본인 계정을 논리 삭제하며 두 번째 계정은 그대로 남습니다. 논리 삭제된 행과 이메일은 DB에 보존됩니다.
-실제 비밀번호나 실행 후 저장된 토큰이 포함된 컬렉션은 외부에 공유하지 마세요.
+1. Cookie Jar를 켜고 loginId와 otherLoginIdOverride에 서로 다른 테스트 수신 주소, passwordPlain과 newPasswordPlain에 전용 비밀번호를 입력하세요.
+2. 01에서 가입 후 메일의 6자리를 verificationCode에 넣고 활성화하세요. 두 번째 가입에도 같은 절차가 필요합니다. 07은 활성화 전 재개·재발송 전용입니다. 활성화 성공 시 userId·accessToken을 저장하고 두 번째 회원은 otherUserId를 저장합니다.
+3. 02~06을 순차 검증합니다. 04는 기존 ADMIN 설정 시에만 실행하며 해당 관리자의 이전 세션을 폐기합니다. 06은 첫 계정을 soft delete합니다. 두 번째 계정은 남습니다.
+4. 전용 서버에서 오류 폴더를 연속 실행하려면 RATE_REGISTER=30 등으로 조정하세요. 기본 설정에서는 429의 Retry-After를 따릅니다. 실행 후 비밀번호·인증번호·토큰·쿠키를 공유하지 마세요.
 
 ### 공통 날짜 컬럼 및 soft delete
 
@@ -642,12 +670,12 @@ MEMBER는 본인만, ADMIN은 본인과 다른 사용자를 삭제할 수 있습
 `SessionModule`은 `cookie-parser`로 서명 쿠키를 검증하고 `redis` 클라이언트로 직접 세션을 관리합니다.
 사용자별 키 `member-platform:<NODE_ENV>:active:<userId>`에 `userId`, 무작위 세션 ID의 SHA-256 해시인 `sessionHash`, 절대 만료 시각 `expiresAt`(Unix 밀리초)을 저장합니다.
 쿠키에만 사용자 번호와 32바이트 무작위 ID를 서명해 전달합니다. JWT나 JSON 응답에 쿠키용 ID를 넣지 않습니다.
-로그인은 회원 행을 잠그고 비밀번호 해시를 재검증할 때 현재 세션 해시를 읽습니다. DB 커밋 후 Redis Lua에서 이 해시가 여전히 일치할 때만 `SET ... PXAT`으로 교체합니다. 기존 세션이 없었다면 키가 여전히 비어 있어야 합니다. 가입도 빈 키에서만 시작합니다.
+로그인은 회원 행을 잠그고 비밀번호 해시를 재검증할 때 현재 세션 해시를 읽습니다. DB 커밋 후 Redis Lua에서 이 해시가 여전히 일치할 때만 `SET ... PXAT`으로 교체합니다. 기존 세션이 없었다면 키가 여전히 비어 있어야 합니다. 활성화도 회원 행 잠금 중 관찰한 이전 세션만 교체합니다.
 교체 후 DB 사용자·비밀번호·권한을 재확인하고 JWT 서명 후 쿠키를 넣기 직전에 Redis 세션을 확인합니다. 폐기도 Lua에서 해시 비교와 삭제를 한 번에 처리합니다.
 
 **저장소 간 부분 실패**에 주의하세요. Argon2id는 행 잠금 밖에서 실행하고 로그인은 잠금 후 해시를 다시 대조합니다.
-가입·로그인 DB 커밋 후 Redis 쓰기가 실패하면 503이지만 회원이나 로그인 시각은 반영됐을 수 있습니다. 회원가입을 반복하기 전에 로그인을 시도하세요.
-비밀번호·권한 변경과 탈퇴 시에는 행을 잠근 동안 대상 세션을 읽고 DB 커밋 후 그 세션만 폐기합니다. 롤백되면 폐기하지 않습니다.
+가입·활성화·로그인 DB 커밋 후 Redis 쓰기가 실패하면 503이지만 회원이나 로그인 시각은 반영됐을 수 있습니다. 회원가입을 반복하기 전에 로그인을 시도하세요.
+비밀번호·권한·상태 변경과 탈퇴 시에는 행을 잠근 동안 대상 세션을 읽고 DB 커밋 후 그 세션만 폐기합니다. 롤백되면 폐기하지 않습니다.
 커밋 후 삭제 오류는 503이며 프로세스 종료나 네트워크 단절로 두 저장소의 반영 결과가 달라질 수 있습니다.
 Redis 장애 중 인증을 차단해도 복구 시 예전 세션이 살아 있을 수 있습니다. 특히 권한 승격 시 기존 세션이 새 권한으로 동작할 수 있습니다.
 서비스 재개 전에 DB 반영 여부를 확인하고 해당 사용자 세션을 확인·폐기하거나 재로그인으로 교체하세요. 삭제된 사용자는 DB 검사로도 차단됩니다.

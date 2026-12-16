@@ -1,3 +1,4 @@
+import { AddUserStatus1797494400000 } from '../../src/database/migrations/1797494400000-AddUserStatus';
 import { LinkRedisSessions1797330000000 } from '../../src/database/migrations/1797330000000-LinkRedisSessions';
 import { AddSessionIdentifier1797321600000 } from '../../src/database/migrations/1797321600000-AddSessionIdentifier';
 import { AddEntityLifecycleColumns1797318000000 } from '../../src/database/migrations/1797318000000-AddEntityLifecycleColumns';
@@ -55,6 +56,7 @@ export function createTestDatabase() {
       AddSessionIdentifier1797321600000,
       LinkRedisSessions1797330000000,
       RedisAuth1797408000000,
+      AddUserStatus1797494400000,
     ],
     synchronize: false,
     installExtensions: false,

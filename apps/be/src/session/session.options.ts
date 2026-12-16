@@ -27,6 +27,7 @@ export function getSessionOptions(config: ConfigService) {
   return {
     redisUrl,
     secret,
+    verificationPrefix: namespace + 'verification:',
     prefix: namespace + 'active:',
     ratePrefix: namespace + 'rate:',
     secure: config.get<string>('NODE_ENV') === 'production',

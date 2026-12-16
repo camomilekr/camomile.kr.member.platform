@@ -17,11 +17,13 @@ export class SessionRedisService
   private readonly logger = new Logger(SessionRedisService.name);
   private connectedOnce = false;
   readonly client: ReturnType<typeof createClient>;
+  readonly verificationPrefix: string;
   readonly ratePrefix: string;
   private readonly prefix: string;
 
   constructor(config: ConfigService) {
     const options = getSessionOptions(config);
+    this.verificationPrefix = options.verificationPrefix;
     this.ratePrefix = options.ratePrefix;
     this.prefix = options.prefix;
     this.client = createClient({
@@ -43,7 +45,7 @@ export class SessionRedisService
     );
   }
 
-  private async run<T>(operation: () => Promise<T>) {
+  async run<T>(operation: () => Promise<T>) {
     try {
       return await operation();
     } catch {
@@ -51,7 +53,7 @@ export class SessionRedisService
     }
   }
 
-  // Fixed windows. Only login checks need individually refundable slots.
+  // Fixed windows. Login and activation reserve refundable slots.
   async consume(key: string, limit: number, seconds: number, ticket: string) {
     const result = await this.run(() =>
       this.client.eval(

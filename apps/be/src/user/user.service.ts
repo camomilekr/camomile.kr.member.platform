@@ -1,3 +1,5 @@
+import { VerificationService } from '../verification/verification.service';
+import { DomainException } from '../common/api-response.filter';
 import { RateLimitService } from '../session/rate-limit.service';
 import { SessionService } from '../session/session.service';
 import {
@@ -8,7 +10,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
-import { User, UserRole } from './user.entity';
+import { User, UserRole, UserStatus } from './user.entity';
 import { UserRepository } from './user.repository';
 import { AuthCryptoService } from '../auth/auth-crypto.service';
 import { IdentityService } from '../auth/identity.service';
@@ -18,6 +20,7 @@ import type { UpdateUserDto } from './dto/user.dto';
 @Injectable()
 export class UserService {
   constructor(
+    private readonly verification: VerificationService,
     private readonly rates: RateLimitService,
     private readonly sessions: SessionService,
     private readonly users: UserRepository,
@@ -27,8 +30,10 @@ export class UserService {
 
   findAll(page: number, limit: number, authorization?: string) {
     return this.users.transaction(async (manager) => {
-      await this.identity.authenticate(manager, authorization);
+      const actor = await this.identity.authenticate(manager, authorization);
       const [items, total] = await manager.findAndCount(User, {
+        where:
+          actor.role === UserRole.ADMIN ? {} : { status: UserStatus.ACTIVE },
         order: { userId: 'ASC' },
         skip: (page - 1) * limit,
         take: limit,
@@ -40,8 +45,13 @@ export class UserService {
   findOne(rawUserId: string, authorization?: string) {
     const userId = this.parseUserId(rawUserId);
     return this.users.transaction(async (manager) => {
-      await this.identity.authenticate(manager, authorization);
-      const user = await manager.findOneBy(User, { userId });
+      const actor = await this.identity.authenticate(manager, authorization);
+      const user = await manager.findOneBy(
+        User,
+        actor.role === UserRole.ADMIN
+          ? { userId }
+          : { userId, status: UserStatus.ACTIVE },
+      );
       if (!user) throw new NotFoundException('사용자가 존재하지 않습니다.');
       return presentUserProfile(user);
     });
@@ -53,10 +63,13 @@ export class UserService {
       // Reject unauthorized work before hashing. Check again under lock below.
       const session = await this.identity.identity(authorization);
       const actor = await this.users.findById(session.userId);
-      if (!actor) throw new UnauthorizedException('권한이 없습니다.');
+      if (actor?.status !== UserStatus.ACTIVE)
+        throw new UnauthorizedException('권한이 없습니다.');
       if (
         actor.role !== UserRole.ADMIN &&
-        (actor.userId !== userId || body.role !== undefined)
+        (actor.userId !== userId ||
+          body.role !== undefined ||
+          body.status !== undefined)
       )
         throw new ForbiddenException('권한이 없습니다.');
       await this.rates.consume('PASSWORD', actor.userId);
@@ -68,11 +81,30 @@ export class UserService {
         userId,
         authorization,
       );
-      if (actor.role !== UserRole.ADMIN && Object.hasOwn(body, 'role'))
+      if (
+        actor.role !== UserRole.ADMIN &&
+        (body.role !== undefined || body.status !== undefined)
+      )
         throw new ForbiddenException('권한이 없습니다.');
+      const statusChanged =
+        body.status !== undefined && body.status !== user.status;
+      if (body.status !== undefined) {
+        if (actor.userId === userId && body.status === UserStatus.PAUSED)
+          throw new ForbiddenException('권한이 없습니다.');
+        if (
+          user.status === UserStatus.CREATED ||
+          body.status === UserStatus.CREATED
+        )
+          throw new DomainException(
+            'INVALID_STATUS_TRANSITION',
+            '허용되지 않은 회원 상태 변경입니다.',
+            409,
+          );
+        user.status = body.status;
+      }
+      const invalidate = statusChanged || body.password !== undefined;
       const credentialsChanged =
-        body.password !== undefined ||
-        (body.role !== undefined && body.role !== user.role);
+        invalidate || (body.role !== undefined && body.role !== user.role);
       if (body.name !== undefined) user.name = body.name;
       if (body.phone !== undefined) user.phone = body.phone;
       if (body.role !== undefined) user.role = body.role;
@@ -86,9 +118,13 @@ export class UserService {
       return {
         profile: presentUserProfile(await this.users.save(manager, user)),
         previous,
+        invalidate,
       };
     });
-    await this.sessions.revoke(result.previous);
+    await Promise.all([
+      this.sessions.revoke(result.previous),
+      result.invalidate ? this.verification.invalidate(userId) : undefined,
+    ]);
     return result.profile;
   }
 
@@ -104,7 +140,10 @@ export class UserService {
       await manager.softDelete(User, { userId });
       return session;
     });
-    await this.sessions.revoke(previous);
+    await Promise.all([
+      this.sessions.revoke(previous),
+      this.verification.invalidate(userId),
+    ]);
   }
 
   private parseUserId(rawUserId: string): number {
@@ -127,7 +166,8 @@ export class UserService {
     });
     const actor = rows.find((user) => user.userId === identity.userId);
     await this.sessions.requireActive(identity.userId, identity.sessionHash);
-    if (!actor) throw new UnauthorizedException('권한이 없습니다.');
+    if (actor?.status !== UserStatus.ACTIVE)
+      throw new UnauthorizedException('권한이 없습니다.');
     if (actor.role !== UserRole.ADMIN && actor.userId !== userId)
       throw new ForbiddenException('권한이 없습니다.');
     const user = rows.find((user) => user.userId === userId);

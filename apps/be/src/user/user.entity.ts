@@ -6,6 +6,11 @@ export enum UserRole {
   MEMBER = 'MEMBER',
 }
 
+export enum UserStatus {
+  CREATED = 'CREATED',
+  ACTIVE = 'ACTIVE',
+  PAUSED = 'PAUSED',
+}
 @Entity('users')
 export class User extends BaseEntity {
   @PrimaryGeneratedColumn('identity', {
@@ -21,6 +26,13 @@ export class User extends BaseEntity {
   @Column({ type: 'varchar', length: 12 }) phone!: string;
   @Column({ type: 'enum', enum: UserRole, enumName: 'user_role' })
   role!: UserRole;
+  @Column({
+    type: 'enum',
+    enum: UserStatus,
+    enumName: 'user_status',
+    default: UserStatus.CREATED,
+  })
+  status!: UserStatus;
   @Column({ name: 'password_changed_at', type: 'timestamptz', nullable: true })
   passwordChangedAt!: Date | null;
   @Column({ name: 'last_login_at', type: 'timestamptz', nullable: true })

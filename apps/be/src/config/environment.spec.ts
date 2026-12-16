@@ -44,6 +44,7 @@ describe('Environment validation', () => {
       NODE_ENV: 'development',
       PORT: 3100,
       ratePolicy: ratePolicy({}),
+      verificationPolicy: { ttl: 3600, resend: 60, attempts: 5 },
       browserPolicy: { app: 'http://127.0.0.1:5173', cors: [] },
       EXAMPLE: 'value',
     });
@@ -117,3 +118,45 @@ it.each(['0', '-1', '1.5', '86401', 'abc', ''])(
       expect(() => validateEnvironment({ [key]: value })).toThrow(key);
   },
 );
+
+describe('Verification settings', () => {
+  const production = {
+    NODE_ENV: 'production',
+    APP_ORIGIN: 'https://example.org',
+    VERIFICATION_SECRET: 'v'.repeat(32),
+    BREVO_API_KEY: 'test',
+    MAIL_FROM_NAME: 'Member',
+    MAIL_FROM_EMAIL: 'mail@example.org',
+  };
+  it('requires complete production delivery settings and a separate HMAC key', () => {
+    expect(validateEnvironment(production).verificationPolicy).toEqual({
+      ttl: 3600,
+      resend: 60,
+      attempts: 5,
+    });
+    for (const key of [
+      'VERIFICATION_SECRET',
+      'BREVO_API_KEY',
+      'MAIL_FROM_NAME',
+      'MAIL_FROM_EMAIL',
+    ])
+      expect(() =>
+        validateEnvironment({ ...production, [key]: undefined }),
+      ).toThrow(key);
+    for (const settings of [
+      { VERIFICATION_SECRET: 'short' },
+      { SESSION_SECRET: production.VERIFICATION_SECRET },
+      { JWT_SECRET: production.VERIFICATION_SECRET },
+    ])
+      expect(() => validateEnvironment({ ...production, ...settings })).toThrow(
+        'VERIFICATION_SECRET',
+      );
+  });
+  it.each([
+    { VERIFICATION_TTL_SECONDS: '60' },
+    { VERIFICATION_RESEND_SECONDS: '0' },
+    { VERIFICATION_MAX_ATTEMPTS: '1.5' },
+  ])('rejects invalid policy %o', (config) => {
+    expect(() => validateEnvironment(config)).toThrow('VERIFICATION');
+  });
+});

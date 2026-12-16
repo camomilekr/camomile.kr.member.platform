@@ -1,5 +1,6 @@
+import { normalizeLoginId } from '../normalize-login-id';
 import { BadRequestException } from '@nestjs/common';
-import { UserRole } from '../../user/user.entity';
+import { UserRole, UserStatus } from '../../user/user.entity';
 
 export function validateUserBody(
   value: unknown,
@@ -14,10 +15,12 @@ export function validateUserBody(
   };
   if (!value || typeof value !== 'object' || Array.isArray(value))
     return fail();
-  const body = value as Record<string, unknown>;
+  const body = { ...(value as Record<string, unknown>) };
+  if (typeof body.loginId === 'string')
+    body.loginId = normalizeLoginId(body.loginId);
   const allowed =
     kind === 'update'
-      ? ['name', 'phone', 'password', 'role']
+      ? ['name', 'phone', 'password', 'role', 'status']
       : kind === 'login'
         ? ['loginId', 'password']
         : ['loginId', 'password', 'name', 'phone', 'role'];
@@ -47,6 +50,11 @@ export function validateUserBody(
     }
     if (key === 'name' && item.length > 200) return fail();
     if (key === 'phone' && !/^[0-9]{1,12}$/.test(item)) return fail();
+    if (
+      key === 'status' &&
+      !Object.values(UserStatus).includes(item as UserStatus)
+    )
+      return fail();
     if (key === 'role' && !Object.values(UserRole).includes(item as UserRole))
       return fail();
   }

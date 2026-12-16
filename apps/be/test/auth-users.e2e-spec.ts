@@ -1,3 +1,7 @@
+import { VerificationPurpose } from '../src/verification/verification.types';
+import { MailService } from '../src/mail/mail.service';
+import { VerificationRepository } from '../src/verification/verification.repository';
+import { testMailbox, verificationStub } from './helpers/verification';
 import { AuthCryptoService } from '../src/auth/auth-crypto.service';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
@@ -28,6 +32,8 @@ const body = {
 };
 
 describe('Separated auth/users APIs and refresh sessions', () => {
+  const mailbox = testMailbox();
+  const verification = verificationStub();
   let app: INestApplication;
   let db: DataSource;
   let store: SessionRedisService;
@@ -42,6 +48,14 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     for (const { userId } of await db.manager.find(User, {
       withDeleted: true,
     })) {
+      if (store.client) {
+        const records = app.get(VerificationRepository);
+        const pending = await records.current(
+          userId,
+          VerificationPurpose.ACCOUNT_ACTIVATION,
+        );
+        if (pending) await records.remove(pending);
+      }
       const current = await store.read(userId);
       if (current) await store.revoke(userId, current.sessionHash);
     }
@@ -62,6 +76,9 @@ describe('Separated auth/users APIs and refresh sessions', () => {
           }),
         ),
       );
+    builder.overrideProvider(MailService).useValue(mailbox.mail);
+    if (!process.env.AUTH_TEST_REDIS_URL)
+      builder.overrideProvider(VerificationRepository).useValue(verification);
     const module = await builder
       .overrideProvider(DataSource)
       .useValue(db)
@@ -78,6 +95,8 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     }
   }, 30000);
   beforeEach(async () => {
+    verification.records.clear();
+    mailbox.codes.clear();
     await cleanSessions();
     await db.query('TRUNCATE users RESTART IDENTITY CASCADE');
   });
@@ -87,11 +106,8 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       await app.close();
     } else if (db?.isInitialized) await db.destroy();
   });
-  const register = (loginId = body.loginId) =>
-    request(app.getHttpServer())
-      .post('/api/auth/register')
-      .set(csrf)
-      .send({ ...body, loginId });
+  const register = (loginId = body.loginId, expected = 200) =>
+    mailbox.registerAndActivate(app, csrf, { ...body, loginId }, expected);
   const cookieOf = (response: { headers: Record<string, unknown> }) => {
     const value = (response.headers['set-cookie'] as string[])[0].split(';')[0];
     return value;
@@ -116,14 +132,20 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   };
 
   it('sets a signed cookie with a 30-day deadline and a read-only Bearer me', async () => {
-    const r = await register().expect(200);
+    const r = await register();
     const cookie = cookieOf(r);
     const header = r.headers['set-cookie'][0];
     expect(header.includes('Domain=')).toBe(false);
     expect(header.startsWith('member.sid=s%3A')).toBe(true);
     for (const attr of ['HttpOnly', 'SameSite=Lax', 'Path=/'])
       expect(header.includes(attr)).toBe(true);
-    const { accessToken, accessTokenExpiresAt, ...profile } = r.body.data;
+    const {
+      accessToken,
+      accessTokenExpiresAt,
+      result: outcome,
+      ...profile
+    } = r.body.data;
+    expect(outcome).toBe('AUTHENTICATED');
     expect(Object.keys(profile).sort()).toEqual([
       'createdAt',
       'deletedAt',
@@ -131,6 +153,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       'name',
       'phone',
       'role',
+      'status',
       'updatedAt',
       'userId',
     ]);
@@ -159,7 +182,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   });
 
   it('keeps old and concurrent access tokens valid without rotating the session', async () => {
-    const r = await register().expect(200);
+    const r = await register();
     const cookie = cookieOf(r);
     const { accessToken, userId } = r.body.data;
     const session = await store.read(userId);
@@ -182,7 +205,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   });
 
   it('rejects expired access but accepts cookie refresh and idempotent logout', async () => {
-    const r = await register().expect(200);
+    const r = await register();
     const cookie = cookieOf(r);
     const { accessToken } = r.body.data;
     const jwt = app.get(JwtService);
@@ -210,7 +233,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   });
 
   it('replaces the session and ignores delayed logout from a previous login', async () => {
-    const r = await register().expect(200);
+    const r = await register();
     const login = await request(app.getHttpServer())
       .post('/api/auth/login')
       .set(csrf)
@@ -226,7 +249,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   });
 
   it('keeps the new password login when an older login reaches Redis late', async () => {
-    const { userId, accessToken } = (await register().expect(200)).body.data;
+    const { userId, accessToken } = (await register()).body.data;
     const nextPassword = 'changed password during login';
     const replace = store.replace.bind(store);
     let latest!: request.Response;
@@ -260,7 +283,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   });
 
   it('keeps the newer cookie in one browser when login responses finish in reverse order', async () => {
-    await register().expect(200);
+    await register();
     const browser = request.agent(app.getHttpServer());
     const login = () =>
       browser
@@ -293,7 +316,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   });
 
   it('denies deleted users and expired records even if Redis still has data', async () => {
-    const r = await register().expect(200);
+    const r = await register();
     const { userId, accessToken } = r.body.data;
     const current = await store.read(userId);
     const expired = { ...current!, expiresAt: Date.now() - 1 };
@@ -310,7 +333,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   });
 
   it('fails closed on read, save and delete outages, including post-commit failure', async () => {
-    const r = await register().expect(200);
+    const r = await register();
     const { userId, accessToken } = r.body.data;
     const cookie = cookieOf(r);
     const outage = new HttpException('unavailable', 503);
@@ -322,7 +345,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       await me(accessToken).expect(503);
       await refresh(cookie).expect(503);
       jest.spyOn(store, 'replace').mockRejectedValueOnce(outage);
-      const result = await register('failed@example.com').expect(503);
+      const result = await register('failed@example.com', 503);
       expect(result.headers['set-cookie']).toBeUndefined();
       expect(await db.manager.count(User)).toBe(2);
       jest
@@ -369,6 +392,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
         'name',
         'phone',
         'role',
+        'status',
         'updatedAt',
         'userId',
       ]);
@@ -526,7 +550,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   });
 
   it('limits concurrent failures before password verification, independently of login IP', async () => {
-    await register().expect(200);
+    await register();
     const login = (loginId: string, password: string) =>
       request(app.getHttpServer())
         .post('/api/auth/login')
@@ -592,8 +616,8 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   });
 
   it('separates invalid refresh IPs, active sessions and Bearer reads', async () => {
-    const first = await register().expect(200);
-    const second = await register('other@example.com').expect(200);
+    const first = await register();
+    const second = await register('other@example.com');
     for (let i = 0; i < 30; i++)
       await refresh('member.sid=bad' + i).expect(401);
     await refresh('member.sid=bad').expect(429);

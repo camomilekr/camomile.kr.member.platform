@@ -13,7 +13,7 @@ import { getSessionOptions } from './session.options';
 
 @Module({
   providers: [SessionRedisService, SessionService, RateLimitService],
-  exports: [SessionService, RateLimitService],
+  exports: [SessionRedisService, SessionService, RateLimitService],
 })
 export class SessionModule implements NestModule {
   constructor(
