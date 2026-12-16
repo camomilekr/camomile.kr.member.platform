@@ -1,7 +1,7 @@
 {
-  "runId": "live-1797421221628-4d9cd1e3",
-  "completedAt": "2026-12-16T11:40:22.984Z",
-  "origin": "http://127.0.0.1:56389",
+  "runId": "live-1797426733597-b3f931e2",
+  "completedAt": "2026-12-16T13:12:15.142Z",
+  "origin": "http://127.0.0.1:56529",
   "database": "configured development PostgreSQL (real connection)",
   "failure500Method": "Temporary repository.save failure injection in this process only; restored after each case",
   "metadata": {
@@ -32,12 +32,12 @@
       }
     ]
   },
-  "total": 124,
-  "passed": 124,
+  "total": 126,
+  "passed": 126,
   "failed": 0,
   "fatal": null,
   "cleanup": {
-    "removed": 6,
+    "removed": 8,
     "remaining": 0
   },
   "results": [
@@ -70,6 +70,14 @@
       "name": "ops / concurrent creation reserves one login ID without verification or session",
       "passed": true,
       "status": 200
+    },
+    {
+      "name": "ops / revocation failure preserves MEMBER and retry invalidates only target credentials",
+      "passed": true
+    },
+    {
+      "name": "ops / delayed login with no previous session cannot inherit promoted authority",
+      "passed": true
     },
     {
       "name": "ops / concurrent promotions revoke old credentials once and preserve subsequent login",

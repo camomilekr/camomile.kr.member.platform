@@ -5,7 +5,10 @@ import { AuthCryptoService } from '../src/auth/auth-crypto.service';
 import { SessionRedisService } from '../src/session/session-redis.service';
 import { createSessionStoreStub } from './session-store.stub';
 import { Test } from '@nestjs/testing';
-import type { INestApplication } from '@nestjs/common';
+import {
+  ServiceUnavailableException,
+  type INestApplication,
+} from '@nestjs/common';
 import request from 'supertest';
 import { DataSource, EntityManager } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
@@ -276,6 +279,37 @@ describe('User API with PostgreSQL (e2e)', () => {
     }).expect(200);
     expectPublicProfile(promoted.body.data);
     await update(target.userId, target.accessToken).expect(401);
+  });
+
+  it('keeps MEMBER on role revocation failure and invalidates only the target on retry', async () => {
+    const admin = (await register()).body.data;
+    await db.manager.update(User, admin.userId, { role: UserRole.ADMIN });
+    const target = await register({ ...member, loginId: 'target@example.com' });
+    const { userId, accessToken } = target.body.data;
+    const before = await db.manager.findOneByOrFail(User, { userId });
+    const spy = jest
+      .spyOn(store, 'revoke')
+      .mockRejectedValueOnce(new ServiceUnavailableException());
+    try {
+      const failed = await update(userId, admin.accessToken, {
+        role: 'ADMIN',
+      }).expect(503);
+      expect(failed.body.error.code).toBe('SERVICE_UNAVAILABLE');
+      expect(await db.manager.findOneByOrFail(User, { userId })).toEqual(
+        before,
+      );
+      await update(userId, accessToken).expect(200);
+      await update(userId, admin.accessToken, { role: 'ADMIN' }).expect(200);
+      await update(userId, accessToken).expect(401);
+      await request(app.getHttpServer())
+        .post('/api/auth/refresh')
+        .set(csrf)
+        .set('Cookie', target.headers['set-cookie'][0].split(';')[0])
+        .expect(401);
+      await update(admin.userId, admin.accessToken).expect(200);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('does not create a session for a logged out target', async () => {

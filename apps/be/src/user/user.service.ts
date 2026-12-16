@@ -105,8 +105,14 @@ export class UserService {
         user.status = body.status;
       }
       const invalidate = statusChanged || body.password !== undefined;
-      const credentialsChanged =
-        invalidate || (body.role !== undefined && body.role !== user.role);
+      const roleChanged = body.role !== undefined && body.role !== user.role;
+      const credentialsChanged = invalidate || roleChanged;
+      const previous = credentialsChanged
+        ? await this.sessions.current(userId)
+        : null;
+      // Role changes must not commit while the old session can gain the new
+      // authority. Leave other credential changes on their existing path.
+      if (roleChanged) await this.sessions.revoke(previous);
       if (body.name !== undefined) user.name = body.name;
       if (body.phone !== undefined) user.phone = body.phone;
       if (body.role !== undefined) user.role = body.role;
@@ -114,12 +120,9 @@ export class UserService {
         user.password = passwordHash;
         user.passwordChangedAt = new Date();
       }
-      const previous = credentialsChanged
-        ? await this.sessions.current(userId)
-        : null;
       return {
         profile: presentUserProfile(await this.users.save(manager, user)),
-        previous,
+        previous: roleChanged ? null : previous,
         invalidate,
         changedAt: passwordHash !== undefined ? user.passwordChangedAt : null,
       };

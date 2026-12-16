@@ -708,6 +708,77 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       await create({ ...admin, loginId: body.loginId }).expect(409);
     });
 
+    it('rolls back a failed revocation and safely retries without touching other sessions', async () => {
+      const first = await register();
+      const { userId, accessToken } = first.body.data;
+      const other = (await register('other@example.com')).body.data;
+      const before = await db.manager.findOneByOrFail(User, { userId });
+      const previous = await store.read(userId);
+      const spy = jest
+        .spyOn(store, 'revoke')
+        .mockRejectedValueOnce(new ServiceUnavailableException());
+      try {
+        const failed = await promote(userId).expect(503);
+        expect(failed.body.error.code).toBe('SERVICE_UNAVAILABLE');
+        expect(failed.body.data).toBeNull();
+        expect(await db.manager.findOneByOrFail(User, { userId })).toEqual(
+          before,
+        );
+        expect(await store.read(userId)).toEqual(previous);
+        await me(accessToken).expect(200);
+        await refresh(cookieOf(first)).expect(200);
+        await promote(userId).expect(200);
+        await me(accessToken).expect(401);
+        await refresh(cookieOf(first)).expect(401);
+        await me(other.accessToken).expect(200);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('rejects a delayed pre-promotion login and serializes simultaneous promotions', async () => {
+      const first = await register();
+      const { userId } = first.body.data;
+      const replace = store.replace.bind(store);
+      let entered!: () => void;
+      let resume!: () => void;
+      const waiting = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      const gate = new Promise<void>((resolve) => {
+        resume = resolve;
+      });
+      const spy = jest
+        .spyOn(store, 'replace')
+        .mockImplementationOnce(async (...args) => {
+          entered();
+          await gate;
+          return replace(...args);
+        });
+      const pending = login(body.loginId, password).then((r) => r);
+      try {
+        await waiting;
+        await Promise.all([
+          promote(userId).expect(200),
+          promote(userId).expect(200),
+        ]);
+        resume();
+        const delayed = await pending;
+        expect(delayed.status).toBe(401);
+        expect(delayed.headers['set-cookie']).toBeUndefined();
+        expect(await store.read(userId)).toBeNull();
+        const fresh = await login(body.loginId, password).expect(200);
+        expect(fresh.body.data.role).toBe('ADMIN');
+        await promote(userId).expect(200);
+        await me(fresh.body.data.accessToken).expect(200);
+        await refresh(cookieOf(fresh)).expect(200);
+      } finally {
+        resume();
+        await pending;
+        spy.mockRestore();
+      }
+    });
+
     it('changes only role, revokes only the old target session and leaves repeated promotions untouched', async () => {
       const first = await register();
       const { userId, accessToken } = first.body.data;

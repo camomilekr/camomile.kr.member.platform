@@ -42,15 +42,17 @@ export class OpsService {
           409,
         );
       const previous = await this.sessions.current(userId);
+      // Keep the row locked until the old credentials are unusable. A Redis
+      // failure must roll back the promotion so it can be retried safely.
+      await this.sessions.revoke(previous);
       user.role = UserRole.ADMIN;
       return {
         profile: presentUserProfile(await this.users.save(manager, user)),
-        previous,
+        changed: true,
       };
     });
-    if (result.previous !== undefined) {
+    if (result.changed) {
       this.logger.log({ action: 'promote-admin', userId, result: 'success' });
-      await this.sessions.revoke(result.previous);
     }
     return result.profile;
   }
