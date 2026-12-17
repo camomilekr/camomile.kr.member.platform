@@ -24,7 +24,10 @@
     "migration:run": "typeorm-ts-node-commonjs migration:run -d src/database/data-source.ts",
     "migration:revert": "typeorm-ts-node-commonjs migration:revert -d src/database/data-source.ts",
     "migration:show": "typeorm-ts-node-commonjs migration:show -d src/database/data-source.ts",
-    "test:live": "NODE_ENV=development node test/verify-user-live.cjs"
+    "test:live": "NODE_ENV=development node test/verify-user-live.cjs",
+    "seed": "ts-node src/seed/seed-cli.ts seed",
+    "seed:clear": "ts-node src/seed/seed-cli.ts clear",
+    "seed:reset": "ts-node src/seed/seed-cli.ts reset"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

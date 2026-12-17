@@ -822,3 +822,66 @@ AUTH_TEST_REDIS_URL=redis://127.0.0.1:6379/14 SESSION_TEST_REDIS_URL=redis://127
 
 기본 E2E는 테스트 저장소를 주입합니다. 첫 변수는 인증 HTTP 테스트에 Redis를 연결하고 두 번째 변수는 인스턴스 간 공유·재접속·고정 만료·연결 종료 검증을 활성화합니다.
 `pnpm test:shutdown`은 개발 DB와 Redis가 모두 필요합니다.
+
+## 회원 관리·Dashboard Seed CLI
+
+개발·시연용 MEMBER만 생성하는 Backend 전용 CLI입니다. API, Redis, 메일 모듈을 시작하지 않으므로 이메일·인증번호·세션을 생성하지 않습니다. 신규 테이블·컬럼·마이그레이션도 없습니다. 실제 로그인은 별도 가입한 회원과 기존 ADMIN으로 진행하세요.
+
+### 설정과 실행
+
+기존 환경 로딩과 DB/TLS 설정을 사용합니다. 기본 환경은 development(`apps/be/.env.dev`), `NODE_ENV=test`는 `.env.test`입니다. 프로세스 환경변수가 파일보다 우선합니다. production과 그 외 환경에서는 실행을 거부합니다.
+
+사용할 **개발 전용 DB**의 기존 마이그레이션 적용 상태와 접속 대상을 먼저 확인하고 해당 환경 파일에 다음을 설정하세요.
+
+```dotenv
+SEED_ENABLED=true
+# DB_CONNECTION_STRING 경로의 실제 DB 이름. Supabase 기본 이름은 postgres입니다.
+SEED_DB_NAME=postgres
+# Supabase 직접 연결 예시. 실제 개발 프로젝트의 값으로 지정하세요.
+SEED_DB_HOST=db.YOUR_PROJECT_REF.supabase.co
+SEED_DB_PORT=5432
+SEED_DB_USER=postgres
+SEED_DB_PROJECT_REF=YOUR_PROJECT_REF
+```
+
+기본값은 실행 비활성입니다. `SEED_ENABLED`는 정확히 `true`여야 합니다. `SEED_DB_NAME`과 접속 URL 및 실제 연결된 DB 이름을 비교합니다. 추가로 `SEED_DB_HOST`, `SEED_DB_PORT`(미지정 시 5432), `SEED_DB_USER`를 URL의 호스트·포트·전체 접속 사용자명과 대조합니다. Supabase는 `SEED_DB_PROJECT_REF`도 필수이며 직접 연결·Dedicated Pooler는 `db.<ref>.supabase.co`, Shared Pooler는 `<role>.<ref>` 사용자명의 ref와 일치해야 합니다. 로컬 PostgreSQL에서는 프로젝트 ref를 비워둡니다. 호스트를 우회할 수 있는 URL query는 거부하며 기존 TLS 관련 query만 허용합니다. 기존 `DB_CONNECTION_STRING`, `DB_SSL`, CA, 풀 설정 검증도 유지합니다. 이 값들은 DB URL에서 자동 복사하지 말고 개발 프로젝트를 직접 확인한 뒤 명시하세요. 연결 문자열과 비밀번호는 출력하지 않습니다.
+
+루트에서 실행합니다. 빌드는 필요하지 않습니다.
+
+```bash
+pnpm --filter @member-platform/be seed
+pnpm --filter @member-platform/be seed --count=500
+pnpm --filter @member-platform/be seed:clear
+pnpm --filter @member-platform/be seed:reset --count=1000
+# 테스트 환경 설정 사용
+NODE_ENV=test pnpm --filter @member-platform/be seed --count=20
+```
+
+`count`는 1~10,000의 정수이며 기본 1,000입니다. `seed`는 지정된 번호 범위의 없는 회원만 생성합니다. 같은 수로 반복하면 기존 Seed를 수정하지 않고 건너뜁니다. 작은 count로 다시 실행해도 기존 Seed를 삭제하지 않습니다. 수량·비율·기준일을 새롭게 맞추려면 `seed:reset --count=...`를 사용하세요. 날짜 분포는 생성 시점 기준이므로 오래된 Seed도 reset으로 갱신합니다. `clear`는 count를 받지 않으며 소유가 검증된 전체 Seed만 물리 삭제합니다.
+
+개발용 Supabase에서도 실행할 수 있습니다. 개발 전용 프로젝트의 연결 문자열을 `.env.dev`에 직접 입력하고 `DB_SSL=true`, 기존 CA 검증을 유지한 채 위 설정을 적용하세요. 대상 DB의 스키마가 준비되어 있어야 하며 CLI는 마이그레이션을 자동 실행하지 않습니다. Shared Pooler는 호스트만으로 프로젝트를 구분할 수 없습니다. Connect 화면의 실제 Pooler 호스트를 `SEED_DB_HOST`에, `postgres.<ref>` 또는 `<role>.<ref>` 전체를 `SEED_DB_USER`에, 같은 프로젝트 ref를 `SEED_DB_PROJECT_REF`에 지정하세요. 세션 모드는 포트 5432, 트랜잭션 모드는 6543이므로 `SEED_DB_PORT`도 일치시킵니다. Dedicated Pooler는 직접 연결과 같은 호스트·사용자명에 포트 6543을 사용합니다. [Supabase 공식 연결 안내](https://supabase.com/docs/guides/database/connecting-to-postgres)를 참고하세요. 작업 후 `SEED_ENABLED=false`로 되돌리세요. 공유 DB에서 다른 개발자와 함께 사용할 경우 실행 및 소유 기록 관리를 사전에 조율하세요.
+
+### 데이터 분포
+
+- 기본 1,000명: ACTIVE 800 / CREATED 150 / PAUSED 50, 모두 MEMBER·`deletedAt=null`. 다른 수량은 최대 나머지 방식으로 80/15/5 비율에 가깝게 반올림합니다.
+- 한국 성씨·이름 조합, 정규화된 `seed-user-00001@member.invalid` 형식 이메일, `000`으로 시작하는 합성 숫자 전화번호를 사용합니다. 실제 회원 정보는 사용하지 않습니다.
+- 회원마다 폐기되는 별도 암호학적 임의 비밀번호를 만들고 기존 `AuthCryptoService.hash`의 Argon2id 정책으로 해시합니다. 동시에 최대 2개를 계산한 후 트랜잭션을 시작합니다. 원문을 저장하거나 출력하지 않습니다.
+- 서울 기준 오늘 포함 90일 내 가입 시각: 최근 증가 추세, 주말 감소, 날짜별 흔들림, 집중·저조·0명 날짜의 간단한 가중치를 사용합니다. 2명 이상이면 오늘·어제 가입을 보장합니다. 소규모 생성에서는 모든 분포 특성을 담지 못할 수 있습니다.
+- CREATED의 마지막 로그인은 null입니다. 나머지는 주로 최근 30일, 일부는 그보다 오래된 시각을 사용합니다. 첫 ACTIVE에는 오늘 로그인을 보장합니다. PAUSED도 과거 로그인 기록을 가집니다.
+- 모든 시각은 현재 이하이며 수정·비밀번호 변경·로그인은 가입 이후입니다. 기존 timestamptz 저장 정책을 따릅니다. Dashboard는 기존 서울 기준 집계 SQL로 이 데이터를 그대로 조회합니다.
+
+완료 출력은 요청·생성·기존 Seed·건너뜀·삭제 건수, 남은 Seed의 상태별 인원, 오늘·어제 가입과 오늘 로그인 수, 실행 시간(ms)입니다. 중복 충돌은 건수와 함께 실패로 보고하며 전체 작업을 취소합니다. 개별 비밀번호나 인증 정보는 출력하지 않습니다. `existingSeed`는 전체 소유 Seed 수이며 `skipped`는 이번 요청 번호 범위에서 건너뛴 수입니다. 기존 1,000명에 `--count=500`으로 실행하면 requested=500, existingSeed=1000, skipped=500입니다.
+
+### 기존 회원 보호와 소유 기록
+
+소유 기록은 Git에서 제외한 `apps/be/.seed/<DB 식별값 SHA-256>.json`에 저장합니다(디렉터리 0700, 파일 0600). 식별값은 정규화된 호스트·포트·DB 이름·전체 접속 사용자명으로 구성하며 **DB 비밀번호와 TLS query를 제외**합니다. 따라서 비밀번호만 변경해도 같은 파일을 사용합니다. 연결 문자열·비밀번호 원문·비밀번호 해시 자체를 저장하지 않으며 정확한 이메일, 가입 시각, 해시의 SHA-256 지문을 기록합니다. 호스트·포트·사용자명 변경(직접 연결↔Pooler 전환 포함)은 다른 식별값이 되므로 아래의 명시적 이전 절차를 사용하세요. 작업 폴더를 옮길 때도 소유 파일을 보존하고 백업은 Git에 올리지 마세요.
+
+이전 버전의 URL 전체 지문으로 만든 파일이 있다면 해당 파일을 백업하고 파일명에서 `.json`을 제외한 64자리 hex를 `SEED_LEGACY_TARGET_FINGERPRINT`에 한 번 지정하세요. 예: `SEED_LEGACY_TARGET_FINGERPRINT=<기존 파일명 64자리> pnpm --filter @member-platform/be seed`. 기존 DB 비밀번호는 필요하지 않습니다. 현재 대상 검증을 먼저 통과한 뒤 기존 파일의 target·형식과 DB 행의 MEMBER 권한·가입 시각·비밀번호 해시 지문을 기존과 동일하게 검증합니다. 두 파일을 잠그고 기존 기록을 보존한 채 새 식별값의 파일을 커밋 전에 기록합니다. 실패 시 기존 행과 기존 파일은 유지됩니다. 자동 파일 탐색이나 이메일만으로 소유권을 복구하지 않습니다. 새 소유 파일이 이미 있거나 지정 파일이 없거나 검증에 실패하면 중단합니다. 성공 후 해당 이전 환경변수를 제거하세요. 기존 파일은 백업으로 보관하며 이전 버전 CLI를 다시 실행하지 마세요.
+
+삭제는 기록의 정확한 이메일 후보만 조회하고 MEMBER 권한·생성 시각·해시 지문을 모두 대조한 뒤 행 잠금 상태에서 검증된 PK로만 수행합니다. 이메일 부분 문자열이나 도메인 일치만으로 삭제하지 않습니다. 소유 기록이 없는 동일 이메일, 다른 비밀번호·가입 시각, ADMIN 승급이 확인되면 기존 행을 보존하고 전체 작업을 취소합니다. 변경된 Seed의 자동 강제 정리는 제공하지 않습니다. Seed 화면에서 이름·전화번호·상태를 수정하거나 탈퇴한 행은 소유 증명이 유지되면 정리할 수 있습니다.
+
+삽입·삭제는 하나의 DB 트랜잭션으로 처리하며 전체 테이블 삭제·TRUNCATE·시퀀스 초기화·기존 행 덮어쓰기를 하지 않습니다. PostgreSQL advisory lock과 소유 파일의 배타적 lock으로 중복 CLI 실행을 막습니다. 별도 체크아웃이나 소유 기록을 잃은 실행은 이메일 충돌로 중단합니다.
+
+소유 기록은 DB 커밋 **전** 임시 파일 쓰기·fsync·원자적 rename으로 보존합니다. reset은 이전·새 지문을 함께 기록하여 DB 롤백이나 커밋 직후 종료 시에도 소유 증명을 유지합니다. 미생성 행의 기록은 삭제 근거가 되지 않습니다. DB와 파일 사이에 분산 트랜잭션은 없으므로 소유 파일을 외부에서 수정·삭제하지 마세요. 비정상 종료로 `.lock`이 남으면 해당 Seed 프로세스가 완전히 종료되었는지 확인한 후 그 lock 파일만 수동 제거하여 재실행하세요. 정상 종료 시 DB 연결과 lock을 해제합니다.
+
+검증은 격리 PGlite에서 실제 마이그레이션·TypeORM·Argon2id·Dashboard SQL을 사용합니다. 공유 Supabase/실제 개발 DB에는 실행하지 않습니다. PGlite는 연결을 직렬 처리하므로 실제 다중 PostgreSQL 연결의 경쟁 실행 검증은 별도입니다.
