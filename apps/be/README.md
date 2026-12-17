@@ -16,6 +16,7 @@ pnpm test:e2e --runInBand
 ```
 
 기본 포트는 3000이며 `PORT` 환경 변수로 변경할 수 있습니다.
+Express가 기본으로 보내는 `X-Powered-By` 응답 헤더는 앱 시작 시 비활성화합니다.
 전체 프로젝트 구조, 설치 버전과 검증 결과는 [루트 README](../../README.md)를 참고하세요.
 
 ## Swagger / OpenAPI
