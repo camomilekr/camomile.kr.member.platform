@@ -3,6 +3,8 @@
 회원가입·로그인·회원관리 애플리케이션을 개발하기 위한 pnpm Workspace 초기 환경입니다.
 NestJS 백엔드는 회원가입 이메일 인증, 로그인, 세션 갱신과 회원 관리를 제공합니다. FE와 Electron은 별도로 개발합니다.
 
+개발 서버에서 [Swagger UI](http://127.0.0.1:3000/api/docs)와 [OpenAPI JSON](http://127.0.0.1:3000/api/docs-json)을 제공합니다. 인증 요청 전 [Backend Swagger 설정](apps/be/README.md#swagger--openapi)을 확인하세요.
+
 ## 개발 환경
 
 - Node.js 24.14.0 이상, 24.x 계열
@@ -268,6 +270,7 @@ BE 환경 변수는 전역 `ConfigModule`과 `ConfigService`로 관리합니다.
 | be              | redis                       | 5.12.5    |
 | be              | @types/cookie-parser        | 1.4.10    |
 | be              | @nestjs/platform-express    | 11.2.12   |
+| be              | @nestjs/swagger             | 11.4.8    |
 | be              | @nestjs/typeorm             | 11.0.3    |
 | be              | typeorm                     | 0.3.31    |
 | be              | pg                          | 8.23.1    |

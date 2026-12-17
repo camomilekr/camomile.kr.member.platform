@@ -7,3 +7,4 @@ allowBuilds:
   '@nestjs/core': true
   electron: true
   '@parcel/watcher': true
+  '@scarf/scarf': false

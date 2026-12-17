@@ -35,6 +35,30 @@ describe('Environment validation', () => {
     ).toThrow('MAIL_FROM_EMAIL must be a valid email address');
   });
 
+  it('defaults Swagger to development only and accepts explicit overrides', () => {
+    const production = {
+      ...mail,
+      NODE_ENV: 'production',
+      APP_ORIGIN: 'https://example.com',
+      VERIFICATION_SECRET: 'v'.repeat(32),
+    };
+    expect(validateEnvironment({ NODE_ENV: 'test' }).SWAGGER_ENABLED).toBe(
+      false,
+    );
+    expect(validateEnvironment(production).SWAGGER_ENABLED).toBe(false);
+    expect(
+      validateEnvironment({ ...production, SWAGGER_ENABLED: 'true' })
+        .SWAGGER_ENABLED,
+    ).toBe(true);
+    expect(
+      validateEnvironment({ SWAGGER_ENABLED: 'false' }).SWAGGER_ENABLED,
+    ).toBe(false);
+    for (const SWAGGER_ENABLED of ['', 'TRUE', '1', false])
+      expect(() => validateEnvironment({ SWAGGER_ENABLED })).toThrow(
+        'SWAGGER_ENABLED',
+      );
+  });
+
   it('enables dashboard simulation only for explicit true', () => {
     expect(validateEnvironment({}).DEMO_MODE_ENABLED).toBe(false);
     expect(
@@ -57,6 +81,7 @@ describe('Environment validation', () => {
     expect(validateEnvironment({ PORT: '3100', EXAMPLE: 'value' })).toEqual({
       NODE_ENV: 'development',
       PORT: 3100,
+      SWAGGER_ENABLED: true,
       DEMO_MODE_ENABLED: false,
       opsPolicy: {},
       LOGIN_MAX_FAILED_ATTEMPTS: 5,
