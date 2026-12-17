@@ -95,7 +95,21 @@ describe('Swagger (e2e)', () => {
       expect(paths['/api/auth/refresh'].post.security).toEqual([
         { session: [] },
       ]);
-      expect(paths['/api/auth/logout'].put.security).toEqual([{ session: [] }]);
+      expect(paths['/api/auth/logout'].put.security).toEqual([
+        { session: [] },
+        {},
+      ]);
+      expect(schemas.UpdateUser.properties.status.enum).toEqual([
+        'ACTIVE',
+        'PAUSED',
+      ]);
+      expect(schemas.UpdateUser.required ?? []).not.toContain('status');
+      expect(schemas.UserStatus.enum).toEqual(['CREATED', 'ACTIVE', 'PAUSED']);
+      expect(
+        paths['/api/users/{userId}'].put.responses[409].content[
+          'application/json'
+        ].examples,
+      ).toHaveProperty('INVALID_STATUS_TRANSITION');
       expect(paths['/api/auth/me'].get.security).toEqual([{ bearer: [] }]);
       const login = paths['/api/auth/login'].post;
       expect(login.security).toBeUndefined();

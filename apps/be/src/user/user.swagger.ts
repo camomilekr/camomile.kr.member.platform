@@ -81,10 +81,9 @@ export const userModels = {
       phone,
       password,
       role: { ...role, description: 'ADMIN만 지정 가능' },
-      status: {
-        ...status,
-        description: 'ADMIN만 ACTIVE 또는 PAUSED 지정 가능',
-      },
+      status: text('ADMIN만 ACTIVE 또는 PAUSED 지정 가능', 'ACTIVE', {
+        enum: [UserStatus.ACTIVE, UserStatus.PAUSED],
+      }),
     }),
     required: undefined,
     minProperties: 1,

@@ -1,3 +1,4 @@
+import { ApiSecurity } from '@nestjs/swagger';
 import { ApiEndpoint } from '../common/swagger/api';
 import { VerificationService } from '../verification/verification.service';
 import { verificationBody } from '../verification/dto/verification.dto';
@@ -161,6 +162,7 @@ export class AuthController {
       ),
     );
   }
+  @ApiSecurity({})
   @ApiEndpoint({
     tag: 'auth',
     summary: '로그아웃',
