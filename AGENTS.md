@@ -116,7 +116,7 @@ pnpm 워크스페이스입니다. 루트 `package.json` 기준 Node.js `>=24.14.
 - `apps/be/src/config/`의 기존 검증 방식을 사용합니다. 개발·테스트·운영은 각각 `.env.dev`, `.env.test`, `.env.production`을 사용합니다. 실제 설정값은 커밋하지 않습니다.
 - `JWT_SECRET`, `SESSION_SECRET`, `VERIFICATION_SECRET`은 각각 독립적인 32바이트 이상 비밀값을 사용합니다. production에서는 인증 설정, `APP_ORIGIN`, `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME`이 누락되거나 잘못되면 기동에 실패해야 합니다.
 - 브라우저는 `/api` 상대경로를 사용하고 프록시는 경로와 Origin을 보존합니다. CORS는 기본 비활성이며 `CORS_ALLOWED_ORIGINS`만 허용합니다. `APP_ORIGIN`은 브라우저의 외부 Origin입니다.
-- 가입·로그인·활성화·재발송·비밀번호 찾기·갱신·로그아웃은 APP_ORIGIN 또는 CORS 허용 Origin과 `X-Requested-With: XMLHttpRequest`를 확인합니다. Origin 누락·null·불일치, 보안 헤더 오류는 403입니다. 본문은 JSON이며 갱신·로그아웃은 본문 없이 호출합니다.
+- 가입·로그인·활성화·재발송·비밀번호 찾기·갱신·로그아웃은 APP_ORIGIN 또는 CORS 허용 Origin을 확인합니다. Origin 누락·null·불일치 또는 본문이 있는 요청의 잘못된 Content-Type은 403입니다. 본문은 JSON이며 갱신·로그아웃은 본문 없이 호출합니다.
 - IP는 `TRUST_PROXY_HOPS`를 적용한 Express `req.ip`를 사용합니다. Host·전달 헤더를 직접 신뢰하지 않습니다. [요청 제한 정책](apps/be/src/config/rate-policy.ts)에 따라 Redis에서 원문 식별자 없이 원자적으로 집계합니다. 초과 시 429와 `Retry-After`(초), 저장소 장애 시 503을 반환합니다.
 - 비밀번호·해시·인증번호·인증 요청 ID·토큰·쿠키·비밀값·예외 원문을 로그와 검증 보고서에 노출하지 않습니다. Pino 마스킹과 HTTP 본문 로그 테스트를 유지합니다.
 - SIGINT·SIGTERM 종료 훅을 유지합니다. 종료 중 readiness를 내리고 진행 중인 HTTP 요청이 완료된 뒤 DB 연결을 닫습니다. 비동기 메일 발송도 정상 종료 시 완료를 기다립니다.

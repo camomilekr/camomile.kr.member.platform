@@ -15,7 +15,7 @@ import { createSessionStoreStub } from './session-store.stub';
 process.env.LOG_LEVEL = 'silent';
 const origin = 'https://app.example.com';
 const extra = 'https://other.example.com';
-const csrf = { Origin: origin, 'X-Requested-With': 'XMLHttpRequest' };
+const csrf = { Origin: origin };
 
 async function create(
   config: Record<string, unknown> = { APP_ORIGIN: origin },
@@ -54,10 +54,7 @@ describe('Browser security', () => {
     app = server.app;
     expect(server.enable).not.toHaveBeenCalled();
     const logout = (from: string) =>
-      request(app.getHttpServer())
-        .put('/api/auth/logout')
-        .set('Origin', from)
-        .set('X-Requested-With', 'XMLHttpRequest');
+      request(app.getHttpServer()).put('/api/auth/logout').set('Origin', from);
     await logout('http://127.0.0.1:5173').expect(200);
     await logout('http://localhost:5173').expect(403);
   });
@@ -96,10 +93,7 @@ describe('Browser security', () => {
         .options('/api/auth/logout')
         .set('Origin', allowed)
         .set('Access-Control-Request-Method', 'PUT')
-        .set(
-          'Access-Control-Request-Headers',
-          'x-requested-with,content-type,authorization',
-        )
+        .set('Access-Control-Request-Headers', 'content-type,authorization')
         .expect(204);
       expect(preflight.headers['access-control-allow-origin']).toBe(allowed);
       expect(preflight.headers['access-control-allow-credentials']).toBe(
@@ -108,9 +102,14 @@ describe('Browser security', () => {
       expect(preflight.headers['access-control-allow-methods']).toContain(
         'PUT',
       );
-      expect(preflight.headers['access-control-allow-headers']).toContain(
-        'X-Requested-With',
-      );
+      expect(
+        preflight.headers['access-control-allow-headers'].split(','),
+      ).toEqual([
+        'Content-Type',
+        'Authorization',
+        'X-Demo-Mode',
+        'X-Demo-Delay',
+      ]);
       const demo = await client
         .options('/api/dashboard/summary')
         .set('Origin', allowed)
@@ -140,7 +139,7 @@ describe('Browser security', () => {
       expect(response.headers['access-control-allow-origin']).toBeUndefined();
     }
   });
-  it('rejects missing, null and forged origins, missing or wrong headers and simple bodies', async () => {
+  it('rejects missing, null and forged origins and non-JSON bodies', async () => {
     ({ app } = await create());
     for (const path of [
       'login',
@@ -158,9 +157,7 @@ describe('Browser security', () => {
           path === 'resend' ? '/api/verification/resend' : '/api/auth/' + path,
         );
       for (const req of [
-        send().set('Origin', origin),
-        send().set('X-Requested-With', 'XMLHttpRequest'),
-        send().set(csrf).set('X-Requested-With', 'wrong'),
+        send(),
         send().set(csrf).set('Origin', 'null'),
         send()
           .set(csrf)
@@ -173,7 +170,10 @@ describe('Browser security', () => {
         expect(r.body).toMatchObject({
           status: 403,
           data: null,
-          error: { code: 'FORBIDDEN' },
+          error: {
+            code: 'FORBIDDEN',
+            message: '요청 출처 또는 Content-Type이 올바르지 않습니다.',
+          },
         });
       }
     }
@@ -181,6 +181,10 @@ describe('Browser security', () => {
       .post('/api/auth/refresh')
       .set(csrf)
       .expect(401);
+    await request(app.getHttpServer())
+      .put('/api/auth/logout')
+      .set(csrf)
+      .expect(200);
   });
   it.each([0, 1])(
     'uses Express client IP with %i trusted hops',

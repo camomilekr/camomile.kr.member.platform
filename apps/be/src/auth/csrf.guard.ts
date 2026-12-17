@@ -25,11 +25,10 @@ export class CsrfGuard implements CanActivate {
       Number(req.headers['content-length'] ?? 0) > 0;
     if (
       !this.trusted.has(req.headers.origin ?? '') ||
-      req.get('X-Requested-With') !== 'XMLHttpRequest' ||
       (hasBody && !req.is('application/json'))
     ) {
       throw new ForbiddenException(
-        '요청 출처 또는 보안 헤더가 올바르지 않습니다.',
+        '요청 출처 또는 Content-Type이 올바르지 않습니다.',
       );
     }
     return true;

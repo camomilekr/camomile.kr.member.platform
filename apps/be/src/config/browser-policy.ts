@@ -42,7 +42,6 @@ export function configureCors(app: INestApplication) {
     allowedHeaders: [
       'Content-Type',
       'Authorization',
-      'X-Requested-With',
       'X-Demo-Mode',
       'X-Demo-Delay',
     ],

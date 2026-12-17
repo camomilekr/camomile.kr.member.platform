@@ -69,6 +69,7 @@ describe('Swagger (e2e)', () => {
         components: { securitySchemes, schemas },
       } = json.body;
       for (const source of [json.text, init.text]) {
+        expect(source).not.toMatch(/x-requested-with|xmlhttprequest/i);
         for (const secret of [
           key,
           process.env.JWT_SECRET!,
@@ -82,6 +83,7 @@ describe('Swagger (e2e)', () => {
         expect(source.includes('/api/ops/')).toBe(ops);
         expect(source.includes('X-Demo-Mode')).toBe(demo);
       }
+      expect(init.text).not.toContain('requestInterceptor');
       expect(securitySchemes.bearer).toMatchObject({
         type: 'http',
         scheme: 'bearer',
@@ -172,7 +174,9 @@ describe('Swagger (e2e)', () => {
         );
         for (const name of ['X-Demo-Mode', 'X-Demo-Delay'])
           expect(
-            operation.parameters.some((p: { name: string }) => p.name === name),
+            (operation.parameters ?? []).some(
+              (p: { name: string }) => p.name === name,
+            ),
           ).toBe(demo && path.startsWith('/api/dashboard/'));
       }
       for (const [, name] of json.text.matchAll(

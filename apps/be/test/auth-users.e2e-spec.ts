@@ -24,7 +24,6 @@ import { createTestDatabase } from './helpers/test-database';
 process.env.LOG_LEVEL = 'silent';
 const csrf = {
   Origin: 'http://127.0.0.1:5173',
-  'X-Requested-With': 'XMLHttpRequest',
 };
 const password = ' test password 유니코드 ';
 const body = {
@@ -135,6 +134,27 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     const req = request(app.getHttpServer()).get('/api/users' + path);
     return token ? req.set('Authorization', `Bearer ${token}`) : req;
   };
+
+  it('logs in with Origin and JSON only, refreshes its cookie and logs out', async () => {
+    await register();
+    const login = await request(app.getHttpServer())
+      .post('/api/auth/login')
+      .set(csrf)
+      .send({ loginId: body.loginId, password })
+      .expect(200);
+    expect(login.body.data.result).toBe('AUTHENTICATED');
+    const cookie = cookieOf(login);
+    await refresh(cookie).expect(200);
+    await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .set(csrf)
+      .expect(401);
+    await logout(cookie).expect(200);
+    await request(app.getHttpServer())
+      .put('/api/auth/logout')
+      .set(csrf)
+      .expect(200);
+  });
 
   describe('Dashboard authorization and query contracts', () => {
     const paths = [

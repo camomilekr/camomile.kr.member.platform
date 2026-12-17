@@ -33,7 +33,7 @@ pnpm test:e2e --runInBand
 CORS_ALLOWED_ORIGINS=http://127.0.0.1:3000 pnpm dev:be
 ```
 
-1. UI와 API를 같은 출처에서 사용합니다. `localhost`와 `127.0.0.1`은 다릅니다. UI는 인증·인증번호 요청에 `X-Requested-With: XMLHttpRequest`를 추가합니다. 본문은 JSON이며 Origin은 브라우저가 설정합니다.
+1. UI와 API를 같은 출처에서 사용합니다. `localhost`와 `127.0.0.1`은 다릅니다. Origin은 브라우저가 설정하며, 인증·인증번호 요청에 본문을 보내면 Content-Type: application/json을 사용합니다.
 2. `POST /api/auth/login`에 실제 개발 계정 정보를 입력합니다. `EMAIL_VERIFICATION_REQUIRED`이면 응답의 verificationId와 메일의 6자리 코드를 `POST /api/auth/activate`에 제출합니다.
 3. `AUTHENTICATED` 응답의 `data.accessToken` 값만 **Authorize → bearer**에 붙여 넣고 Authorize를 누릅니다. `Bearer ` 접두사는 자동으로 붙습니다. me·회원 API와 ACTIVE ADMIN 전용 Dashboard를 호출할 수 있습니다.
 4. 로그인 시 설정된 HttpOnly `member.sid` 쿠키는 브라우저가 자동 전송합니다. `POST /api/auth/refresh`와 `PUT /api/auth/logout`은 본문 없이 실행하세요. 갱신 후 새 토큰을 다시 등록하세요. 새로고침하면 UI의 인증 입력은 사라지지만 서버 세션과 쿠키는 유지됩니다. 세션 종료에는 logout API를 사용하세요.
@@ -355,8 +355,8 @@ DashboardGuard가 IdentityService로 Bearer와 Redis 세션을 검증하고 DB�
 
 - `APP_ORIGIN`은 브라우저가 보는 외부 Origin입니다. 개발·테스트 기본값은 `http://127.0.0.1:5173`이고 production은 명시해야 합니다(예시 `https://example.com`). 요청의 Host 또는 전달된 Host로 신뢰 대상을 결정하지 않습니다.
 - `CORS_ALLOWED_ORIGINS`는 미설정·빈 값이면 꺼집니다. 그 외에는 쉼표로 구분한 정확한 Origin만 허용합니다. 예시 `http://127.0.0.1:5173,http://127.0.0.1:4173`. 두 설정 모두 브라우저가 직렬화한 HTTP(S) Origin을 사용하세요. 앞뒤 공백은 제거하며 끝 슬래시, 경로, 기본 포트 명시, 자격 증명, wildcard, 빈 목록 항목 등은 시작 시 거부합니다.
-- CORS를 켜면 credentials와 OPTIONS 사전 요청을 지원합니다. GET·POST·PUT·DELETE·OPTIONS 및 Content-Type, Authorization, X-Requested-With, X-Demo-Mode, X-Demo-Delay를 허용하고 Retry-After를 노출합니다. CORS 미허용 출처에는 읽기 권한을 부여하지 않습니다.
-- 가입·로그인·활성화·재발송·비밀번호 찾기 세 단계·갱신·로그아웃은 CORS와 무관하게 APP_ORIGIN 또는 CORS 목록에 있는 Origin과 `X-Requested-With: XMLHttpRequest`가 필수입니다. 추가 출처에도 같은 CSRF 신뢰를 부여하므로 관리하는 화면만 등록하세요. Origin 누락·null·불일치, 헤더 오류, JSON이 아닌 본문은 403입니다. JSON 파싱 실패는 가드 실행 전에 400이 될 수 있습니다. 로그인·가입·활성화·재발송·비밀번호 찾기는 JSON으로 보내고 갱신·로그아웃은 본문 없이 호출하세요.
+- CORS를 켜면 credentials와 OPTIONS 사전 요청을 지원합니다. GET·POST·PUT·DELETE·OPTIONS 및 Content-Type, Authorization, X-Demo-Mode, X-Demo-Delay를 허용하고 Retry-After를 노출합니다. CORS 미허용 출처에는 읽기 권한을 부여하지 않습니다.
+- 가입·로그인·활성화·재발송·비밀번호 찾기 세 단계·갱신·로그아웃은 CORS와 무관하게 APP_ORIGIN 또는 CORS 목록에 있는 Origin이 필수입니다. 추가 출처에도 같은 CSRF 신뢰를 부여하므로 관리하는 화면만 등록하세요. Origin 누락·null·불일치 또는 본문이 있는 요청의 잘못된 Content-Type은 403입니다. JSON 파싱 실패는 가드 실행 전에 400이 될 수 있습니다. 로그인·가입·활성화·재발송·비밀번호 찾기는 JSON으로 보내고 갱신·로그아웃은 본문 없이 호출하세요.
 - `TRUST_PROXY_HOPS`는 0~10입니다. 기본 0에서는 소켓 IP와 실제 연결 프로토콜을 사용합니다. 단일 Nginx TLS 종료 시 BE 직접 접근을 막고 1을 지정합니다. 외부 경계에서 X-Forwarded-For를 실제 접속 IP로, X-Forwarded-Proto를 외부 프로토콜로, Host와 X-Forwarded-Host를 검증된 호스트로 덮어씁니다. Ingress/Gateway 뒤에서도 홉 수를 고정하고 우회 경로를 차단하세요. Express의 req.ip는 가까운 프록시부터 신뢰한 뒤 첫 비신뢰 IP를 선택합니다. 홉 수만으로 프록시의 신원은 확인되지 않습니다. production 쿠키에는 전달 헤더와 무관하게 Secure가 붙습니다.
 
 | 한도 변수                 | 대상                           | 기본 횟수 | 기간(초) |
@@ -470,7 +470,7 @@ Content-Type: application/json
 | 401  | UNAUTHORIZED          | 로그인 실패 시 입력을 다시 확인합니다. 보호된 회원 API에서는 세션 복구를 한 번 시도하고 실패하면 로그인 화면을 표시합니다. |
 | 403  | PASSWORD_LOCKED       | 로그인을 중단하고 비밀번호 재설정을 안내합니다.                                                                            |
 | 403  | ACCOUNT_PAUSED        | 이용 정지를 안내합니다. 정지 중에는 재설정할 수 없습니다.                                                                  |
-| 403  | FORBIDDEN             | 인증 요청은 Origin·보안 헤더를 확인하고 회원 요청은 권한을 확인합니다.                                                     |
+| 403  | FORBIDDEN             | 인증 요청은 Origin·Content-Type를 확인하고 회원 요청은 권한을 확인합니다.                                                  |
 | 404  | NOT_FOUND             | 접근 가능한 대상이 없거나 삭제되었습니다. 목록을 갱신합니다.                                                               |
 | 409  | CONFLICT              | 이미 가입했거나 삭제 이력으로 예약된 loginId입니다.                                                                        |
 | 429  | TOO_MANY_REQUESTS     | Retry-After에 지정된 초 동안 해당 요청을 중지합니다.                                                                       |
@@ -590,7 +590,7 @@ await this.mail.send({
 
 - Access Token은 메모리에만 저장합니다. 유효기간은 최대 15분이며 세션 만료가 더 빠르면 그 시각에 만료됩니다.
 - 브라우저가 서명된 `member.sid` 쿠키를 보관합니다. HttpOnly, SameSite=Lax, Path=/, production에서는 Secure입니다. 로그인부터 30일 후 Redis와 동시에 만료됩니다. 별도 Refresh Token은 발급하지 않습니다.
-- 가입·로그인·활성화·재발송·비밀번호 찾기 세 단계·갱신·로그아웃에 `credentials: 'include'`를 사용합니다. 쿠키를 JS에서 읽거나 수동 설정하지 않습니다. 해당 요청에 `X-Requested-With: XMLHttpRequest`를 넣고 브라우저 Origin을 허용하세요.
+- 가입·로그인·활성화·재발송·비밀번호 찾기 세 단계·갱신·로그아웃에 `credentials: 'include'`를 사용합니다. 쿠키를 JS에서 읽거나 수동 설정하지 않습니다. 해당 요청의 브라우저 Origin을 서버에서 허용하세요. 본문이 있으면 Content-Type: application/json을 사용합니다.
 - `GET /api/auth/me`와 회원 API는 `Authorization: Bearer <JWT>`를 보냅니다. me는 본문 없이 요청하고 위 회원 수정 예시와 같은 공개 프로필 응답을 받습니다. 쿠키만 있으면 401이며 조회는 세션·토큰을 바꾸지 않습니다.
 
 **새로고침 후 복구**는 다음 순서입니다. 예시는 성공 경로이며 오류는 위 표에 따라 처리합니다.
@@ -599,7 +599,6 @@ await this.mail.send({
 const refreshed = await fetch('/api/auth/refresh', {
   method: 'POST',
   credentials: 'include',
-  headers: { 'X-Requested-With': 'XMLHttpRequest' },
 });
 if (!refreshed.ok) throw new Error(String(refreshed.status));
 const { accessToken, accessTokenExpiresAt } = (await refreshed.json()).data;
@@ -625,7 +624,7 @@ const profile = (await me.json()).data;
 
 - 만료 직전 또는 보호된 요청의 401에서 한 탭 내 갱신 Promise를 공유하세요. 이미 다른 요청이 갱신했다면 최신 토큰을 사용하고 원래 요청은 한 번만 재시도합니다. refresh 자체의 401에는 재귀 호출 없이 로그인 화면으로 전환합니다.
 - 다른 탭이 동시에 갱신해도 기존 JWT와 새 JWT는 각자 만료까지 유효합니다. 갱신은 세션 ID·만료와 쿠키를 바꾸지 않습니다. 재로그인이나 세션 폐기는 모든 이전 토큰에 즉시 적용됩니다.
-- `PUT /api/auth/logout`은 본문·비밀번호·Bearer 없이 쿠키와 필수 보안 헤더를 보냅니다. 이미 만료·폐기된 세션도 `{"status":200,"data":{},"error":null}`입니다. 다른 로그인으로 교체된 세션이면 새 쿠키를 지우지 않습니다. 로그아웃 중 재로그인을 직렬화하고 늦게 도착한 갱신 결과는 버리세요. 성공 시 메모리와 사용자 캐시를 비웁니다. 503이면 서버 폐기가 확인되지 않았으므로 다시 시도하세요.
+- `PUT /api/auth/logout`은 본문·비밀번호·Bearer 없이 쿠키와 허용된 Origin을 보냅니다. 이미 만료·폐기된 세션도 `{"status":200,"data":{},"error":null}`입니다. 다른 로그인으로 교체된 세션이면 새 쿠키를 지우지 않습니다. 로그아웃 중 재로그인을 직렬화하고 늦게 도착한 갱신 결과는 버리세요. 성공 시 메모리와 사용자 캐시를 비웁니다. 503이면 서버 폐기가 확인되지 않았으므로 다시 시도하세요.
 
 #### 같은 브라우저에서 로그인 요청이 겹치는 경우
 
