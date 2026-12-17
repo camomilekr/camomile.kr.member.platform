@@ -18,6 +18,31 @@ pnpm test:e2e --runInBand
 기본 포트는 3000이며 `PORT` 환경 변수로 변경할 수 있습니다.
 전체 프로젝트 구조, 설치 버전과 검증 결과는 [루트 README](../../README.md)를 참고하세요.
 
+## Swagger / OpenAPI
+
+- [Swagger UI](http://127.0.0.1:3000/api/docs)에서 그룹을 열고 **Try it out → Execute**로 실제 서버에 요청합니다. 변경 요청은 DB·세션·메일 발송에 영향을 주므로 격리된 개발 환경과 테스트 계정을 사용하세요.
+- [OpenAPI JSON](http://127.0.0.1:3000/api/docs-json)은 같은 서버의 명세입니다. 포트를 변경한 경우 두 주소에도 반영하세요.
+- `SWAGGER_ENABLED`를 생략하면 development에서만 켜지고 test와 production에서는 꺼집니다. 소문자 `true` 또는 `false`로 재정의하고 재시작하세요. 꺼져 있으면 UI·정적 파일·JSON 경로를 등록하지 않습니다.
+- production에서 직접 활성화하면 인증 없이 명세가 공개됩니다. 외부에 노출하지 않도록 프록시에서 문서와 관련 자산에 대한 접근을 제한하세요.
+
+### 로컬 인증 요청
+
+기본 FE Origin은 `http://127.0.0.1:5173`입니다. BE의 3000 포트에서 UI를 열면 브라우저가 보내는 Origin도 3000 포트입니다. 기본 설정에서는 인증 요청이 403이므로 다음처럼 루트에서 실행하세요. 기존 허용 목록이 있다면 해당 목록에 쉼표로 추가하세요. 허용한 출처는 쿠키 인증 요청도 할 수 있습니다.
+
+```bash
+CORS_ALLOWED_ORIGINS=http://127.0.0.1:3000 pnpm dev:be
+```
+
+1. UI와 API를 같은 출처에서 사용합니다. `localhost`와 `127.0.0.1`은 다릅니다. UI는 인증·인증번호 요청에 `X-Requested-With: XMLHttpRequest`를 추가합니다. 본문은 JSON이며 Origin은 브라우저가 설정합니다.
+2. `POST /api/auth/login`에 실제 개발 계정 정보를 입력합니다. `EMAIL_VERIFICATION_REQUIRED`이면 응답의 verificationId와 메일의 6자리 코드를 `POST /api/auth/activate`에 제출합니다.
+3. `AUTHENTICATED` 응답의 `data.accessToken` 값만 **Authorize → bearer**에 붙여 넣고 Authorize를 누릅니다. `Bearer ` 접두사는 자동으로 붙습니다. me·회원 API와 ACTIVE ADMIN 전용 Dashboard를 호출할 수 있습니다.
+4. 로그인 시 설정된 HttpOnly `member.sid` 쿠키는 브라우저가 자동 전송합니다. `POST /api/auth/refresh`와 `PUT /api/auth/logout`은 본문 없이 실행하세요. 갱신 후 새 토큰을 다시 등록하세요. 새로고침하면 UI의 인증 입력은 사라지지만 서버 세션과 쿠키는 유지됩니다. 세션 종료에는 logout API를 사용하세요.
+
+### 선택 기능
+
+- `DEMO_MODE_ENABLED=true`로 시작하면 Dashboard GET 5개에만 선택 헤더가 나타납니다. `X-Demo-Mode`에서 `error`(즉시 500), `delay`(지연 조회), `delay-error`(지연 후 500)를 선택합니다. `X-Demo-Delay`는 100~10000ms, 기본 2000ms입니다. 모드를 비우면 정상 조회합니다.
+- [운영자 설정](#운영자-관리자-계정-관리)에서 `OPS_API_ENABLED=true`와 별도 키를 설정한 경우에만 Operations와 operator 인증이 나타납니다. **Authorize → operator**에 `ApiKey`와 공백 한 칸, 키를 순서대로 입력합니다. 관리자 생성·승급이 실제로 실행됩니다. 키나 요청 기록을 공유하거나 FE에 저장하지 마세요.
+
 ## 로깅
 
 `src/logger/logger.module.ts`에서 Pino 로거를 구성하며 NestJS 내부 로그도

@@ -1,3 +1,4 @@
+import { configureSwagger } from './config/swagger';
 import { configureCors } from './config/browser-policy';
 import { NestFactory } from '@nestjs/core';
 import { ConfigService } from '@nestjs/config';
@@ -12,6 +13,7 @@ async function bootstrap() {
     forceCloseConnections: false,
   });
   configureCors(app);
+  configureSwagger(app);
   app.useLogger(app.get(Logger));
   app.useGlobalInterceptors(new LoggerErrorInterceptor());
   const config =

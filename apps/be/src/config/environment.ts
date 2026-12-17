@@ -12,6 +12,7 @@ const environmentFiles = {
 export interface EnvironmentVariables {
   NODE_ENV: keyof typeof environmentFiles;
   PORT: number;
+  SWAGGER_ENABLED: boolean;
   DEMO_MODE_ENABLED: boolean;
   opsPolicy: { key?: string };
   LOGIN_MAX_FAILED_ATTEMPTS: number;
@@ -64,6 +65,11 @@ export function validateEnvironment(config: Record<string, unknown>) {
     !Number.isSafeInteger(Number(attempts))
   )
     throw new Error('LOGIN_MAX_FAILED_ATTEMPTS must be a positive integer');
+
+  const swagger =
+    config.SWAGGER_ENABLED ?? String(environment === 'development');
+  if (swagger !== 'true' && swagger !== 'false')
+    throw new Error('SWAGGER_ENABLED must be true or false');
 
   const demo = config.DEMO_MODE_ENABLED ?? 'false';
   if (demo !== 'true' && demo !== 'false')
@@ -127,6 +133,7 @@ export function validateEnvironment(config: Record<string, unknown>) {
     ratePolicy: ratePolicy(config),
     NODE_ENV: environment,
     PORT: port,
+    SWAGGER_ENABLED: swagger === 'true',
     DEMO_MODE_ENABLED: demo === 'true',
     LOGIN_MAX_FAILED_ATTEMPTS: Number(attempts),
   };

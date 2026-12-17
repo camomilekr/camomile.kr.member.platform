@@ -1,3 +1,4 @@
+import { ApiEndpoint } from '../common/swagger/api';
 import {
   Body,
   Controller,
@@ -20,6 +21,15 @@ export class VerificationController {
     private readonly verification: VerificationService,
     private readonly rates: RateLimitService,
   ) {}
+  @ApiEndpoint({
+    tag: 'verification',
+    summary: '인증번호 재발송',
+    description:
+      '활성화 또는 비밀번호 찾기 요청의 목적과 주소를 유지합니다. 성공 시 새 ID로 교체하고 429에는 기존 ID를 유지하세요. 기본 대기는 60초입니다.',
+    data: 'Verification',
+    body: 'Resend',
+    errors: ['VERIFICATION_EXPIRED'],
+  })
   @Post('resend')
   @HttpCode(200)
   @Header('Cache-Control', 'no-store')
