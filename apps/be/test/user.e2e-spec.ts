@@ -20,7 +20,6 @@ import { createTestDatabase } from './helpers/test-database';
 process.env.LOG_LEVEL = 'silent';
 const csrf = {
   Origin: 'http://127.0.0.1:5173',
-  'X-Requested-With': 'XMLHttpRequest',
 };
 
 const member = {

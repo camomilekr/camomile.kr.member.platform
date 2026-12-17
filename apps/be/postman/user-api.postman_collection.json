@@ -274,10 +274,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -340,10 +336,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/activate",
@@ -415,10 +407,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -651,10 +639,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -716,10 +700,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -779,10 +759,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/activate",
@@ -859,10 +835,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -905,10 +877,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -951,10 +919,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -997,10 +961,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -1043,10 +1003,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -1089,10 +1045,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -1135,10 +1087,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -1181,10 +1129,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -1227,10 +1171,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -1273,10 +1213,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -1319,10 +1255,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/register",
@@ -1365,10 +1297,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -1411,10 +1339,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -1457,10 +1381,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -1503,10 +1423,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -1549,10 +1465,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -2364,10 +2276,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -2426,10 +2334,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ]
           },
@@ -2532,10 +2436,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/refresh"
@@ -2572,10 +2472,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -2634,10 +2530,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ]
           },
@@ -2672,10 +2564,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/logout"
@@ -2720,10 +2608,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -3213,10 +3097,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -3339,10 +3219,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/refresh"
@@ -3716,10 +3592,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -3976,10 +3848,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -4137,10 +4005,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/refresh"
@@ -4182,10 +4046,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/login",
@@ -4245,10 +4105,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/verification/resend",
@@ -4310,10 +4166,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/password/forgot",
@@ -4386,10 +4238,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/verification/resend",
@@ -4461,10 +4309,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/password/verify",
@@ -4535,10 +4379,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               }
             ],
             "url": "{{baseUrl}}/api/auth/password/reset",
@@ -4677,10 +4517,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               },
               {
                 "key": "Content-Type",
@@ -4867,10 +4703,6 @@
               {
                 "key": "Origin",
                 "value": "{{appOrigin}}"
-              },
-              {
-                "key": "X-Requested-With",
-                "value": "XMLHttpRequest"
               },
               {
                 "key": "Content-Type",

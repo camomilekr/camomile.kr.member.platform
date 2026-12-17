@@ -143,7 +143,6 @@ async function main() {
       method,
       headers: {
         Origin: config.get('browserPolicy').app,
-        'X-Requested-With': 'XMLHttpRequest',
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(cookie ? { Cookie: cookie } : {}),
         ...(token !== undefined ? { Authorization: token } : {}),
@@ -334,7 +333,7 @@ async function main() {
     await test('CSRF / 403 / untrusted origin cannot refresh', async () => {
       const response = await fetch(origin + '/api/auth/refresh', {
         method: 'POST',
-        headers: { Origin: 'null', 'X-Requested-With': 'XMLHttpRequest' },
+        headers: { Origin: 'null' },
       });
       assert.equal(response.status, 403);
       assert.equal((await response.json()).error.code, 'FORBIDDEN');

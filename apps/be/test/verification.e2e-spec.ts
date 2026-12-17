@@ -20,7 +20,6 @@ import { createSessionStoreStub } from './session-store.stub';
 process.env.LOG_LEVEL = 'silent';
 const csrf = {
   Origin: 'http://127.0.0.1:5173',
-  'X-Requested-With': 'XMLHttpRequest',
 };
 const loginId = 'member+test@example.com';
 const password = ' test Password 123 ';

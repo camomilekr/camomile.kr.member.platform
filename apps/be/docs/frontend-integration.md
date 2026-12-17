@@ -44,15 +44,15 @@ location /api/ {
 
 - `APP_ORIGIN`은 브라우저 주소의 scheme, host, 비기본 port까지입니다. 경로·끝 슬래시·wildcard를 넣지 마세요. 기존 개발 설정에 `localhost`를 명시했다면 FE 주소에 맞춰 `APP_ORIGIN=http://127.0.0.1:5173`으로 변경하세요.
 - 별도 출처가 꼭 필요할 때만 BE에 `CORS_ALLOWED_ORIGINS=http://127.0.0.1:5173,http://127.0.0.1:4173`처럼 지정합니다. 쉼표 양쪽 공백은 제거합니다. **목록에 넣은 모든 출처는 쿠키를 사용한 인증 작업까지 할 수 있습니다.** APP_ORIGIN만 지정하면 CORS는 꺼집니다. 브라우저의 실제 요청이 교차 출처라면 호출 출처를 CORS 목록에도 명시하세요.
-- 브라우저가 보내는 OPTIONS 사전 요청에는 인증이 필요 없습니다. 프록시는 Origin, Authorization, Cookie, X-Requested-With, Content-Type과 응답의 Set-Cookie, Retry-After 및 CORS 헤더를 보존해야 합니다. CORS를 켜도 SameSite=Lax는 유지되므로 다른 사이트 간 쿠키가 보장되지 않습니다. localhost와 127.0.0.1을 섞지 마세요.
+- 브라우저가 보내는 OPTIONS 사전 요청에는 인증이 필요 없습니다. 프록시는 Origin, Authorization, Cookie, Content-Type과 응답의 Set-Cookie, Retry-After 및 CORS 헤더를 보존해야 합니다. CORS를 켜도 SameSite=Lax는 유지되므로 다른 사이트 간 쿠키가 보장되지 않습니다. localhost와 127.0.0.1을 섞지 마세요.
 
 ## 요청 규약
 
 아래 표의 기호가 필수 헤더와 인증 방식을 나타냅니다. 목록 외에는 쿼리 파라미터가 없습니다.
 
-- **C** — `credentials: 'include'`와 `X-Requested-With: XMLHttpRequest`. 브라우저가 자동으로 보내는 `Origin`은 APP_ORIGIN 또는 CORS 목록에 있어야 합니다. 누락·null·불일치, 필수 헤더 오류나 JSON이 아닌 본문은 403입니다. Postman에서는 Origin도 직접 지정하세요. [OWASP CSRF 예방 지침](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)을 참고하세요.
+- **C** — `credentials: 'include'`. 브라우저가 자동으로 보내는 `Origin`은 APP_ORIGIN 또는 CORS 목록에 있어야 합니다. Origin 누락·null·불일치 또는 본문이 있는 요청의 잘못된 Content-Type은 403입니다. Postman에서는 Origin도 직접 지정하세요. [OWASP CSRF 예방 지침](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)을 참고하세요.
 - **J** — `Content-Type: application/json`과 JSON 본문. 예시 비밀번호는 가상 값입니다. 로컬 외에는 HTTPS로 입력 원문을 보내고 공백·대소문자·유니코드를 변경하지 않습니다.
-- **B** — `Authorization: Bearer <accessToken>`. 쿠키만으로 인증할 수 없습니다. C 헤더가 필요하지 않습니다.
+- **B** — `Authorization: Bearer <accessToken>`. 쿠키만으로 인증할 수 없습니다. C 조건은 적용되지 않습니다.
 
 | 요청                           | 인증 및 헤더                 | 본문                     | 성공 예시                               | 실패 예시                   |
 | ------------------------------ | ---------------------------- | ------------------------ | --------------------------------------- | --------------------------- |
@@ -353,24 +353,24 @@ MEMBER에게 목록·total·페이지는 ACTIVE 회원만 포함하고 그 외 �
 
 ## 실패 응답 예시와 처리
 
-| 상황                         | JSON 응답 예시                                                                                                                                                     | 화면 처리                                                                                               |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
-| 재설정 권한 만료·교체·재사용 | `{"status":400,"data":null,"error":{"code":"INVALID_RESET_TOKEN","message":"비밀번호 재설정 권한이 유효하지 않습니다."}}`                                          | 재설정 토큰을 지우고 forgot으로 이동                                                                    |
-| 인증번호 불일치              | `{"status":400,"data":null,"error":{"code":"INVALID_VERIFICATION_CODE","message":"인증번호가 올바르지 않습니다."}}`                                                | 번호 재입력                                                                                             |
-| 만료·교체·이미 소비·5회 실패 | `{"status":400,"data":null,"error":{"code":"VERIFICATION_EXPIRED","message":"인증 절차를 다시 시작해 주세요."}}`                                                   | 최신 ID가 없다면 활성화는 로그인, 재설정은 forgot으로 재개                                              |
-| 비밀번호 잠금                | `{"status":403,"data":null,"error":{"code":"PASSWORD_LOCKED","message":"비밀번호를 5회 연속 잘못 입력하여 로그인이 제한되었습니다. 비밀번호를 재설정해 주세요."}}` | 비밀번호 찾기로 안내합니다.                                                                             |
-| 이용 정지                    | `{"status":403,"data":null,"error":{"code":"ACCOUNT_PAUSED","message":"이용이 정지된 계정입니다."}}`                                                               | 올바른 비밀번호 확인 후에만 표시합니다. 로그인 진행을 중단하세요.                                       |
-| 허용하지 않는 상태 전이      | `{"status":409,"data":null,"error":{"code":"INVALID_STATUS_TRANSITION","message":"허용되지 않은 회원 상태 변경입니다."}}`                                          | 대상 회원 상태를 다시 확인합니다.                                                                       |
-| 입력 오류                    | `{"status":400,"data":null,"error":{"code":"BAD_REQUEST","message":"입력한 정보가 잘못되었습니다."}}`                                                              | 필드·ID·페이지를 확인합니다. 로그인 입력 오류 메시지는 로그인 실패와 같습니다.                          |
-| 로그인 실패                  | `{"status":401,"data":null,"error":{"code":"UNAUTHORIZED","message":"로그인 정보가 잘못되었습니다."}}`                                                             | 가입 여부를 추측하지 않고 재입력을 받습니다.                                                            |
-| 인증 만료                    | `{"status":401,"data":null,"error":{"code":"UNAUTHORIZED","message":"권한이 없습니다."}}`                                                                          | Bearer 요청은 위 복구 절차를 따릅니다. refresh 실패 시 인증 상태를 지웁니다.                            |
-| 출처 오류                    | `{"status":403,"data":null,"error":{"code":"FORBIDDEN","message":"요청 출처 또는 보안 헤더가 올바르지 않습니다."}}`                                                | Origin·필수 헤더·JSON 설정을 확인합니다. 차단된 교차 출처에서는 브라우저가 응답을 숨길 수도 있습니다.   |
-| 권한 부족                    | `{"status":403,"data":null,"error":{"code":"FORBIDDEN","message":"권한이 없습니다."}}`                                                                             | 로그인은 유지하고 수정·삭제 권한을 확인합니다.                                                          |
-| 회원 없음                    | `{"status":404,"data":null,"error":{"code":"NOT_FOUND","message":"사용자가 존재하지 않습니다."}}`                                                                  | 목록을 갱신합니다.                                                                                      |
-| 중복                         | `{"status":409,"data":null,"error":{"code":"CONFLICT","message":"이미 존재하는 회원입니다."}}`                                                                     | 이미 가입했다면 로그인을 안내합니다.                                                                    |
-| 요청 제한                    | `{"status":429,"data":null,"error":{"code":"TOO_MANY_REQUESTS","message":"요청 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요."}}`                                | Retry-After(초) 동안 해당 요청을 멈추고 남은 시간을 안내합니다. 세션을 지우지 않습니다.                 |
-| 내부 오류                    | `{"status":500,"data":null,"error":{"code":"INTERNAL_SERVER_ERROR","message":"서버에서 오류가 발생했습니다."}}`                                                    | 처리 결과를 확인하고 쓰기 요청을 자동 반복하지 않습니다.                                                |
-| 저장소 장애                  | `{"status":503,"data":null,"error":{"code":"SERVICE_UNAVAILABLE","message":"인증 저장소에 연결할 수 없습니다."}}`                                                  | 로그아웃으로 단정하지 않습니다. 가입·변경·삭제가 DB에만 반영됐을 수 있으므로 복구 후 상태를 확인합니다. |
+| 상황                         | JSON 응답 예시                                                                                                                                                     | 화면 처리                                                                                                |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| 재설정 권한 만료·교체·재사용 | `{"status":400,"data":null,"error":{"code":"INVALID_RESET_TOKEN","message":"비밀번호 재설정 권한이 유효하지 않습니다."}}`                                          | 재설정 토큰을 지우고 forgot으로 이동                                                                     |
+| 인증번호 불일치              | `{"status":400,"data":null,"error":{"code":"INVALID_VERIFICATION_CODE","message":"인증번호가 올바르지 않습니다."}}`                                                | 번호 재입력                                                                                              |
+| 만료·교체·이미 소비·5회 실패 | `{"status":400,"data":null,"error":{"code":"VERIFICATION_EXPIRED","message":"인증 절차를 다시 시작해 주세요."}}`                                                   | 최신 ID가 없다면 활성화는 로그인, 재설정은 forgot으로 재개                                               |
+| 비밀번호 잠금                | `{"status":403,"data":null,"error":{"code":"PASSWORD_LOCKED","message":"비밀번호를 5회 연속 잘못 입력하여 로그인이 제한되었습니다. 비밀번호를 재설정해 주세요."}}` | 비밀번호 찾기로 안내합니다.                                                                              |
+| 이용 정지                    | `{"status":403,"data":null,"error":{"code":"ACCOUNT_PAUSED","message":"이용이 정지된 계정입니다."}}`                                                               | 올바른 비밀번호 확인 후에만 표시합니다. 로그인 진행을 중단하세요.                                        |
+| 허용하지 않는 상태 전이      | `{"status":409,"data":null,"error":{"code":"INVALID_STATUS_TRANSITION","message":"허용되지 않은 회원 상태 변경입니다."}}`                                          | 대상 회원 상태를 다시 확인합니다.                                                                        |
+| 입력 오류                    | `{"status":400,"data":null,"error":{"code":"BAD_REQUEST","message":"입력한 정보가 잘못되었습니다."}}`                                                              | 필드·ID·페이지를 확인합니다. 로그인 입력 오류 메시지는 로그인 실패와 같습니다.                           |
+| 로그인 실패                  | `{"status":401,"data":null,"error":{"code":"UNAUTHORIZED","message":"로그인 정보가 잘못되었습니다."}}`                                                             | 가입 여부를 추측하지 않고 재입력을 받습니다.                                                             |
+| 인증 만료                    | `{"status":401,"data":null,"error":{"code":"UNAUTHORIZED","message":"권한이 없습니다."}}`                                                                          | Bearer 요청은 위 복구 절차를 따릅니다. refresh 실패 시 인증 상태를 지웁니다.                             |
+| 출처 오류                    | `{"status":403,"data":null,"error":{"code":"FORBIDDEN","message":"요청 출처 또는 Content-Type이 올바르지 않습니다."}}`                                             | Origin·Content-Type·JSON 설정을 확인합니다. 차단된 교차 출처에서는 브라우저가 응답을 숨길 수도 있습니다. |
+| 권한 부족                    | `{"status":403,"data":null,"error":{"code":"FORBIDDEN","message":"권한이 없습니다."}}`                                                                             | 로그인은 유지하고 수정·삭제 권한을 확인합니다.                                                           |
+| 회원 없음                    | `{"status":404,"data":null,"error":{"code":"NOT_FOUND","message":"사용자가 존재하지 않습니다."}}`                                                                  | 목록을 갱신합니다.                                                                                       |
+| 중복                         | `{"status":409,"data":null,"error":{"code":"CONFLICT","message":"이미 존재하는 회원입니다."}}`                                                                     | 이미 가입했다면 로그인을 안내합니다.                                                                     |
+| 요청 제한                    | `{"status":429,"data":null,"error":{"code":"TOO_MANY_REQUESTS","message":"요청 횟수를 초과했습니다. 잠시 후 다시 시도해 주세요."}}`                                | Retry-After(초) 동안 해당 요청을 멈추고 남은 시간을 안내합니다. 세션을 지우지 않습니다.                  |
+| 내부 오류                    | `{"status":500,"data":null,"error":{"code":"INTERNAL_SERVER_ERROR","message":"서버에서 오류가 발생했습니다."}}`                                                    | 처리 결과를 확인하고 쓰기 요청을 자동 반복하지 않습니다.                                                 |
+| 저장소 장애                  | `{"status":503,"data":null,"error":{"code":"SERVICE_UNAVAILABLE","message":"인증 저장소에 연결할 수 없습니다."}}`                                                  | 로그아웃으로 단정하지 않습니다. 가입·변경·삭제가 DB에만 반영됐을 수 있으므로 복구 후 상태를 확인합니다.  |
 
 메시지는 오류 원인에 따라 달라질 수 있습니다. 분기는 요청 목적과 HTTP 상태, error.code를 기준으로 합니다. [제한별 기본값과 운영 설정](../README.md#브라우저-보호와-요청-제한)을 참고하세요.
 

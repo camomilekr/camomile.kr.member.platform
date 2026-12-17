@@ -1,7 +1,6 @@
 import { applyDecorators } from '@nestjs/common';
 import {
   ApiBody,
-  ApiHeader,
   ApiOperation,
   ApiResponse,
   ApiSecurity,
@@ -148,7 +147,7 @@ function failures(
       if (login && (code === 'BAD_REQUEST' || code === 'UNAUTHORIZED'))
         message = '로그인 정보가 잘못되었습니다.';
       if (csrf && code === 'FORBIDDEN')
-        message = '요청 출처 또는 보안 헤더가 올바르지 않습니다.';
+        message = '요청 출처 또는 Content-Type이 올바르지 않습니다.';
       examples[code] = example(code, message);
     }
     if (status === 503 && !logout)
@@ -217,7 +216,7 @@ export function ApiEndpoint({
   if (csrf) {
     codes.push('FORBIDDEN');
     description +=
-      ' 신뢰된 Origin과 X-Requested-With: XMLHttpRequest가 필요합니다.';
+      ' 요청의 Origin은 APP_ORIGIN 또는 CORS 허용 목록에 있어야 합니다. Origin이 없거나 null이거나 허용되지 않은 주소이면 403을 반환합니다. 본문을 보낼 때는 Content-Type: application/json을 사용하세요.';
   }
   if ((csrf && security !== 'session') || tag === 'ops')
     codes.push('TOO_MANY_REQUESTS');
@@ -235,21 +234,6 @@ export function ApiEndpoint({
     ApiOperation({ summary, description }),
     ...(body ? [ApiBody({ schema: ref(body), required: true })] : []),
     ...(security ? [ApiSecurity(security)] : []),
-    ...(csrf
-      ? [
-          ApiHeader({
-            name: 'X-Requested-With',
-            required: true,
-            description:
-              '브라우저 요청 보호 헤더. Swagger UI에서 자동 설정합니다.',
-            schema: {
-              type: 'string',
-              enum: ['XMLHttpRequest'],
-              default: 'XMLHttpRequest',
-            },
-          }),
-        ]
-      : []),
     success(data, tag === 'ops'),
     ...failures(codes, csrf, body, security === 'session' && data === 'Empty'),
   );

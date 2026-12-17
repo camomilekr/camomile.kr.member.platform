@@ -80,20 +80,6 @@ export function configureSwagger(app: INestApplication) {
       persistAuthorization: false,
       validatorUrl: null,
       plugins: [cookieAuthHint],
-      requestInterceptor: (request: {
-        url: string;
-        method: string;
-        headers: Record<string, string>;
-      }) => {
-        const url = new URL(request.url, window.location.href);
-        if (
-          url.origin === window.location.origin &&
-          /^\/api\/(auth|verification)\//.test(url.pathname) &&
-          ['POST', 'PUT'].includes(request.method)
-        )
-          request.headers['X-Requested-With'] = 'XMLHttpRequest';
-        return request;
-      },
     },
   });
 }
