@@ -47,7 +47,7 @@ export function testMailbox() {
   return { mail, codes, notices, registerAndActivate };
 }
 
-// Only used by tests without a dedicated Redis server.
+// 전용 Redis 없이 실행하는 테스트에서만 사용합니다.
 export function verificationStub() {
   const records = new Map<number | string, VerificationRecord>();
   const grants = new Map<string, ResetGrant>();

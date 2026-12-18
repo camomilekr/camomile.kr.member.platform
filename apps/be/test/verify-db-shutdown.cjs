@@ -1,5 +1,5 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- Instrument the CommonJS production entrypoint before loading it. */
-// Opt-in integration check. Uses .env.dev and read-only SQL; no production routes.
+/* eslint-disable @typescript-eslint/no-require-imports -- CommonJS 빌드 앱을 불러오기 전에 종료 과정을 관찰할 함수를 연결합니다. */
+// 직접 실행할 때만 수행하는 통합 검사입니다. .env.dev와 읽기 전용 SQL을 사용하며 검사용 운영 API를 추가하지 않습니다.
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
@@ -144,7 +144,7 @@ if (process.argv.includes('--child')) {
     await runParent('SIGINT');
     await runParent('SIGTERM');
   })().catch((error) => {
-    // Do not print driver errors, connection strings, or credentials.
+    // DB 오류 원문, 접속 문자열, 인증 정보는 출력하지 않습니다.
     console.error('Database shutdown verification failed: ' + error.message);
     process.exitCode = 1;
   });

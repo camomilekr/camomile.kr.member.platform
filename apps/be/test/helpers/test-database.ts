@@ -18,8 +18,8 @@ export const testMigrations = [
   AddUserStatus1797494400000,
 ];
 
-// Only the pg transport is adapted. PostgreSQL executes the real migrations and
-// repository SQL; no application service or repository is mocked.
+// pg 연결 부분만 테스트 DB에 맞춥니다. 실제 마이그레이션과 Repository SQL을 실행하며
+// Service나 Repository를 가짜 구현으로 바꾸지 않습니다.
 export function createTestDatabase() {
   const database = new PGlite();
   let queue = Promise.resolve();

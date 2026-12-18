@@ -17,31 +17,46 @@ const recentLogin = object({
 });
 export const dashboardModels = {
   DashboardSummary: object({
-    totalUsers: integer('전체 미탈퇴 회원 수', 120),
+    totalUsers: integer(
+      '탈퇴하지 않은 전체 회원 수입니다. 인증 대기·활성·정지 상태를 모두 포함합니다.',
+      120,
+    ),
     todayRegistrations: integer('오늘 가입 수', 2),
     yesterdayRegistrations: integer('어제 가입 수', 1),
     monthlyRegistrations: integer('이번 달 가입 수', 27),
-    todayLoginUsers: integer('마지막 로그인이 오늘인 회원 수 (회원별 1회)', 16),
-    totalAdmins: integer('모든 상태의 관리자 수', 3),
+    todayLoginUsers: integer(
+      '마지막 로그인 날짜가 오늘인 회원 수입니다. 한 명이 여러 번 로그인해도 한 명으로 셉니다.',
+      16,
+    ),
+    totalAdmins: integer(
+      '탈퇴하지 않은 관리자 수입니다. 인증 대기·활성·정지 상태를 모두 포함합니다.',
+      3,
+    ),
   }),
   StatusCount: object({
     status: member.status,
     count: integer('해당 상태 회원 수', 100),
   }),
   StatusDistribution: object({
-    total: integer('세 상태 회원 수 합계', 120),
+    total: integer('인증 대기·활성·정지 회원 수를 모두 더한 값입니다.', 120),
     items: {
-      ...list('인증 대기, 활성, 정지 순서로 항상 3개', 'StatusCount', [
-        { status: 'CREATED', count: 12 },
-        { status: 'ACTIVE', count: 100 },
-        { status: 'PAUSED', count: 8 },
-      ]),
+      ...list(
+        'CREATED, ACTIVE, PAUSED 순서로 항상 세 항목을 반환합니다.',
+        'StatusCount',
+        [
+          { status: 'CREATED', count: 12 },
+          { status: 'ACTIVE', count: 100 },
+          { status: 'PAUSED', count: 8 },
+        ],
+      ),
       minItems: 3,
       maxItems: 3,
     },
   }),
   DailyCount: object({
-    date: text('서울 기준 가입일', '2026-12-11', { format: 'date' }),
+    date: text('한국 시간(Asia/Seoul) 기준 가입 날짜입니다.', '2026-12-11', {
+      format: 'date',
+    }),
     count: integer('당일 가입 수', 1),
   }),
   Registrations: object({
@@ -49,7 +64,11 @@ export const dashboardModels = {
     startDate: text('시작일 (포함)', '2026-12-11', { format: 'date' }),
     endDate: text('종료일 (오늘 포함)', '2026-12-17', { format: 'date' }),
     total: integer('기간 내 가입 수 합계', 9),
-    items: list('시작일부터 하루에 한 항목씩 오름차순', 'DailyCount', daily),
+    items: list(
+      '시작일부터 오늘까지 날짜별 가입자 수를 오래된 날짜부터 보여줍니다.',
+      'DailyCount',
+      daily,
+    ),
   }),
   RecentUser: recentUser,
   RecentLogin: recentLogin,
@@ -81,14 +100,15 @@ export const demoHeaders: ParameterObject[] = [
     name: 'X-Demo-Mode',
     required: false,
     description:
-      '즉시 500, 지연 후 조회, 지연 후 500 중 선택. 생략하면 정상 조회',
+      '화면의 오류·로딩 처리를 연습하는 옵션입니다. error는 즉시 500 오류, delay는 기다린 뒤 정상 조회, delay-error는 기다린 뒤 500 오류를 반환합니다. 생략하면 정상 조회합니다.',
     schema: { type: 'string', enum: ['error', 'delay', 'delay-error'] },
   },
   {
     in: 'header',
     name: 'X-Demo-Delay',
     required: false,
-    description: '지연 시간(ms). 모드와 무관하게 범위 검사',
+    description:
+      '기다릴 시간입니다. 단위는 밀리초이며 1000은 1초입니다. 기본 2000, 허용 범위는 100~10000입니다. X-Demo-Mode를 생략해도 입력한 값의 범위는 검사합니다.',
     schema: { type: 'integer', minimum: 100, maximum: 10000, default: 2000 },
   },
 ];

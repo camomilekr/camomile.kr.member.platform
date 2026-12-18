@@ -14,7 +14,7 @@ export type DashboardDatabaseTarget = {
 const error = (stage: string) =>
   new Error(`Dashboard test database ${stage}; target details omitted`);
 
-// No ambient DB_CONNECTION_STRING, DNS lookup, aliases, query overrides or fallback.
+// 개발 환경의 DB_CONNECTION_STRING을 가져오거나 DNS·별칭·쿼리 옵션으로 대상을 바꾸지 않습니다. 접속 실패 시 다른 DB로 연결하지도 않습니다.
 export function dashboardDatabaseTarget(
   env: Environment,
 ): DashboardDatabaseTarget | null {
@@ -60,8 +60,8 @@ export interface DatabaseOwnership {
 }
 
 const execute = promisify(execFile);
-// The suite creates a fresh server itself. A URL or a user-supplied marker cannot
-// grant ownership of a pre-existing server, even when its database is empty.
+// 테스트가 직접 만든 새 DB 서버만 정리할 수 있습니다.
+// 기존 서버는 비어 있어도 URL이나 사용자가 지정한 표시만으로 삭제 대상으로 인정하지 않습니다.
 async function provision(
   target: DashboardDatabaseTarget,
 ): Promise<DatabaseOwnership> {
@@ -111,7 +111,7 @@ async function provision(
   };
   let created = false;
   try {
-    // Never reuse an existing container or existing mapped port. No host data mount.
+    // 기존 컨테이너나 사용 중인 포트를 재사용하지 않고, 호스트의 데이터 폴더도 연결하지 않습니다.
     const result = await docker(
       'run',
       '-d',
@@ -174,13 +174,13 @@ async function provision(
       dispose,
     };
   } catch {
-    // A failed port binding may leave a newly created stopped container. Only a
-    // matching unpredictable label permits its removal; never delete by URL.
+    // 포트 연결에 실패하면 방금 만든 컨테이너가 정지 상태로 남을 수 있습니다.
+    // 이 실행의 무작위 라벨이 일치할 때만 삭제하며 URL만 보고 삭제하지 않습니다.
     if (!created) {
       try {
         created = (await inspect()).Config.Labels['pr15.test.owner'] === nonce;
       } catch {
-        /* no owned resource */
+        /* 이 실행이 만든 자원이 없으므로 정리할 것도 없습니다. */
       }
     }
     if (created) await dispose();
@@ -308,12 +308,12 @@ export function dashboardDatabase(env: Environment, dependencies = defaults) {
       failureStage ??= 'suite';
       await close();
     },
-    // beforeEach/afterAll may run after beforeAll fails. They cannot authorize
-    // cleanup just because a DataSource or Nest application object exists.
+    // 초기 준비에 실패해도 beforeEach나 afterAll이 실행될 수 있습니다.
+    // DataSource나 앱 객체가 있다는 이유만으로 DB 정리를 허용하지 않습니다.
     async cleanup(action: (manager: EntityManager) => Promise<void>) {
       if (!ready || !db?.isInitialized) return;
       if (!target) return action(db.manager);
-      // Pin verification and cleanup to the same PostgreSQL connection.
+      // 대상 확인과 정리에 같은 PostgreSQL 연결을 사용해 확인한 DB만 정리합니다.
       try {
         await db.transaction(async (manager) => {
           await verify(manager, false);

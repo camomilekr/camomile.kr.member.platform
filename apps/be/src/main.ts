@@ -10,7 +10,7 @@ import type { EnvironmentVariables } from './config/environment';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bufferLogs: true,
-    // Let active HTTP requests finish before TypeORM closes its connection pool.
+    // 진행 중인 HTTP 요청을 마친 뒤 TypeORM이 DB 연결을 닫도록 기다립니다.
     forceCloseConnections: false,
   });
   app.disable('x-powered-by');

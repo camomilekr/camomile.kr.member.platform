@@ -34,7 +34,7 @@ export function createDatabaseOptions(config: ConfigService) {
     throw new Error('DB_SSL must be true or false');
   }
 
-  // Keep TLS policy in one place; URL parameters must not override verification.
+  // TLS 인증서 검증은 이 설정만 따릅니다. 접속 URL의 옵션으로 검증을 끌 수 없게 합니다.
   for (const key of ['sslmode', 'sslcert', 'sslkey', 'sslrootcert']) {
     url.searchParams.delete(key);
   }

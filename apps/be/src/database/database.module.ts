@@ -5,8 +5,8 @@ import { createDatabaseOptions } from './database.options';
 
 @Module({
   imports: [
-    // TypeORM awaits DataSource.destroy() in onApplicationShutdown, after HTTP drain.
-    // Closing it in onModuleDestroy would interrupt active requests using the DB.
+    // TypeORM은 HTTP 요청 처리가 끝난 뒤 onApplicationShutdown에서 DataSource.destroy() 완료를 기다립니다.
+    // 그보다 이른 onModuleDestroy에서 닫으면 처리 중인 요청이 DB를 사용할 수 없게 됩니다.
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: createDatabaseOptions,

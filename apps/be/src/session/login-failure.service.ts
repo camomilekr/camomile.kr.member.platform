@@ -21,7 +21,7 @@ export class LoginFailureService {
     this.limit = config.getOrThrow<number>('LOGIN_MAX_FAILED_ATTEMPTS');
   }
 
-  // ACTIVE logins check and clear in the atomic session replacement instead.
+  // ACTIVE 회원은 세션을 교체하는 Redis 명령 안에서 잠금을 확인하고 실패 횟수를 지웁니다.
   async check(
     userId: number,
     action: 'check' | 'mismatch' | 'success' = 'check',

@@ -9,7 +9,7 @@ import { BaseExceptionFilter, HttpAdapterHost } from '@nestjs/core';
 import { RateLimitException } from '../session/rate-limit.service';
 import type { Request, Response } from 'express';
 
-// Distinguish connectivity failures from failed queries and application errors.
+// DB 접속 장애와 SQL 실행 오류를 구분해 접속 장애에만 503을 반환합니다.
 function isStorageUnavailable(error: unknown) {
   if (!(error instanceof Error)) return false;
   const code = (error as NodeJS.ErrnoException).code;
@@ -75,7 +75,7 @@ export class ApiResponseFilter extends BaseExceptionFilter {
       exception = new ServiceUnavailableException(
         '인증 저장소에 연결할 수 없습니다.',
       );
-    // Nest's fallback 404 includes the raw URL, including any query string.
+    // Nest의 기본 404 메시지에는 쿼리 문자열까지 들어갑니다. 민감한 값이 응답에 섞이지 않게 메시지를 바꿉니다.
     if (
       /^\/api\/ops(?:\/|$)/i.test(request.path) &&
       exception instanceof NotFoundException &&

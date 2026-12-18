@@ -25,7 +25,7 @@ export class VerificationController {
     tag: 'verification',
     summary: '인증번호 재발송',
     description:
-      '활성화 또는 비밀번호 찾기 요청의 목적과 주소를 유지합니다. 성공 시 새 ID로 교체하고 429에는 기존 ID를 유지하세요. 기본 대기는 60초입니다.',
+      '진행 중인 이메일 인증이나 비밀번호 찾기의 인증번호를 같은 이메일로 다시 보냅니다. 가장 최근 verificationId를 보내 주세요. 재발송에 성공하면 응답의 새 verificationId로 바꿔 사용해야 합니다. 기본 대기 시간은 60초입니다. 너무 일찍 요청해 429가 나오면 기존 ID를 유지하고 Retry-After에 표시된 초만큼 기다려 주세요.',
     data: 'Verification',
     body: 'Resend',
     errors: ['VERIFICATION_EXPIRED'],

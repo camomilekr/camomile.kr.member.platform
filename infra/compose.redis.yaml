@@ -1,4 +1,4 @@
-# Local development only. Production should use an authenticated, TLS-protected Redis.
+# 로컬 개발용 Redis입니다. 운영에서는 인증과 TLS 암호화가 설정된 Redis를 사용합니다.
 services:
   redis:
     image: redis:8.4-alpine

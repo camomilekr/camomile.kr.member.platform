@@ -7,7 +7,7 @@ export class RedisAuth1797408000000 implements MigrationInterface {
     );
     await runner.query('DROP TABLE user_refresh_sessions');
   }
-  // Restore the schema only. Discarded credentials cannot be recovered.
+  // 되돌릴 때는 테이블 구조만 복원합니다. 이미 지운 인증 정보는 복구할 수 없습니다.
   async down(runner: QueryRunner) {
     await runner.query(
       'ALTER TABLE users ADD COLUMN access_token varchar(400), ADD COLUMN refresh_token varchar(400)',

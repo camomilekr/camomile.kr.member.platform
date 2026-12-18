@@ -62,8 +62,8 @@ const failure = (status: number, code: string, message = '테스트 오류') => 
   error: { code, message },
 });
 
-// Execute the collection's scripts, not copies of the decisions under test.
-// Postman records assertion failures and continues running the remaining script.
+// 검증할 분기문을 복사하지 않고 Postman 컬렉션의 스크립트를 직접 실행합니다.
+// Postman처럼 검사 실패를 기록한 뒤에도 나머지 스크립트는 계속 실행합니다.
 function run(
   item: Item,
   body: ReturnType<typeof ok> | ReturnType<typeof failure>,

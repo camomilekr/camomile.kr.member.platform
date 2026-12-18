@@ -10,7 +10,7 @@ import {
 } from '../common/swagger/schema';
 
 export const loginId = text(
-  '이메일. 앞뒤 공백 제거 및 소문자 변환 후 최대 500자',
+  '로그인에 사용하는 이메일입니다. 앞뒤 공백은 제거하고 소문자로 저장합니다. 변환 후 최대 500자입니다.',
   'member@example.com',
   {
     format: 'email',
@@ -19,7 +19,7 @@ export const loginId = text(
   },
 );
 export const password = text(
-  '공백과 대소문자를 보존한 유니코드 코드 포인트 수 기준. 잘못된 서로게이트 제외',
+  '비밀번호는 15~128자이며 공백과 대소문자를 그대로 구분합니다. 글자 수는 유니코드 코드 포인트 기준으로 세며, 잘못된 유니코드 문자는 허용하지 않습니다. 로그인에서는 1자 이상 입력할 수 있습니다.',
   'Example password 2026',
   { format: 'password', minLength: 15, maxLength: 128, writeOnly: true },
 );
@@ -28,12 +28,21 @@ export const name = text('이름. 공백만 입력할 수 없습니다.', '김�
   maxLength: 200,
   pattern: '\\S',
 });
-export const phone = text('하이픈 없는 전화번호', '01012345678', {
-  minLength: 1,
-  maxLength: 12,
-  pattern: '^[0-9]{1,12}$',
-});
-const userId = integer('회원 번호. 선행 0 없는 양의 정수', 42, 1, 2147483647);
+export const phone = text(
+  '하이픈(-) 없이 숫자만 입력한 전화번호입니다.',
+  '01012345678',
+  {
+    minLength: 1,
+    maxLength: 12,
+    pattern: '^[0-9]{1,12}$',
+  },
+);
+const userId = integer(
+  '1 이상의 회원 번호입니다. 042처럼 앞에 0을 붙이지 마세요.',
+  42,
+  1,
+  2147483647,
+);
 const role = {
   description: '회원 권한',
   allOf: [ref('UserRole')],
@@ -51,27 +60,43 @@ export const profile = {
   createdAt: time('가입 시각'),
   updatedAt: time('최종 수정 시각'),
   deletedAt: {
-    ...time('탈퇴 시각. 조회 대상은 항상 null'),
+    ...time(
+      '탈퇴한 시각입니다. 이 API는 탈퇴 회원을 제외하므로 조회 결과에서는 항상 null입니다.',
+    ),
     nullable: true,
     example: null,
   },
 };
 const page = integer('페이지 번호', 1, 1, 21474836);
-const limit = integer('페이지당 최대 회원 수', 20, 1, 100);
+const limit = integer(
+  '한 페이지에 조회할 회원 수입니다. 기본 20명, 최대 100명입니다.',
+  20,
+  1,
+  100,
+);
 
 export const userModels = {
-  UserRole: text('일반 회원 또는 관리자', 'MEMBER', {
+  UserRole: text('MEMBER는 일반 회원, ADMIN은 관리자입니다.', 'MEMBER', {
     enum: Object.values(UserRole),
   }),
-  UserStatus: text('인증 대기, 활성 또는 정지', 'ACTIVE', {
-    enum: Object.values(UserStatus),
-  }),
+  UserStatus: text(
+    'CREATED는 이메일 인증 대기, ACTIVE는 이용 가능, PAUSED는 이용 정지 상태입니다.',
+    'ACTIVE',
+    {
+      enum: Object.values(UserStatus),
+    },
+  ),
   UserProfile: object(profile),
   UserPage: object({
-    items: list('회원 번호 오름차순. 결과가 없으면 빈 배열', 'UserProfile', [
-      object(profile).example,
-    ]),
-    total: integer('조회 범위 내 전체 회원 수', 1),
+    items: list(
+      '회원 번호가 작은 순서의 목록입니다. 결과가 없으면 빈 배열입니다.',
+      'UserProfile',
+      [object(profile).example],
+    ),
+    total: integer(
+      '현재 요청자가 조회할 수 있는 전체 회원 수입니다. 현재 페이지의 인원수와는 다릅니다.',
+      1,
+    ),
     page,
     limit,
   }),
@@ -80,10 +105,17 @@ export const userModels = {
       name,
       phone,
       password,
-      role: { ...role, description: 'ADMIN만 지정 가능' },
-      status: text('ADMIN만 ACTIVE 또는 PAUSED 지정 가능', 'ACTIVE', {
-        enum: [UserStatus.ACTIVE, UserStatus.PAUSED],
-      }),
+      role: {
+        ...role,
+        description: '관리자만 회원 권한을 변경할 수 있습니다.',
+      },
+      status: text(
+        '관리자만 활성(ACTIVE) 또는 정지(PAUSED)로 변경할 수 있습니다.',
+        'ACTIVE',
+        {
+          enum: [UserStatus.ACTIVE, UserStatus.PAUSED],
+        },
+      ),
     }),
     required: undefined,
     minProperties: 1,

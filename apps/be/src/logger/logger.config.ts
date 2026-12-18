@@ -51,7 +51,7 @@ const isOps = (req: Request) => /^\/api\/ops(?:\/|$)/i.test(req.path);
 
 export const loggerOptions: Options = {
   level: process.env.LOG_LEVEL ?? 'info',
-  // Serialize the request at completion, when its parsed body is available.
+  // 요청 처리가 끝난 뒤 기록해야 JSON으로 읽은 본문도 마스킹할 수 있습니다.
   quietReqLogger: true,
   quietResLogger: true,
   wrapSerializers: false,
@@ -75,7 +75,7 @@ export const loggerOptions: Options = {
         ? '[Redacted]'
         : maskSensitiveValues(res[responseBody]),
     }),
-    // Database errors can include password hashes in query parameters or failing rows.
+    // DB 오류에는 SQL 인자나 저장에 실패한 행의 비밀번호 해시가 섞일 수 있어 오류 원문을 기록하지 않습니다.
     err: (error: Error) =>
       'parameters' in error || 'driverError' in error
         ? { type: error.name, message: 'Database operation failed' }

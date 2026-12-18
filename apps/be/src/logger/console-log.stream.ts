@@ -25,7 +25,7 @@ function formatTime(time: number): string {
   );
 }
 
-// Pino passes each serialized JSON record to this destination after serializers run.
+// Pino가 정리한 JSON 로그를 여기로 보내면 콘솔에서 읽기 쉬운 한 줄로 바꿉니다.
 export function createConsoleLogStream(
   output: DestinationStream = process.stdout,
   colorize = process.env.NO_COLOR === undefined,

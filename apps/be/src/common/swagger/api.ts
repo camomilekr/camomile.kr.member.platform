@@ -13,13 +13,13 @@ import { userModels } from '../../user/user.swagger';
 import { object, ref, text } from './schema';
 
 export const tags = {
-  auth: '01. Authentication',
-  verification: '02. Verification',
-  password: '03. Password',
-  users: '04. Users',
-  dashboard: '05. Dashboard',
-  ops: '06. Operations',
-  health: '07. Health',
+  auth: '01. 회원가입과 로그인',
+  verification: '02. 인증번호 재발송',
+  password: '03. 비밀번호 찾기',
+  users: '04. 회원 관리',
+  dashboard: '05. 관리자 통계',
+  ops: '06. 운영자용 관리자 계정 관리',
+  health: '07. 서버 상태 확인',
 };
 
 const models = {
@@ -82,8 +82,14 @@ function envelope(status: number, data: SchemaObject, error: SchemaObject) {
       description: 'HTTP 응답 상태 코드',
       example: status,
     },
-    data: { description: '업무 결과. 실패 시 null', ...data },
-    error: { description: '오류 정보. 성공 시 null', ...error },
+    data: {
+      description: '성공한 요청의 결과입니다. 실패한 경우 null입니다.',
+      ...data,
+    },
+    error: {
+      description: '실패 이유입니다. 성공한 경우 null입니다.',
+      ...error,
+    },
   });
 }
 
@@ -167,19 +173,32 @@ function failures(
       status,
       onlyNull,
       object({
-        code: text('화면 분기용 오류 코드', group[0], { enum: group }),
+        code: text(
+          '실패 원인을 구분하는 코드입니다. 화면 처리는 message 문구 대신 이 값을 기준으로 해 주세요.',
+          group[0],
+          { enum: group },
+        ),
         message: text('오류 안내 문구', examples[group[0]].value.error.message),
       }),
     );
     delete schema.example;
     return ApiResponse({
       status,
-      description: group.join(' / '),
+      description: {
+        400: '입력값이 잘못되었거나 인증번호·재설정 토큰을 사용할 수 없습니다. error.code로 원인을 확인해 주세요.',
+        401: '로그인 정보가 잘못되었거나 인증이 만료되었습니다. 운영자 API라면 운영자 키를 확인해 주세요.',
+        403: '요청 출처·접근 권한·계정 상태를 확인해 주세요. error.code로 원인을 구분할 수 있습니다.',
+        404: '대상을 찾을 수 없거나 조회할 수 없는 회원입니다.',
+        409: '이미 가입한 이메일이거나 현재 회원 상태에서 허용되지 않는 변경입니다.',
+        429: '요청이 너무 많습니다. Retry-After에 표시된 초만큼 기다린 뒤 다시 요청해 주세요.',
+        500: '서버 내부에서 오류가 발생했습니다.',
+        503: 'DB·Redis·메일 등 요청 처리에 필요한 서비스에 문제가 있습니다. 잠시 후 다시 시도해 주세요.',
+      }[status],
       content: { 'application/json': { schema, examples } },
       ...(status === 429 && {
         headers: {
           'Retry-After': {
-            description: '재시도까지 기다릴 초',
+            description: '다시 요청하기 전에 기다려야 하는 시간(초)입니다.',
             schema: { type: 'integer', minimum: 1, example: 60 },
           },
         },
@@ -227,7 +246,7 @@ export function ApiEndpoint({
   if (tag === 'dashboard') {
     codes.push('FORBIDDEN');
     description +=
-      ' ACTIVE ADMIN 전용입니다. 탈퇴 회원을 제외한 모든 권한·상태를 포함합니다. 날짜는 Asia/Seoul 기준입니다. 명시한 쿼리만 허용합니다.';
+      '\n\n활성 상태의 관리자만 조회할 수 있습니다. 통계에는 탈퇴하지 않은 일반 회원과 관리자를 모두 포함하며 인증 대기·활성·정지 상태를 구분 없이 집계합니다. 날짜는 한국 시간(Asia/Seoul) 기준입니다. 아래 안내된 쿼리 항목만 사용할 수 있습니다.';
   }
   return applyDecorators(
     ApiTags(tags[tag]),
