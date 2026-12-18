@@ -177,7 +177,10 @@ FE는 전통적인 역할 기반 디렉터리 구조를 사용할 수 있도록 
 Tailwind CSS는 Vite 플러그인으로 연결했습니다.
 shadcn/ui의 `components.json`, 테마 CSS, `cn` 유틸리티를 구성했고 예제 UI 컴포넌트는 포함하지 않았습니다.
 향후 필요한 컴포넌트만 `apps/fe`에서 `pnpm exec shadcn add <component>`로 추가할 수 있습니다.
-React Router, TanStack Query, Zustand는 설치만 했으며 Router·Provider·Query·Store는 구성하지 않았습니다.
+`src/main.tsx`에서 BrowserRouter와 QueryClientProvider를 연결합니다. 초기 화면은 비어 있습니다.
+조회는 기본적으로 자동 재시도하지 않습니다. 캐시 데이터가 없는 조회 오류와 렌더링 오류는 공통 오류 화면에서 다시 시도할 수 있습니다.
+폼 등에서 조회 오류를 직접 처리하려면 해당 쿼리에 `throwOnError: false`를 지정하세요.
+Zustand는 설치되어 있으며 공유할 클라이언트 상태가 생길 때 스토어를 추가합니다.
 
 Electron은 기존 FE를 Renderer로 사용하고 별도 React 프로젝트를 두지 않습니다.
 `contextIsolation: true`, `nodeIntegration: false`, `sandbox: true`이며, Preload에서 노출하는 API는 없습니다.
@@ -205,7 +208,7 @@ Docker·Kubernetes 배포 설정은 구현하지 않았습니다.
 [운영자 관리자 계정 관리](apps/be/README.md#운영자-관리자-계정-관리)는 기본 비활성입니다. 서버에 독립적인 `OPS_API_KEY`와 `OPS_API_ENABLED=true`를 설정하고 재시작하면 Postman 09에서 `POST /api/ops/admins`로 생성하거나 `PUT /api/ops/admins/:userId`로 승급할 수 있습니다. 실제 권한 변경은 행 잠금 중 대상 세션을 먼저 폐기한 뒤 커밋하며 대상은 다시 로그인해야 합니다. 폐기 실패는 503 SERVICE_UNAVAILABLE이며 MEMBER를 유지하므로 저장소 복구 후 같은 승급 요청을 재시도하세요. 키를 FE나 `VITE_*`에 넣지 마세요.
 
 [Frontend 연동 가이드](apps/be/docs/frontend-integration.md)에서 14개 API의 요청·응답, 인증 복구 및 프록시 예시를 확인하세요.
-화면은 `/api` 상대경로를 사용합니다. Vite·Nginx·Ingress는 경로를 유지하며 실제 설정은 별도 작업입니다.
+화면은 `/api` 상대경로를 사용합니다. Vite 개발 서버는 경로와 Origin을 유지해 `http://127.0.0.1:3000`으로 전달합니다. 배포 환경의 프록시는 별도로 설정합니다.
 BE의 `APP_ORIGIN`은 개발 기본 `http://127.0.0.1:5173`, production 필수입니다. `CORS_ALLOWED_ORIGINS`는 기본 비활성입니다.
 가입·로그인·활성화·재발송·비밀번호 찾기 세 단계·갱신·로그아웃에는 신뢰된 Origin이 필요합니다. 본문을 보낼 때는 Content-Type: application/json을 사용합니다. [Redis 요청 제한](apps/be/README.md#브라우저-보호와-요청-제한) 초과 시 429와 Retry-After(초)를 받습니다.
 
