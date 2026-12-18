@@ -163,7 +163,7 @@ describe('Dashboard original-session consistency G1-G7', () => {
       await store.clearLoginFailures(userId);
     }
     if (store.client) {
-      // This suite owns the random prefix, never a shared namespace.
+      // 이 테스트가 만든 무작위 접두사의 키만 정리합니다. 공유 키는 건드리지 않습니다.
       const keys = await store.client.keys(store.ratePrefix + '*');
       if (keys.length) await store.client.del(keys);
     }
@@ -502,7 +502,7 @@ describe('Dashboard original-session consistency G1-G7', () => {
           (4,'ADMIN','ACTIVE','2026-12-31 15:00Z','2026-12-31 15:00Z',false),
           (5,'ADMIN','ACTIVE','2026-12-31 15:00Z','2026-12-31 15:00Z',true)
           ) AS fixtures(id,role,status,created,login,removed)`);
-        // Control only the reporting clock; HTTP, SQL, JWT and Redis stay real.
+        // 통계의 기준 시각만 고정합니다. HTTP·SQL·JWT·Redis 처리는 실제 구현을 사용합니다.
         const service = app.get(DashboardService);
         const now = new Date('2026-12-31T15:00Z');
         const summary = service.summary.bind(service);

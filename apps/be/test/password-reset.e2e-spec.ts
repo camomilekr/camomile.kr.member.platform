@@ -199,7 +199,7 @@ describe('Password recovery', () => {
       ).body.data;
       const proof = { verificationId, code: mailbox.codes.get(loginId) };
       const store = app.get(SessionRedisService);
-      // Migrated CREATED accounts may have a session and a previous login timestamp.
+      // 마이그레이션으로 CREATED가 된 기존 회원에게는 세션과 마지막 로그인 시각이 남아 있을 수 있습니다.
       const lastLoginAt = existing ? new Date('2026-01-01T00:00:00Z') : null;
       if (existing) {
         await db.manager.update(User, 1, { lastLoginAt });
@@ -279,7 +279,7 @@ describe('Password recovery', () => {
     await reset(await issue(), password).expect(200);
     expect(await failureCount()).toBeUndefined();
     await lock();
-    // 4 + 1 + 1 + 1 + 6 valid login requests. Malformed requests also consume IP slots.
+    // 정상 형식 로그인은 총 13회(4+1+1+1+6)입니다. 형식이 잘못된 요청도 IP별 횟수에 포함됩니다.
     for (let i = 13; i < 100; i++) await post('auth/login', {}).expect(400);
     const blocked = await post('auth/login', {
       loginId: other,

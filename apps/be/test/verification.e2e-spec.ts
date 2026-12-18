@@ -193,7 +193,7 @@ describe('Email activation', () => {
   it('refunds a correct code and its concurrent replay after both have reserved slots', async () => {
     const id = await signup();
     const consume = records.consume.bind(records);
-    // Hold one request just before Lua so the other consumes the same code first.
+    // 한 요청을 Lua 실행 직전에 멈춰 두고 다른 요청이 같은 인증번호를 먼저 사용하게 합니다.
     jest.spyOn(records, 'consume').mockImplementationOnce(async (...args) => {
       expect(await failures()).toBe(1);
       await activate(id).expect(200);

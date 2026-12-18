@@ -1,7 +1,7 @@
 import type { LoginPolicy } from '../src/session/session-redis.service';
 import type { ActiveSession } from '../src/session/session-data';
 
-// E2E override only. No in-memory fallback in the application.
+// E2E 테스트에서만 Redis 대신 사용합니다. 실제 앱은 Redis 장애 시 메모리 저장소로 전환하지 않습니다.
 export function createSessionStoreStub() {
   const records = new Map<number, ActiveSession>();
   const failures = new Map<number, number>();

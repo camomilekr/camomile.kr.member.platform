@@ -6,7 +6,7 @@ export enum VerificationPurpose {
 export interface VerificationRecord {
   verificationId: string;
   userId: number;
-  // Reset requests use the same opaque address key for eligible and unknown users.
+  // 비밀번호 찾기는 가입 여부가 드러나지 않게, 발송 가능한 주소와 미가입 주소 모두 같은 방식으로 주소 키를 만듭니다.
   subject?: string;
   purpose: VerificationPurpose;
   credentialBinding: string;

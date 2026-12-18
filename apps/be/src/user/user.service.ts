@@ -62,7 +62,7 @@ export class UserService {
     const userId = parseUserId(rawUserId);
     let passwordHash: string | undefined;
     if (body.password !== undefined) {
-      // Reject unauthorized work before hashing. Check again under lock below.
+      // 권한이 없으면 비밀번호 해시 계산 전에 거부합니다. 아래에서 행을 잠근 뒤 권한을 다시 확인합니다.
       const session = await this.identity.identity(authorization);
       const actor = await this.users.findById(session.userId);
       if (actor?.status !== UserStatus.ACTIVE)
@@ -110,8 +110,8 @@ export class UserService {
       const previous = credentialsChanged
         ? await this.sessions.current(userId)
         : null;
-      // Role changes must not commit while the old session can gain the new
-      // authority. Leave other credential changes on their existing path.
+      // 기존 세션이 바뀐 권한을 바로 사용할 수 없도록, 권한 변경은 세션을 지운 뒤 확정합니다.
+      // 비밀번호 등 다른 변경은 각 처리 경로에서 정리합니다.
       if (roleChanged) await this.sessions.revoke(previous);
       if (body.name !== undefined) user.name = body.name;
       if (body.phone !== undefined) user.phone = body.phone;
@@ -169,7 +169,7 @@ export class UserService {
     authorization?: string,
   ) {
     const identity = await this.identity.identity(authorization);
-    // Lock actor and target in PK order. Soft-deleted users are excluded by TypeORM.
+    // 서로 다른 요청이 교착 상태에 빠지지 않게 요청자와 대상 회원을 회원 번호 순서로 잠급니다. TypeORM은 탈퇴 회원을 제외합니다.
     const rows = await manager.find(User, {
       where: [{ userId: identity.userId }, { userId }],
       order: { userId: 'ASC' },

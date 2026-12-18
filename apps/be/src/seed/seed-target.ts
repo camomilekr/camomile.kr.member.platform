@@ -1,12 +1,12 @@
 import { fingerprint } from './seed-runner';
 
-/** Validate routing fields separately: pooler hosts alone do not identify a project. */
+/** Supabase 연결 중계 서버는 여러 프로젝트가 공유하므로 호스트뿐 아니라 실제 접속 대상 정보도 확인합니다. */
 export function seedTarget(env: NodeJS.ProcessEnv) {
   let url: URL;
   try {
     url = new URL(env.DB_CONNECTION_STRING ?? '');
     if (!['postgres:', 'postgresql:'].includes(url.protocol)) throw new Error();
-    // pg URL query parameters can override authority routing fields.
+    // pg 드라이버는 URL의 쿼리 옵션을 우선할 수 있으므로 호스트·사용자·DB를 바꾸는 옵션도 검사합니다.
     if (
       [...url.searchParams.keys()].some(
         (key) => !['sslmode', 'sslcert', 'sslkey', 'sslrootcert'].includes(key),
@@ -49,7 +49,7 @@ export function seedTarget(env: NodeJS.ProcessEnv) {
   } else if (env.SEED_DB_PROJECT_REF) {
     throw new Error('Seed 프로젝트 ref를 확인할 수 없는 호스트입니다.');
   }
-  // Password, URL spelling and TLS parameters never change ownership identity.
+  // 비밀번호나 URL 표기, TLS 옵션이 바뀌어도 같은 DB로 판단하도록 접속 대상 정보만 식별값에 사용합니다.
   return fingerprint(
     JSON.stringify(['seed-db-v2', host, port, database, user]),
   );

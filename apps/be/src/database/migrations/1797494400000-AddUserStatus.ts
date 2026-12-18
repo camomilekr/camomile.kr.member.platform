@@ -3,7 +3,7 @@ import { normalizeLoginId } from '../../common/normalize-login-id';
 
 export class AddUserStatus1797494400000 implements MigrationInterface {
   async up(runner: QueryRunner) {
-    // Include deleted accounts. Use the same Unicode mapping as the application.
+    // 탈퇴 계정도 포함해 검사하고, 서버와 같은 방식으로 이메일을 소문자로 바꿉니다.
     await runner.query('LOCK TABLE users IN SHARE ROW EXCLUSIVE MODE');
     const rows: { user_id: number; login_id: string }[] = await runner.query(
       'SELECT user_id, login_id FROM users',
@@ -33,7 +33,7 @@ export class AddUserStatus1797494400000 implements MigrationInterface {
     }
   }
 
-  // Original email casing cannot be recovered.
+  // 소문자로 바꾸기 전 이메일의 대소문자는 복원할 수 없습니다.
   async down(runner: QueryRunner) {
     await runner.query('ALTER TABLE users DROP COLUMN status');
     await runner.query('DROP TYPE user_status');

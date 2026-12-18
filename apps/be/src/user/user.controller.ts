@@ -23,7 +23,7 @@ export class UserController {
     tag: 'users',
     summary: '회원 목록 조회',
     description:
-      'MEMBER는 ACTIVE만, ADMIN은 모든 상태를 조회합니다. 탈퇴 회원은 목록과 전체 건수에서 제외합니다. 중복·미등록 쿼리와 선행 0은 허용하지 않습니다.',
+      '회원 목록을 페이지별로 조회합니다. 기본값은 1페이지, 페이지당 20명입니다. 일반 회원은 활성 회원만, 관리자는 인증 대기·활성·정지 회원을 모두 조회할 수 있습니다. 탈퇴 회원은 목록과 전체 회원 수(total)에서 제외합니다. page와 limit은 각각 한 번만 보내고, 01처럼 앞에 0을 붙이거나 다른 쿼리 항목을 추가하지 마세요.',
     data: 'UserPage',
     security: 'bearer',
   })
@@ -45,7 +45,7 @@ export class UserController {
     tag: 'users',
     summary: '회원 상세 조회',
     description:
-      '본인과 타인을 조회합니다. MEMBER는 ACTIVE만, ADMIN은 모든 상태를 볼 수 있습니다. 숨긴 회원과 탈퇴 회원은 404입니다.',
+      '회원 번호로 한 명의 정보를 조회합니다. 본인뿐 아니라 다른 회원도 조회할 수 있습니다. 일반 회원은 활성 회원만, 관리자는 모든 상태의 회원을 볼 수 있습니다. 조회 권한이 없는 회원과 탈퇴한 회원은 모두 404로 응답합니다.',
     data: 'UserProfile',
     security: 'bearer',
     errors: ['NOT_FOUND'],
@@ -63,7 +63,7 @@ export class UserController {
     tag: 'users',
     summary: '회원 수정',
     description:
-      '한 필드 이상 지정하세요. MEMBER는 본인의 이름·전화번호·비밀번호만 수정합니다. ADMIN은 타인과 권한·상태도 수정합니다. ACTIVE ↔ PAUSED만 가능하며 본인 정지는 금지됩니다. 비밀번호 변경(요청 제한 적용)과 실제 권한·상태 변경 시 대상 세션을 폐기합니다.',
+      '바꿀 항목만 요청 본문에 한 개 이상 보내 주세요. 일반 회원은 본인의 이름·전화번호·비밀번호를 수정할 수 있습니다. 관리자는 다른 회원도 수정할 수 있고 권한과 이용 상태도 바꿀 수 있습니다.\n\n상태는 활성(ACTIVE)과 정지(PAUSED) 사이에서만 변경할 수 있으며 본인을 정지할 수는 없습니다. 비밀번호를 바꾸거나 권한·상태가 실제로 바뀌면 대상 회원의 기존 로그인이 종료됩니다. 비밀번호 변경에는 별도 요청 횟수 제한이 적용됩니다.',
     data: 'UserProfile',
     security: 'bearer',
     body: 'UpdateUser',
@@ -94,7 +94,7 @@ export class UserController {
     tag: 'users',
     summary: '회원 탈퇴',
     description:
-      'MEMBER는 본인만, ADMIN은 타인도 탈퇴 처리합니다. 논리 삭제 후 대상 세션과 인증 요청 및 재설정 권한을 폐기합니다.',
+      '일반 회원은 본인만, 관리자는 다른 회원도 탈퇴시킬 수 있습니다. DB에서 행을 지우는 대신 탈퇴 시각을 기록하고 일반 조회에서 제외합니다. 대상 회원의 로그인과 진행 중인 이메일 인증·비밀번호 재설정도 사용할 수 없게 됩니다.',
     data: 'Empty',
     security: 'bearer',
     errors: ['FORBIDDEN', 'NOT_FOUND'],

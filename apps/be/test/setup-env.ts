@@ -1,4 +1,4 @@
-// E2E tests replace DataSource and never connect to the developer's database.
+// E2E 테스트는 DataSource를 교체하므로 개발자의 DB에 연결하지 않습니다.
 process.env.DB_CONNECTION_STRING = 'postgresql://test:test@127.0.0.1:5432/test';
 process.env.DB_SSL = 'false';
 process.env.DB_POOL_SIZE = '1';
@@ -6,7 +6,7 @@ delete process.env.DB_SSL_CA_PATH;
 delete process.env.LOGIN_MAX_FAILED_ATTEMPTS;
 
 process.env.JWT_SECRET = 'test-only-jwt-secret-at-least-32-bytes';
-// ConfigModule snapshots the environment while importing AppModule.
+// AppModule을 불러올 때 ConfigModule이 환경변수를 읽으므로 그 전에 테스트 값을 설정합니다.
 process.env.REDIS_URL =
   process.env.AUTH_TEST_REDIS_URL ?? 'redis://127.0.0.1:6379';
 process.env.SESSION_SECRET = 'test-only-session-secret-at-least-32-bytes';

@@ -36,7 +36,7 @@ export function generateSeedData(
   const today = Date.parse(seoulDay(now) + 'T00:00:00+09:00');
   const weights = Array.from({ length: 90 }, (_, age) => {
     const weekday = new Date(today - age * DAY + 9 * 3_600_000).getUTCDay();
-    // Deliberate empty days, campaign spikes and quieter weekends.
+    // 통계 화면을 연습할 수 있게 가입자가 없는 날, 가입자가 몰린 날, 가입자가 적은 주말을 섞습니다.
     return age > 1 && age % 13 === 5
       ? 0
       : (1.8 - age / 90) *
@@ -53,7 +53,7 @@ export function generateSeedData(
     }
     return 89;
   };
-  // Largest remainders preserve 80/15/5 even for small datasets.
+  // 회원 수가 적어도 80:15:5 비율에 가깝게 배분하도록 소수점 나머지가 큰 상태부터 한 명씩 더합니다.
   const quotas = [0.8, 0.15, 0.05].map((ratio, index) => ({
     index,
     value: Math.floor(count * ratio),
@@ -71,7 +71,7 @@ export function generateSeedData(
     const j = Math.floor(random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  // Guarantee an ACTIVE today and a registration yesterday when count permits.
+  // 생성할 인원이 충분하면 오늘 가입한 활성 회원과 어제 가입한 회원을 각각 한 명 이상 둡니다.
   const active = pool.indexOf(UserStatus.ACTIVE);
   if (active >= 0) [pool[0], pool[active]] = [pool[active], pool[0]];
   const surnames = ['김', '이', '박', '최', '정', '강', '조', '윤', '장', '임'];
@@ -126,7 +126,7 @@ export function generateSeedData(
       name:
         surnames[Math.floor(random() * surnames.length)] +
         names[Math.floor(random() * names.length)],
-      // Synthetic digits; intentionally not a routable Korean mobile number.
+      // 실제 휴대전화 번호로 사용되지 않도록 만든 테스트용 숫자입니다.
       phone: `000${String(index + 1).padStart(8, '0')}`,
       role: UserRole.MEMBER,
       status,
@@ -145,13 +145,13 @@ export function generateSeedData(
 }
 
 export async function seedPasswords(rows: Omit<User, 'userId' | 'password'>[]) {
-  // Reuse the production Argon2id policy. No JWT is issued by this CLI.
+  // 서버와 같은 Argon2id 설정으로 비밀번호를 저장합니다. 이 명령으로 로그인 토큰을 발급하지는 않습니다.
   const crypto = new AuthCryptoService(
     new ConfigService({ JWT_SECRET: randomBytes(32).toString('hex') }),
     new JwtService(),
   );
   const result: Omit<User, 'userId'>[] = [];
-  // Two hashes in flight cap Argon2 memory at about 38 MiB.
+  // 비밀번호 해시는 두 개씩 계산해 Argon2가 쓰는 메모리를 약 38 MiB로 제한합니다.
   for (let i = 0; i < rows.length; i += 2) {
     result.push(
       ...(await Promise.all(

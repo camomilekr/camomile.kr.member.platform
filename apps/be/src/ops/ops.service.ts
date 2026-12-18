@@ -42,8 +42,8 @@ export class OpsService {
           409,
         );
       const previous = await this.sessions.current(userId);
-      // Keep the row locked until the old credentials are unusable. A Redis
-      // failure must roll back the promotion so it can be retried safely.
+      // 기존 세션을 사용할 수 없게 될 때까지 회원 행의 잠금을 유지합니다.
+      // Redis에서 세션을 지우지 못하면 관리자 변경도 취소해 다시 시도할 수 있게 합니다.
       await this.sessions.revoke(previous);
       user.role = UserRole.ADMIN;
       return {

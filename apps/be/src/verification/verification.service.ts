@@ -159,7 +159,7 @@ export class VerificationService implements OnApplicationShutdown {
     const subject = this.subject(loginId);
     const user = await this.users.findForRecovery(loginId);
     const current = await this.records.current(subject, recovery);
-    // Ineligible addresses receive the same expiring record, cooldown and limits.
+    // 메일을 보낼 수 없는 주소에도 같은 유효기간·재발송 대기·횟수 제한을 적용해 가입 여부를 숨깁니다.
     return this.send(
       user?.status === UserStatus.PAUSED ? null : user,
       current,
@@ -261,7 +261,7 @@ export class VerificationService implements OnApplicationShutdown {
         this.policy.attempts,
         reset,
       );
-      // The last wrong code expires this request but still counts across resends.
+      // 마지막 허용 횟수에도 번호가 틀리면 요청을 만료시킵니다. 재발송하더라도 누적 실패 횟수는 유지합니다.
       mismatch = result === 'mismatch' || result === 'last_mismatch';
       if (result === 'mismatch')
         throw new DomainException(
@@ -327,7 +327,7 @@ export class VerificationService implements OnApplicationShutdown {
       signup && this.records.remove(signup),
       reset && this.records.remove(reset),
     ]);
-    // Revoke after removing the code so an in-flight verification cannot restore a grant.
+    // 인증번호를 먼저 지우고 재설정 권한을 지웁니다. 진행 중인 인증이 권한을 다시 만드는 일을 막기 위한 순서입니다.
     await this.records.revokeGrant(userId);
   }
 }

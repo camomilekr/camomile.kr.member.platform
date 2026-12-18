@@ -70,8 +70,8 @@ async function loadJournal(
   }
 }
 async function persist(path: string, journal: Journal) {
-  // Write-ahead ownership: a rollback leaves harmless absent entries. Both old
-  // and new fingerprints remain valid if the process dies during reset/commit.
+  // DB에 저장하기 전에 이 도구가 만들 데이터의 식별값을 파일에 기록합니다. 저장이 취소되면 파일에만 기록이 남아도 안전합니다.
+  // 초기화나 커밋 도중 종료되어도 기존 값과 새 값으로 이 도구가 만든 행인지 확인할 수 있게 합니다.
   const temp = path + '.tmp';
   const file = await open(temp, 'w', 0o600);
   try {
@@ -132,7 +132,7 @@ export async function runSeed(
       journal = { ...legacy, target };
     }
     const record = journal ?? { version: 1, target, entries: [] };
-    // Hash before opening the transaction. Only missing slots need hashing.
+    // DB 트랜잭션을 열기 전에 새로 추가할 회원의 비밀번호만 해시로 만듭니다.
     const snapshot = record.entries.length
       ? await db.manager.find(User, {
           where: {
@@ -152,7 +152,7 @@ export async function runSeed(
     const rows = await seedPasswords(planned);
     const result = await db.transaction(async (manager) => {
       await manager.query('SELECT pg_advisory_xact_lock(1797600000)');
-      // Lock exact candidates, including soft-deleted rows. Never use LIKE.
+      // 탈퇴 행까지 포함해 정확히 일치하는 대상만 잠급니다. 다른 회원이 섞이지 않도록 LIKE 검색은 사용하지 않습니다.
       const requested = new Set(
         Array.from({ length: command === 'clear' ? 0 : count }, (_, i) =>
           seedLogin(i),
@@ -188,7 +188,7 @@ export async function runSeed(
         throw new Error(
           '동시 실행으로 대상이 변경되었습니다. 다시 실행해주세요.',
         );
-      // Never delete a promoted ADMIN or an unproven row, even on reset.
+      // 초기화를 요청해도 관리자로 변경된 회원이나 이 도구가 만들었다고 확인할 수 없는 행은 삭제하지 않습니다.
       if (command !== 'seed' && claimed.length)
         await manager.delete(
           User,

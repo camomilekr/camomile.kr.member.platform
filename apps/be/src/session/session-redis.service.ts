@@ -39,14 +39,14 @@ export class SessionRedisService
       commandOptions: { timeout: 5000 },
       socket: {
         connectTimeout: 5000,
-        // Fail startup promptly; reconnect after an established connection drops.
+        // 처음 연결에 실패하면 기동을 중단합니다. 기동 후 연결이 끊기면 다시 연결합니다.
         reconnectStrategy: (retries) =>
           this.connectedOnce
             ? Math.min(100 * 2 ** Math.min(retries, 5), 3000)
             : false,
       },
     });
-    // Driver errors can contain connection information. Keep credentials out of logs.
+    // Redis 오류 원문에는 접속 정보가 들어갈 수 있으므로 그대로 기록하지 않습니다.
     this.client.on('error', () =>
       this.logger.error('Redis session connection failed'),
     );
@@ -60,7 +60,7 @@ export class SessionRedisService
     }
   }
 
-  // Fixed windows. Only verification failures use refundable slots.
+  // 정해진 시간 구간별로 요청 수를 셉니다. 이메일 인증 실패 횟수만 예약 후 반환할 수 있습니다.
   async consume(key: string, limit: number, seconds: number, ticket: string) {
     const result = await this.run(() =>
       this.client.eval(
@@ -87,7 +87,7 @@ export class SessionRedisService
     await this.run(() => this.client.sRem(this.ratePrefix + key, ticket));
   }
 
-  // Never refresh a time window or create a key on a read or successful check.
+  // 횟수를 조회하거나 한도를 통과했을 때는 키를 새로 만들거나 집계 종료 시각을 늘리지 않습니다.
   async loginFailures(
     userId: number,
     limit: number,
@@ -132,8 +132,8 @@ export class SessionRedisService
     });
   }
 
-  // Both paths check the lock before swapping sessions. Only a successful
-  // password login clears failures, in the same atomic operation.
+  // 두 로그인 경로 모두 잠금을 확인한 뒤 세션을 교체합니다.
+  // 비밀번호 로그인에 성공한 경우에만 같은 Redis 명령에서 실패 횟수도 지웁니다.
   async replace(
     session: ActiveSession,
     previousHash: string | null,
@@ -169,7 +169,7 @@ export class SessionRedisService
     return result === -1 ? ('locked' as const) : result === 1;
   }
 
-  // An old logout or post-commit cleanup must never remove a newer login.
+  // 이전 로그인에서 시작한 로그아웃이나 DB 저장 후 정리가 새 로그인 세션을 지우지 않게 합니다.
   async revoke(userId: number, sessionHash: string) {
     const result = await this.run(() =>
       this.client.eval(
@@ -194,7 +194,7 @@ export class SessionRedisService
   }
 
   async onApplicationShutdown() {
-    // Nest calls this after the HTTP server has drained active requests.
+    // Nest는 처리 중인 HTTP 요청을 모두 마친 뒤 이 종료 함수를 호출합니다.
     if (!this.client.isOpen) return;
     if (this.client.isReady) await this.client.close();
     else this.client.destroy();

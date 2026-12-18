@@ -31,7 +31,7 @@ export class AuthService {
     private readonly sessions: SessionService,
   ) {}
   async register(body: RegisterDto) {
-    // Public registration cannot grant administrator privileges.
+    // 공개 회원가입으로 관리자 권한을 얻을 수 없도록 일반 회원으로만 생성합니다.
     if (body.role !== UserRole.MEMBER)
       throw new BadRequestException('입력한 정보가 잘못되었습니다.');
     const created = await this.creation.create(body, UserStatus.CREATED);
@@ -44,7 +44,7 @@ export class AuthService {
       async (manager) => {
         const user = await this.users.findByIdForUpdate(manager, record.userId);
         this.verification.assertActivation(user, record);
-        // Existing development accounts may still have a pre-migration session.
+        // 기존 개발 계정에는 마이그레이션 전에 만든 세션이 남아 있을 수 있어 함께 정리합니다.
         const previous = await this.sessions.current(user.userId);
         user.status = UserStatus.ACTIVE;
         return {
@@ -53,7 +53,7 @@ export class AuthService {
         };
       },
     );
-    // A locked session attempt must not roll back the completed activation.
+    // 로그인이 잠겨 있어도 이미 끝난 이메일 인증과 계정 활성화를 취소하지 않습니다.
     return this.startSession(user, previousHash, response, 'activation');
   }
 
@@ -86,11 +86,11 @@ export class AuthService {
     const credentials = await this.users.findCredentials(body.loginId);
     if (!credentials || !credentials.password.startsWith('$argon2id$'))
       throw invalid();
-    // PAUSED users with valid credentials must see the suspension, not a reset prompt.
+    // 정지 회원이 올바른 비밀번호를 입력하면 비밀번호 재설정 안내보다 계정 정지 안내를 우선합니다.
     if (credentials.status !== UserStatus.PAUSED)
       await this.failures.check(credentials.userId);
     if (!(await this.crypto.matches(body.password, credentials.password))) {
-      // Ignore a stale mismatch if the password changed or the member was deleted during Argon2.
+      // 비밀번호를 검사하는 동안 비밀번호가 바뀌거나 회원이 탈퇴했다면 이전 비밀번호의 불일치를 누적하지 않습니다.
       const current = await this.users.findCredentials(body.loginId);
       if (
         current?.userId === credentials.userId &&
@@ -104,7 +104,7 @@ export class AuthService {
 
   async login(body: LoginDto, response: Response) {
     const credentials = await this.verifyLogin(body);
-    // Recheck the verified hash under lock before updating lastLoginAt.
+    // 마지막 로그인 시각을 저장하기 전에 행을 잠그고, 검사한 비밀번호가 여전히 같은지 확인합니다.
     const { authenticated, previousHash } = await this.users.transaction(
       async (manager) => {
         const user = await this.users.findByLoginId(manager, body.loginId);
@@ -122,8 +122,8 @@ export class AuthService {
           );
         if (user.status === UserStatus.CREATED)
           return { authenticated: user, previousHash: null };
-        // Capture the expected session while the verified user row is locked.
-        // A delayed login must not take a fresh snapshot after another login wins.
+        // 회원 행을 잠근 상태에서 교체할 기존 세션을 기억합니다.
+        // 처리가 늦어진 로그인이 다른 요청의 새 세션까지 덮어쓰지 않게 합니다.
         const previous = await this.sessions.current(user.userId);
         user.lastLoginAt = new Date();
         return {
@@ -184,8 +184,8 @@ export class AuthService {
       previousHash,
       { limit: this.failures.limit, clearFailures: source === 'login' },
     );
-    // Wait for any concurrent credential change which captured the previous
-    // session before our Redis write. An unlocked read could see stale data.
+    // 이전 세션을 기준으로 진행 중이던 비밀번호·권한 변경이 끝날 때까지 기다립니다.
+    // 행을 잠그지 않고 읽으면 변경 전 회원 정보를 그대로 사용할 수 있습니다.
     const current = await this.users.transaction(async (manager) => {
       const latest = await this.users.findByLoginId(manager, user.loginId);
       if (
@@ -207,7 +207,7 @@ export class AuthService {
       throw new UnauthorizedException('권한이 없습니다.');
     }
     const tokens = await this.crypto.issue(session);
-    // A concurrent login or logout may have won while we were signing.
+    // JWT를 만드는 동안 다른 로그인이나 로그아웃이 세션을 바꿨을 수 있어 다시 확인합니다.
     await this.sessions.requireActive(session.userId, session.sessionHash);
     this.sessions.setCookie(response, session, id);
     return {

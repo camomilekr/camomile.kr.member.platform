@@ -10,7 +10,7 @@ export class ResponseBodyMiddleware implements NestMiddleware {
     const send = res.send;
 
     res.send = function (body: unknown) {
-      // Express serializes JSON before calling send, including exception responses.
+      // Express는 오류 응답도 JSON 문자열로 바꾼 뒤 send를 호출합니다. 여기서 최종 응답을 확인합니다.
       let loggedBody = body;
       if (
         typeof body === 'string' &&
@@ -19,7 +19,7 @@ export class ResponseBodyMiddleware implements NestMiddleware {
         try {
           loggedBody = JSON.parse(body) as unknown;
         } catch {
-          // Preserve plain text if a handler sends invalid JSON.
+          // JSON으로 읽을 수 없는 응답은 원래 문자열을 유지합니다.
         }
       }
       this[responseBody] =

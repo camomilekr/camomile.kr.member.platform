@@ -86,7 +86,7 @@ export class SessionService {
   }
   async logout(request: Request, response: Response) {
     const identity = this.cookieIdentity(request);
-    // A stale request must not clear a newer login in the same browser.
+    // 늦게 끝난 이전 요청이 같은 브라우저의 새 로그인 쿠키를 지우지 않게 합니다.
     if (
       identity &&
       !(await this.revokeHash(identity.userId, identity.sessionHash))

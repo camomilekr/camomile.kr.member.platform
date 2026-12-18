@@ -56,8 +56,8 @@ export async function main() {
       ),
     );
   } catch (error) {
-    // Database/driver errors may contain credentials or row data. Only our fixed
-    // validation messages are safe to display.
+    // DB 오류 원문에는 접속 정보나 회원 데이터가 포함될 수 있습니다.
+    // 여기서 직접 정한 검증 메시지만 화면에 출력합니다.
     const message =
       error instanceof Error &&
       /^(Seed|count|--count|명령어는|SEED_DB_NAME)/.test(error.message)

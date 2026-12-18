@@ -36,7 +36,7 @@ export class AuthController {
     tag: 'auth',
     summary: '회원가입',
     description:
-      'MEMBER·CREATED로 가입하고 이메일 인증을 요청합니다. 탈퇴한 주소도 중복입니다. 메일 발송 실패 후에는 로그인으로 재개하세요.',
+      '일반 회원으로 가입하고 이메일로 인증번호를 보냅니다. 아직 로그인된 상태는 아닙니다. 응답의 verificationId와 메일로 받은 번호를 이메일 인증 API에 보내 주세요. 탈퇴한 계정의 이메일도 다시 가입할 수 없습니다. 메일 발송에 실패했다면 로그인 API로 인증을 다시 진행할 수 있습니다.',
     data: 'VerificationRequired',
     body: 'Register',
     errors: ['CONFLICT', 'VERIFICATION_EXPIRED'],
@@ -56,7 +56,7 @@ export class AuthController {
     tag: 'verification',
     summary: '이메일 인증과 자동 로그인',
     description:
-      '인증번호를 소비해 ACTIVE 전환 후 자동 로그인합니다. PASSWORD_LOCKED여도 활성화는 유지되며 새 세션·JWT 없이 재설정이 필요합니다. 만료·교체·소비·오답 한도 도달 시 로그인부터 다시 시작하세요.',
+      '이메일로 받은 6자리 번호를 확인해 계정을 활성화하고 로그인합니다. verificationId는 가장 최근에 받은 값을 사용하세요. 번호가 만료되었거나 이미 사용되었거나 오답 횟수를 초과했다면 로그인부터 다시 진행해 주세요. PASSWORD_LOCKED가 반환되어도 이메일 인증은 완료된 상태입니다. 이 경우 비밀번호를 재설정한 뒤 로그인해야 합니다.',
     data: 'Authenticated',
     body: 'VerifyCode',
     errors: [
@@ -82,7 +82,7 @@ export class AuthController {
     tag: 'password',
     summary: '비밀번호 찾기',
     description:
-      '가입 여부와 관계없이 같은 형식으로 응답합니다. CREATED·ACTIVE에만 비동기로 발송합니다.',
+      '비밀번호를 바꿀 이메일 주소로 인증번호를 요청합니다. 이메일 인증 전인 회원과 활성 회원에게만 메일을 보냅니다. 가입 여부가 다른 사람에게 알려지지 않도록 미가입·탈퇴·정지 계정에도 같은 형식으로 응답합니다. 응답이 성공해도 메일 발송까지 완료되었다는 뜻은 아닙니다.',
     data: 'Verification',
     body: 'ForgotPassword',
     errors: ['VERIFICATION_EXPIRED'],
@@ -99,7 +99,7 @@ export class AuthController {
     tag: 'password',
     summary: '재설정 인증번호 확인',
     description:
-      '번호를 소비하고 이전 권한을 대체하는 일회용 resetToken을 발급합니다(기본 10분). 만료·교체·오답 한도 도달 시 forgot부터 재개하세요.',
+      '비밀번호 찾기에서 받은 verificationId와 이메일의 6자리 번호를 보냅니다. 성공하면 다음 비밀번호 재설정 API에서 사용할 resetToken을 받습니다. 토큰은 기본 10분 동안 한 번만 사용할 수 있고, 이전에 받은 토큰은 사용할 수 없게 됩니다. 번호가 만료되었거나 바뀌었거나 오답 횟수를 초과했다면 비밀번호 찾기부터 다시 진행해 주세요.',
     data: 'ResetGrant',
     body: 'VerifyCode',
     errors: ['INVALID_VERIFICATION_CODE', 'VERIFICATION_EXPIRED'],
@@ -118,7 +118,7 @@ export class AuthController {
     tag: 'password',
     summary: '비밀번호 재설정',
     description:
-      '만료·교체·재사용된 토큰은 무효입니다. 상태를 유지하고 기존 세션과 잠금을 해제합니다. 자동 로그인되지 않습니다.',
+      '인증번호 확인에서 받은 resetToken과 새 비밀번호를 보냅니다. 성공하면 기존 로그인을 종료하고 비밀번호 오류로 인한 로그인 잠금을 해제합니다. 이메일 인증 여부 등 회원 상태는 바꾸지 않습니다. 자동 로그인되지 않으므로 새 비밀번호로 로그인해 주세요. 만료되었거나 이미 사용했거나 새 토큰으로 교체된 토큰은 사용할 수 없습니다.',
     data: 'Empty',
     body: 'ResetPassword',
     errors: ['INVALID_RESET_TOKEN'],
@@ -136,7 +136,7 @@ export class AuthController {
     tag: 'auth',
     summary: '로그인',
     description:
-      'data.result로 분기합니다. ACTIVE는 AUTHENTICATED와 함께 세션 쿠키를 발급하고 이전 세션을 교체합니다. CREATED는 EMAIL_VERIFICATION_REQUIRED로 인증을 재개하며 토큰이 없습니다. 최상위 status는 HTTP 코드, data.status는 회원 상태입니다. 연속 실패 한도(기본 5회)에 도달하면 비밀번호를 재설정하세요.',
+      '이메일과 비밀번호로 로그인합니다. 응답의 data.result에 따라 다음 화면을 결정해 주세요.\n\n- AUTHENTICATED: 로그인 성공입니다. accessToken을 받고 브라우저에는 로그인 쿠키가 저장됩니다. 이전 로그인은 종료됩니다.\n- EMAIL_VERIFICATION_REQUIRED: 이메일 인증이 필요합니다. 토큰은 발급되지 않습니다. 응답의 verificationId와 메일로 받은 번호로 이메일 인증을 진행해 주세요.\n\n최상위 status는 HTTP 응답 코드이고 data.status는 회원 상태입니다. 비밀번호를 연속으로 틀려 잠기면(기본 5회) 비밀번호를 재설정해야 합니다.',
     data: 'LoginResult',
     body: 'Login',
     errors: [
@@ -167,7 +167,7 @@ export class AuthController {
     tag: 'auth',
     summary: '로그아웃',
     description:
-      '본문 없이 member.sid 쿠키로 해당 세션을 폐기합니다. 쿠키가 없어도 성공합니다.',
+      '현재 브라우저의 로그인 쿠키(member.sid)로 로그인을 종료합니다. 요청 본문은 보내지 마세요. 쿠키가 없거나 이미 로그아웃했어도 성공으로 응답합니다.',
     data: 'Empty',
     security: 'session',
   })
@@ -183,7 +183,8 @@ export class AuthController {
   @ApiEndpoint({
     tag: 'auth',
     summary: '내 프로필 조회',
-    description: '현재 활성 세션에 연결된 회원의 공개 프로필입니다.',
+    description:
+      '로그인한 회원의 정보를 조회합니다. 상단 Authorize에 로그인 응답의 accessToken을 입력한 뒤 호출해 주세요. 비밀번호는 응답에 포함되지 않습니다.',
     data: 'UserProfile',
     security: 'bearer',
   })
@@ -196,7 +197,7 @@ export class AuthController {
     tag: 'auth',
     summary: 'Access Token 갱신',
     description:
-      '본문 없이 member.sid 쿠키를 자동 전송합니다. 세션 만료와 기존 JWT는 유지됩니다.',
+      '브라우저에 저장된 로그인 쿠키(member.sid)로 새 accessToken을 받습니다. 요청 본문은 보내지 마세요. 이후 요청에는 새 토큰을 사용하면 됩니다. 기존 토큰의 유효기간과 로그인 세션의 종료 시각이 늘어나는 것은 아닙니다.',
     data: 'AccessToken',
     security: 'session',
     errors: ['UNAUTHORIZED', 'TOO_MANY_REQUESTS'],

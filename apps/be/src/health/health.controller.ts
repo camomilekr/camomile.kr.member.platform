@@ -17,7 +17,7 @@ export class HealthController {
   constructor(private readonly healthService: HealthService) {}
 
   @ApiOperation({
-    summary: '생존 상태',
+    summary: '서버가 응답하는지 확인',
     description: '서버가 HTTP 요청에 응답하는지 확인합니다.',
   })
   @ApiResponse({ status: 200, description: '정상', schema: healthy })
@@ -28,13 +28,15 @@ export class HealthController {
   }
 
   @ApiOperation({
-    summary: '준비 상태',
-    description: '시작 완료 후 요청을 처리할 수 있는지 확인합니다.',
+    summary: '요청을 받을 준비가 되었는지 확인',
+    description:
+      '앱 시작이 끝났으면 200, 아직 시작 전이거나 종료 중이면 503을 반환합니다. DB·Redis 연결 상태를 별도로 검사하는 API는 아닙니다.',
   })
   @ApiResponse({ status: 200, description: '정상', schema: healthy })
   @ApiResponse({
     status: 503,
-    description: '시작 전 또는 종료 중',
+    description:
+      '앱이 아직 시작되지 않았거나 종료 중이므로 새 요청을 받을 수 없습니다.',
     schema: object({
       statusCode: {
         type: 'integer',

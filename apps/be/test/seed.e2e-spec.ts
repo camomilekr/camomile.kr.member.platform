@@ -197,7 +197,7 @@ describe('Seed CLI isolated PostgreSQL (PGlite)', () => {
     await expect(run('seed', 2)).rejects.toThrow('충돌');
     expect(await run('clear')).toMatchObject({ deleted: 0 });
     await writeFile(path, record);
-    // Force insertion failure after the write-ahead journal is persisted.
+    // 생성 대상 기록 파일이 저장된 뒤 DB 추가를 일부러 실패시켜 중단 상황을 검사합니다.
     const insert = jest.spyOn(db.driver, 'preparePersistentValue');
     insert.mockImplementationOnce(() => {
       throw new Error('injected secret');

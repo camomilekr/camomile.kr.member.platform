@@ -6,7 +6,7 @@ import {
   type DatabaseOwnership,
 } from './helpers/dashboard-database';
 
-// All unsafe targets and failure cases use fakes. This file never opens a socket.
+// 위험한 접속 대상과 실패 상황은 모두 가짜 구현으로 검사합니다. 이 파일은 실제 네트워크에 연결하지 않습니다.
 const name = 'pr15_test_' + 'a'.repeat(32);
 const url = `postgresql://pr15_test:do-not-print@127.0.0.1:55439/${name}`;
 const enabled = { PR15_USE_REAL_DATABASE: 'true', PR15_TEST_DATABASE_URL: url };
@@ -246,7 +246,7 @@ describe('Dashboard PostgreSQL protection v3 A1-A7 (no network)', () => {
         t.fake.runMigrations.mockRejectedValueOnce(new Error('secret'));
       const guard = dashboardDatabase(enabled, t.deps);
       if (stage === 'suite')
-        await guard.start(); // Nest initialization fails before activate().
+        await guard.start(); // activate()를 호출하기 전에 Nest 초기화가 실패합니다.
       else
         await expect(guard.start()).rejects.toThrow(
           'initialization failed at ' + stage,

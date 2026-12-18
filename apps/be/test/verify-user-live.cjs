@@ -1,7 +1,7 @@
-/* eslint-disable @typescript-eslint/no-require-imports -- Verify the compiled CommonJS Nest entrypoint with real PostgreSQL. */
-/* Live HTTP verification against the configured development PostgreSQL database.
- * Uses only run-specific users; restores injected methods and removes its users.
- * --keep-running leaves the verified Nest server listening after the tests.
+/* eslint-disable @typescript-eslint/no-require-imports -- CommonJS로 빌드한 Nest 앱과 실제 PostgreSQL로 검증합니다. */
+/* 설정된 개발 PostgreSQL을 사용해 실제 HTTP 요청을 검증합니다.
+ * 이 실행 전용 회원만 사용하고, 바꾼 메서드는 복원하며 생성한 회원은 정리합니다.
+ * --keep-running을 지정하면 검증 후에도 Nest 서버를 실행 상태로 둡니다.
  */
 require('reflect-metadata');
 const assert = require('node:assert/strict');
@@ -58,8 +58,8 @@ function assertProfile(value) {
     'userId',
   ]);
 }
-// Assertion messages may include raw diffs, cookies, tokens or password hashes.
-// Only allow known classifications into the console and persisted report.
+// 검사 실패 메시지에는 쿠키·토큰·비밀번호 해시가 섞일 수 있습니다.
+// 콘솔과 보고서에는 미리 정한 오류 분류만 남깁니다.
 function failure(error) {
   return error instanceof assert.AssertionError
     ? 'Assertion failed (details redacted)'
@@ -99,7 +99,7 @@ async function main() {
   let absentRequestId;
   const mail = app.get(require('../dist/mail/mail.service').MailService);
   const sent = new Map();
-  // Never use Brevo in this runner, including --keep-running.
+  // --keep-running을 사용해도 이 검증에서는 실제 이메일을 보내지 않습니다.
   const notices = [];
   mail.send = async ({ to, text, subject }) => {
     if (subject.includes('변경 완료')) {
@@ -121,7 +121,7 @@ async function main() {
   let fatal;
   let cleanup;
   const redis = app.get(SessionRedisService);
-  // Scope only this runner's counters. Restore normal keys for --keep-running.
+  // 요청 횟수는 이 실행 전용 키에만 기록합니다. --keep-running으로 서버를 남길 때는 원래 키 설정을 복원합니다.
   const rateKeys = new Set();
   const { consume, release } = redis;
   redis.consume = (key, ...args) => {
@@ -931,7 +931,7 @@ async function main() {
       const original = crypto[method];
       let checked = false;
       crypto[method] = async function (...args) {
-        // With a second connection NOWAIT fails immediately if the request holds a row lock.
+        // 별도 DB 연결에서 NOWAIT로 잠금을 시도하면, 요청이 이미 행을 잠근 경우 즉시 실패합니다.
         await db.query(
           'SELECT user_id FROM users WHERE user_id=$1 FOR UPDATE NOWAIT',
           [a.userId],
@@ -1169,8 +1169,8 @@ async function main() {
         http('/api/auth/login', credentials(concurrent)),
         http('/api/auth/login', credentials(concurrent)),
       ]);
-      // A losing login may be rejected before sending its cookie. Both can
-      // also finish successfully if the first response precedes replacement.
+      // 경쟁에서 밀린 로그인은 쿠키를 보내기 전에 거부될 수 있습니다.
+      // 첫 응답이 세션 교체 전에 끝났다면 두 요청 모두 성공할 수도 있습니다.
       const active = [];
       for (const r of pair) {
         if (r.status === 401) {

@@ -34,7 +34,7 @@ export class VerificationRepository {
     return record?.verificationId === id ? record : null;
   }
 
-  // Rotate both keys only if the caller still owns the observed request.
+  // 처음 확인한 인증 요청이 아직 그대로일 때만 두 키를 함께 교체합니다.
   async replace(next: VerificationRecord, previousId?: string) {
     const key = this.currentKey(next.subject ?? next.userId, next.purpose);
     const result = await this.redis.run(() =>
@@ -64,7 +64,7 @@ export class VerificationRepository {
     return result === 1;
   }
 
-  // Preserve the original deadline and cooldown even when the last attempt fails.
+  // 마지막 시도에 실패해도 기존 만료 시각과 재발송 가능 시각은 바꾸지 않습니다.
   async consume(
     record: VerificationRecord,
     hash: string,
@@ -131,7 +131,7 @@ export class VerificationRepository {
     });
   }
 
-  // Optional expected hash ensures only the caller holding the current token wins.
+  // 예상 토큰 해시를 전달하면 현재 토큰을 가진 요청만 권한을 사용할 수 있습니다.
   async revokeGrant(userId: number, expected?: string) {
     const removed = await this.redis.run(() =>
       this.redis.client.eval(

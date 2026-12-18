@@ -28,8 +28,8 @@ export class IdentityService {
     return actor;
   }
   revalidate({ userId, sessionHash }: ActiveSession) {
-    // Recheck the original request after its account lookup. Never substitute
-    // the current session or revoke a newer login when this request is stale.
+    // 회원 정보를 조회하는 동안 세션이 바뀌었을 수 있으므로 요청의 원래 세션을 다시 확인합니다.
+    // 현재 세션으로 바꿔 검사하거나 새 로그인 세션을 지우면 안 됩니다.
     return this.sessions.requireActive(userId, sessionHash);
   }
 }
