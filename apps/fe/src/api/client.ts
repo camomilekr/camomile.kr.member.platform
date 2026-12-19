@@ -25,5 +25,9 @@ export const request = async <T>(
     throw new ApiError(body);
   }
 
+  if (!response.ok) {
+    throw new InvalidResponseError('Unexpected HTTP status', response.status);
+  }
+
   return body.data;
 };
