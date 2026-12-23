@@ -60,3 +60,17 @@ export interface RegisterRequest {
   phone: string;
   role: 'MEMBER';
 }
+
+export interface ForgotPasswordRequest {
+  loginId: string;
+}
+export type ForgotPasswordResponse = Verification;
+export type VerifyPasswordRequest = ActivateRequest;
+export interface VerifyPasswordResponse {
+  resetToken: string;
+  expiresAt: string;
+}
+export interface ResetPasswordRequest {
+  resetToken: string;
+  newPassword: string;
+}

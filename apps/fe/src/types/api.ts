@@ -113,3 +113,5 @@ export type ApiResponse<T> =
       data: null;
       error: ApiErrorData;
     };
+
+export type EmptyResponse = Record<string, never>;
