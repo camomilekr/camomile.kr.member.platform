@@ -1,0 +1,18 @@
+export {
+  Combobox as CamoCombobox,
+  ComboboxInput as CamoComboboxInput,
+  ComboboxContent as CamoComboboxContent,
+  ComboboxList as CamoComboboxList,
+  ComboboxItem as CamoComboboxItem,
+  ComboboxGroup as CamoComboboxGroup,
+  ComboboxLabel as CamoComboboxLabel,
+  ComboboxCollection as CamoComboboxCollection,
+  ComboboxEmpty as CamoComboboxEmpty,
+  ComboboxSeparator as CamoComboboxSeparator,
+  ComboboxChips as CamoComboboxChips,
+  ComboboxChip as CamoComboboxChip,
+  ComboboxChipsInput as CamoComboboxChipsInput,
+  ComboboxTrigger as CamoComboboxTrigger,
+  ComboboxValue as CamoComboboxValue,
+  useComboboxAnchor as useCamoComboboxAnchor,
+} from '@/components/ui/combobox';

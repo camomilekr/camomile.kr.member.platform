@@ -171,12 +171,15 @@ pnpm --filter @member-platform/be test:e2e --runInBand
 ```
 
 `packages`에는 디렉터리 보존용 `.gitkeep`이 있으며, `infra/compose.redis.yaml`은 로컬 세션용 Redis 실행 설정입니다.
-FE는 전통적인 역할 기반 디렉터리 구조를 사용할 수 있도록 필요한 `utils`만 생성했습니다.
+FE는 `api`, `types`, `utils`와 공통 UI 컴포넌트를 역할별로 분리합니다.
 `@/*` 별칭은 `apps/fe/src/*`를 가리킵니다.
 
 Tailwind CSS는 Vite 플러그인으로 연결했습니다.
-shadcn/ui의 `components.json`, 테마 CSS, `cn` 유틸리티를 구성했고 예제 UI 컴포넌트는 포함하지 않았습니다.
-향후 필요한 컴포넌트만 `apps/fe`에서 `pnpm exec shadcn add <component>`로 추가할 수 있습니다.
+shadcn/ui의 `radix-nova` 테마를 사용하며 54종의 공통 UI를 제공합니다.
+화면에서는 `@/components/camo` 또는 `@/components/camo/button`에서 `CamoButton`처럼 가져옵니다.
+원본은 `src/components/ui`, Camo 공개 API는 `src/components/camo`에 있습니다.
+입력·선택, Card, Dialog, Alert, 메뉴, 표, Calendar, Chart 등의 목록과 조합 예제는
+[공통 UI 사용 가이드](apps/fe/src/components/camo/README.md)를 참고하세요.
 `src/main.tsx`에서 BrowserRouter와 QueryClientProvider를 연결합니다. 초기 화면은 비어 있습니다.
 조회는 기본적으로 자동 재시도하지 않습니다. 캐시 데이터가 없는 조회 오류와 렌더링 오류는 공통 오류 화면에서 다시 시도할 수 있습니다.
 폼 등에서 조회 오류를 직접 처리하려면 해당 쿼리에 `throwOnError: false`를 지정하세요.
