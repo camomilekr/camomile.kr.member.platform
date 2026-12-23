@@ -8,59 +8,34 @@ import {
   resendVerification,
   register,
 } from './api';
-import type {
-  ActivateRequest,
-  ResendVerificationRequest,
-  RegisterRequest,
-  LoginRequest,
-} from '@/types/auth';
 
-export const useMeQuery = () => {
-  return useQuery({
-    queryKey: ['me'],
-    queryFn: () => me(),
-    retry: false,
-    staleTime: 0,
-    refetchOnWindowFocus: false,
-  });
+export const authKeys = {
+  all: ['auth'] as const,
+  me: (accessToken: string) => ['auth', 'me', accessToken] as const,
 };
 
-export const useRefreshQuery = () => {
-  return useQuery({
-    queryKey: ['refresh'],
-    queryFn: () => refresh(),
+export const useMeQuery = (accessToken: string) =>
+  useQuery({
+    queryKey: authKeys.me(accessToken),
+    queryFn: ({ signal }) => me(accessToken, signal),
+    enabled: Boolean(accessToken),
     retry: false,
     staleTime: 0,
+    gcTime: 0,
     refetchOnWindowFocus: false,
   });
-};
+
+// POST 갱신은 명시적으로 실행합니다. 마운트나 포커스 시 자동 호출하지 않습니다.
+export const useRefreshMutation = () =>
+  useMutation({ mutationFn: refresh, retry: false, gcTime: 0 });
 
 export const useLoginMutation = () =>
-  useMutation({
-    mutationFn: ({ loginId, password }: LoginRequest) =>
-      login({ loginId, password }),
-  });
-
+  useMutation({ mutationFn: login, retry: false, gcTime: 0 });
 export const useLogoutMutation = () =>
-  useMutation({
-    mutationFn: logout,
-  });
-
+  useMutation({ mutationFn: logout, retry: false, gcTime: 0 });
 export const useActivateMutation = () =>
-  useMutation({
-    mutationFn: ({ verificationId, code }: ActivateRequest) =>
-      activate({ verificationId, code }),
-  });
-
+  useMutation({ mutationFn: activate, retry: false, gcTime: 0 });
 export const useResendVerificationMutation = () =>
-  useMutation({
-    mutationFn: ({ verificationId }: ResendVerificationRequest) =>
-      resendVerification({ verificationId }),
-  });
-
-export const useRegisterMutation = () => {
-  return useMutation({
-    mutationFn: ({ loginId, password, name, phone, role }: RegisterRequest) =>
-      register({ loginId, password, name, phone, role }),
-  });
-};
+  useMutation({ mutationFn: resendVerification, retry: false, gcTime: 0 });
+export const useRegisterMutation = () =>
+  useMutation({ mutationFn: register, retry: false, gcTime: 0 });
