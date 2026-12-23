@@ -1,0 +1,17 @@
+export {
+  ContextMenu as CamoContextMenu,
+  ContextMenuTrigger as CamoContextMenuTrigger,
+  ContextMenuContent as CamoContextMenuContent,
+  ContextMenuItem as CamoContextMenuItem,
+  ContextMenuCheckboxItem as CamoContextMenuCheckboxItem,
+  ContextMenuRadioItem as CamoContextMenuRadioItem,
+  ContextMenuLabel as CamoContextMenuLabel,
+  ContextMenuSeparator as CamoContextMenuSeparator,
+  ContextMenuShortcut as CamoContextMenuShortcut,
+  ContextMenuGroup as CamoContextMenuGroup,
+  ContextMenuPortal as CamoContextMenuPortal,
+  ContextMenuSub as CamoContextMenuSub,
+  ContextMenuSubContent as CamoContextMenuSubContent,
+  ContextMenuSubTrigger as CamoContextMenuSubTrigger,
+  ContextMenuRadioGroup as CamoContextMenuRadioGroup,
+} from '@/components/ui/context-menu';
