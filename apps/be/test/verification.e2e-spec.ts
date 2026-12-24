@@ -310,23 +310,21 @@ describe('Email activation', () => {
   });
   it('rejects a consumed credential proof after the stored password changes', async () => {
     const id = await signup();
-    const other = await mailbox.registerAndActivate(app, csrf, {
-      ...member,
-      loginId: 'admin@example.org',
-    });
-    await db.manager.update(User, 2, { role: UserRole.ADMIN });
     const consume = records.consume.bind(records);
     jest.spyOn(records, 'consume').mockImplementationOnce(async (...args) => {
       const result = await consume(...args);
-      await update(1, other.body.data.accessToken, {
-        password: 'changed by administrator',
-      }).expect(200);
+      await mailbox.changePassword(
+        app,
+        csrf,
+        loginId,
+        'changed after verification',
+      );
       return result;
     });
     await activate(id).expect(400);
     await login().expect(401);
     expect(
-      (await login(loginId, 'changed by administrator').expect(200)).body.data
+      (await login(loginId, 'changed after verification').expect(200)).body.data
         .status,
     ).toBe('CREATED');
   });
@@ -370,7 +368,7 @@ describe('Email activation', () => {
     await db.manager.update(User, 1, { status: UserStatus.CREATED });
     await get('users', token).expect(401);
     await update(1, token, { name: 'blocked' }).expect(401);
-    await update(1, token, { password: 'blocked password' }).expect(401);
+    await update(1, token, { password: 'blocked password' }).expect(400);
     await post('auth/refresh', {})
       .set('Cookie', r.headers['set-cookie'][0].split(';')[0])
       .expect(401);

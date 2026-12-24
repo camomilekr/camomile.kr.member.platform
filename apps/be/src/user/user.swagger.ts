@@ -104,7 +104,6 @@ export const userModels = {
     ...object({
       name,
       phone,
-      password,
       role: {
         ...role,
         description: '관리자만 회원 권한을 변경할 수 있습니다.',
@@ -137,4 +136,12 @@ export const LimitQuery = () =>
     required: false,
     schema: { ...limit, default: 20 },
     description: limit.description,
+  });
+export const KeywordQuery = () =>
+  ApiQuery({
+    name: 'keyword',
+    required: false,
+    schema: { type: 'string', maxLength: 500 },
+    description:
+      '이메일·이름·전화번호의 대소문자 구분 없는 부분 검색입니다. 앞뒤 공백을 제거하며 빈 값이면 전체를 조회합니다.',
   });

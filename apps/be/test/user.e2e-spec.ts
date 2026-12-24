@@ -177,9 +177,12 @@ describe('User API with PostgreSQL (e2e)', () => {
       .spyOn(crypto, 'matches')
       .mockImplementationOnce(async (password, stored) => {
         const ok = await verified(password, stored);
-        await update(member.body.data.userId, member.body.data.accessToken, {
-          password: 'new password changed',
-        }).expect(200);
+        await mailbox.changePassword(
+          app,
+          csrf,
+          member.body.data.loginId,
+          'new password changed',
+        );
         return ok;
       });
     try {
@@ -193,26 +196,16 @@ describe('User API with PostgreSQL (e2e)', () => {
     }
   });
 
-  it('rechecks the session when a logout races password hashing', async () => {
+  it('rejects an unverified password before hashing', async () => {
     const registered = await register();
-    const crypto = app.get(AuthCryptoService);
-    const hash = crypto.hash.bind(crypto);
-    const spy = jest
-      .spyOn(crypto, 'hash')
-      .mockImplementationOnce(async (password) => {
-        await request(app.getHttpServer())
-          .put('/api/auth/logout')
-          .set(csrf)
-          .set('Cookie', registered.headers['set-cookie'][0].split(';')[0])
-          .expect(200);
-        return hash(password);
-      });
+    const spy = jest.spyOn(app.get(AuthCryptoService), 'hash');
     try {
       await update(
         registered.body.data.userId,
         registered.body.data.accessToken,
         { password: 'new password changed' },
-      ).expect(401);
+      ).expect(400);
+      expect(spy).not.toHaveBeenCalled();
       await login().expect(200);
     } finally {
       spy.mockRestore();
@@ -233,7 +226,7 @@ describe('User API with PostgreSQL (e2e)', () => {
         return revoke(id, hash);
       });
     try {
-      await update(userId, accessToken, { password }).expect(200);
+      await mailbox.changePassword(app, csrf, member.loginId, password);
       await update(userId, accessToken).expect(401);
       await update(userId, token).expect(200);
     } finally {
@@ -244,10 +237,7 @@ describe('User API with PostgreSQL (e2e)', () => {
   it('hashes changed passwords and invalidates the old login', async () => {
     const user = (await register()).body.data;
     const password = ' changed 유니코드 password ';
-    expectPublicProfile(
-      (await update(user.userId, user.accessToken, { password }).expect(200))
-        .body.data,
-    );
+    await mailbox.changePassword(app, csrf, member.loginId, password);
     await update(user.userId, user.accessToken).expect(401);
     await login().expect(401);
     await login(password).expect(200);

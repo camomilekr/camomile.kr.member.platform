@@ -116,7 +116,7 @@ describe('HTTP body logging (e2e)', () => {
       credentialBinding: 'private-binding',
     };
     await request(app.getHttpServer())
-      .post('/logger-test?code=private-code')
+      .post('/logger-test?code=private-code&keyword=private-search')
       .send(payload)
       .expect(201);
     expect(lines.join('')).not.toContain('private-');

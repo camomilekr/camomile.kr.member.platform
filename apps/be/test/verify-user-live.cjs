@@ -1069,7 +1069,7 @@ async function main() {
         () =>
           endpoint === 'login'
             ? login(credentials(a), 500, messages.internal)
-            : update(a, { password: newPassword }, 500, messages.internal),
+            : update(a, { name: 'rollback' }, 500, messages.internal),
         async () => {
           assert.deepEqual(await snapshot(a.userId), before);
           assert.deepEqual(await redis.read(a.userId), session);
@@ -1087,19 +1087,41 @@ async function main() {
       await refresh(sessionCookies.get(a.loginId));
       return response;
     });
-    await test('update / 200 / MEMBER changes own profile/password, revokes session', async () => {
-      const response = await checkUnlocked('hash', () =>
-        update(a, {
-          name: '정보 수정 완료',
-          phone: '01098765432',
-          password: newPassword,
-        }),
+    await test('update / 400 / rejects password edits even for ADMIN', async () => {
+      for (const actor of [a, admin])
+        await update(
+          actor,
+          { name: 'rejected', password: newPassword },
+          400,
+          messages.bad,
+          a.userId,
+        );
+      assert.equal((await snapshot(a.userId)).name, 'profile');
+      await me(a);
+    });
+    await test('password reset / 200 / verified owner changes password and revokes session', async () => {
+      sent.delete(a.loginId);
+      const proof = await expectHttp(
+        '/api/auth/password/forgot',
+        { loginId: a.loginId },
+        200,
       );
-      const value = response.body.data;
-      assert.equal(value.name, '정보 수정 완료');
-      assert.equal(value.phone, '01098765432');
-      assert.equal(value.loginId, a.loginId);
-      assertProfile(value);
+      await verification.waitForDelivery();
+      const verified = await expectHttp(
+        '/api/auth/password/verify',
+        {
+          verificationId: proof.body.data.verificationId,
+          code: sent.get(a.loginId),
+        },
+        200,
+      );
+      const response = await checkUnlocked('hash', () =>
+        expectHttp(
+          '/api/auth/password/reset',
+          { resetToken: verified.body.data.resetToken, newPassword },
+          200,
+        ),
+      );
       const state = await snapshot(a.userId);
 
       assert.ok(await require('argon2').verify(state.password, newPassword));
@@ -1288,6 +1310,20 @@ async function main() {
       );
       assert.ok(r.body.data.items.some((item) => item.userId === b.userId));
       for (const profile of r.body.data.items) assertProfile(profile);
+      return r;
+    });
+    await test('users search / 200 / case-insensitive email match', async () => {
+      const r = await expectHttp(
+        '/api/users?keyword=' + encodeURIComponent(b.loginId.toUpperCase()),
+        undefined,
+        200,
+        undefined,
+        bearer(a),
+        'GET',
+      );
+      assert.equal(r.body.data.total, 1);
+      assert.equal(r.body.data.items[0].userId, b.userId);
+      assertProfile(r.body.data.items[0]);
       return r;
     });
     await test('users detail / 200 / MEMBER may query another profile', async () => {

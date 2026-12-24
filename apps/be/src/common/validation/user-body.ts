@@ -21,7 +21,7 @@ export function validateUserBody(
   const allowed = {
     forgot: ['loginId'],
     reset: ['resetToken', 'newPassword'],
-    update: ['name', 'phone', 'password', 'role', 'status'],
+    update: ['name', 'phone', 'role', 'status'],
     login: ['loginId', 'password'],
     admin: ['loginId', 'password', 'name', 'phone'],
     register: ['loginId', 'password', 'name', 'phone', 'role'],

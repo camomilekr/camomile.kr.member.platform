@@ -1,5 +1,10 @@
 import { ApiEndpoint } from '../common/swagger/api';
-import { UserIdParam, PageQuery, LimitQuery } from './user.swagger';
+import {
+  UserIdParam,
+  PageQuery,
+  LimitQuery,
+  KeywordQuery,
+} from './user.swagger';
 import {
   BadRequestException,
   Body,
@@ -23,23 +28,38 @@ export class UserController {
     tag: 'users',
     summary: '회원 목록 조회',
     description:
-      '회원 목록을 페이지별로 조회합니다. 기본값은 1페이지, 페이지당 20명입니다. 일반 회원은 활성 회원만, 관리자는 인증 대기·활성·정지 회원을 모두 조회할 수 있습니다. 탈퇴 회원은 목록과 전체 회원 수(total)에서 제외합니다. page와 limit은 각각 한 번만 보내고, 01처럼 앞에 0을 붙이거나 다른 쿼리 항목을 추가하지 마세요.',
+      '회원 목록을 페이지별로 조회합니다. 기본값은 1페이지, 페이지당 20명입니다. 일반 회원은 활성 회원만, 관리자는 인증 대기·활성·정지 회원을 모두 조회할 수 있습니다. 탈퇴 회원은 목록과 전체 회원 수(total)에서 제외합니다. page, limit, keyword는 각각 한 번만 보내세요. page와 limit은 앞에 0을 붙일 수 없습니다.',
     data: 'UserPage',
     security: 'bearer',
   })
   @PageQuery()
   @LimitQuery()
+  @KeywordQuery()
   @Get()
   @Header('Cache-Control', 'no-store')
   async findAll(
     @Query() query: Record<string, unknown>,
     @Headers('authorization') authorization?: string,
   ) {
-    if (Object.keys(query).some((key) => !['page', 'limit'].includes(key)))
+    if (
+      Object.keys(query).some(
+        (key) => !['page', 'limit', 'keyword'].includes(key),
+      )
+    )
       throw new BadRequestException('입력한 정보가 잘못되었습니다.');
     const page = this.pagination(query.page, 1, 21474836);
     const limit = this.pagination(query.limit, 20, 100);
-    return this.ok(await this.users.findAll(page, limit, authorization));
+    const { keyword } = query;
+    if (
+      keyword !== undefined &&
+      (typeof keyword !== 'string' ||
+        keyword.length > 500 ||
+        keyword.includes('\0'))
+    )
+      throw new BadRequestException('입력한 정보가 잘못되었습니다.');
+    return this.ok(
+      await this.users.findAll(page, limit, authorization, keyword?.trim()),
+    );
   }
   @ApiEndpoint({
     tag: 'users',
@@ -63,16 +83,11 @@ export class UserController {
     tag: 'users',
     summary: '회원 수정',
     description:
-      '바꿀 항목만 요청 본문에 한 개 이상 보내 주세요. 일반 회원은 본인의 이름·전화번호·비밀번호를 수정할 수 있습니다. 관리자는 다른 회원도 수정할 수 있고 권한과 이용 상태도 바꿀 수 있습니다.\n\n상태는 활성(ACTIVE)과 정지(PAUSED) 사이에서만 변경할 수 있으며 본인을 정지할 수는 없습니다. 비밀번호를 바꾸거나 권한·상태가 실제로 바뀌면 대상 회원의 기존 로그인이 종료됩니다. 비밀번호 변경에는 별도 요청 횟수 제한이 적용됩니다.',
+      '바꿀 항목만 요청 본문에 한 개 이상 보내 주세요. 일반 회원은 본인의 이름·전화번호를 수정할 수 있습니다. 관리자는 다른 회원도 수정할 수 있고 권한과 이용 상태도 바꿀 수 있습니다. 비밀번호는 이메일 인증 후 비밀번호 재설정 API로만 변경합니다.\n\n상태는 활성(ACTIVE)과 정지(PAUSED) 사이에서만 변경할 수 있으며 본인을 정지할 수는 없습니다. 권한·상태가 실제로 바뀌면 대상 회원의 기존 로그인이 종료됩니다.',
     data: 'UserProfile',
     security: 'bearer',
     body: 'UpdateUser',
-    errors: [
-      'FORBIDDEN',
-      'NOT_FOUND',
-      'INVALID_STATUS_TRANSITION',
-      'TOO_MANY_REQUESTS',
-    ],
+    errors: ['FORBIDDEN', 'NOT_FOUND', 'INVALID_STATUS_TRANSITION'],
   })
   @UserIdParam()
   @Put(':userId')

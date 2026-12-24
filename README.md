@@ -180,9 +180,10 @@ shadcn/ui의 `radix-nova` 테마를 사용하며 54종의 공통 UI를 제공합
 원본은 `src/components/ui`, Camo 공개 API는 `src/components/camo`에 있습니다.
 입력·선택, Card, Dialog, Alert, 메뉴, 표, Calendar, Chart 등의 목록과 조합 예제는
 [공통 UI 사용 가이드](apps/fe/src/components/camo/README.md)를 참고하세요.
-`src/main.tsx`에서 BrowserRouter와 QueryClientProvider를 연결합니다. 초기 화면은 비어 있습니다.
-조회는 기본적으로 자동 재시도하지 않습니다. 캐시 데이터가 없는 조회 오류와 렌더링 오류는 공통 오류 화면에서 다시 시도할 수 있습니다.
-폼 등에서 조회 오류를 직접 처리하려면 해당 쿼리에 `throwOnError: false`를 지정하세요.
+`App.tsx`에서 BrowserRouter와 QueryClientProvider를 연결하고 세션 쿠키로 인증을 복원합니다. 세션이 없으면 ACTIVE 계정으로 로그인하세요.
+`/users`는 이메일·이름·전화번호를 `keyword`로 검색하고 10명씩 표시합니다. MEMBER는 ACTIVE만, ADMIN은 모든 상태를 조회합니다.
+행을 선택하면 `/users/:userId`에서 공개 프로필을 확인할 수 있습니다. 목록 수정은 ADMIN만 가능하며 상세에서는 MEMBER도 본인 이름·전화번호를 변경할 수 있습니다. 권한 변경은 ADMIN 전용입니다.
+본인 상세의 **비밀번호 변경**에서 `/users/me/password`로 이동합니다. ADMIN도 본인의 이메일 인증을 마친 후 자기 비밀번호만 변경할 수 있습니다. 회원 수정 API에 `password`를 포함하면 400입니다.
 Zustand는 설치되어 있으며 공유할 클라이언트 상태가 생길 때 스토어를 추가합니다.
 
 Electron은 기존 FE를 Renderer로 사용하고 별도 React 프로젝트를 두지 않습니다.

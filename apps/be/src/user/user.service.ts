@@ -2,7 +2,6 @@ import { parseUserId } from '../common/validation/user-id';
 import { VerificationService } from '../verification/verification.service';
 import { DomainException } from '../common/api-response.filter';
 import { LoginFailureService } from '../session/login-failure.service';
-import { RateLimitService } from '../session/rate-limit.service';
 import { SessionService } from '../session/session.service';
 import {
   ForbiddenException,
@@ -10,10 +9,9 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { EntityManager } from 'typeorm';
+import { EntityManager, ILike } from 'typeorm';
 import { User, UserRole, UserStatus } from './user.entity';
 import { UserRepository } from './user.repository';
-import { AuthCryptoService } from '../auth/auth-crypto.service';
 import { IdentityService } from '../auth/identity.service';
 import { presentUserProfile } from './user.presenter';
 import type { UpdateUserDto } from './dto/user.dto';
@@ -23,19 +21,33 @@ export class UserService {
   constructor(
     private readonly verification: VerificationService,
     private readonly failures: LoginFailureService,
-    private readonly rates: RateLimitService,
     private readonly sessions: SessionService,
     private readonly users: UserRepository,
-    private readonly crypto: AuthCryptoService,
     private readonly identity: IdentityService,
   ) {}
 
-  findAll(page: number, limit: number, authorization?: string) {
+  findAll(
+    page: number,
+    limit: number,
+    authorization?: string,
+    keyword?: string,
+  ) {
     return this.users.transaction(async (manager) => {
       const actor = await this.identity.authenticate(manager, authorization);
+      const scope =
+        actor.role === UserRole.ADMIN ? {} : { status: UserStatus.ACTIVE };
+      // 각 OR 조건에 조회 권한을 적용하고 LIKE 특수문자도 문자 그대로 찾습니다.
+      const match = keyword
+        ? ILike(`%${keyword.replace(/[\\%_]/g, '\\$&')}%`)
+        : undefined;
       const [items, total] = await manager.findAndCount(User, {
-        where:
-          actor.role === UserRole.ADMIN ? {} : { status: UserStatus.ACTIVE },
+        where: match
+          ? [
+              { ...scope, loginId: match },
+              { ...scope, name: match },
+              { ...scope, phone: match },
+            ]
+          : scope,
         order: { userId: 'ASC' },
         skip: (page - 1) * limit,
         take: limit,
@@ -60,23 +72,6 @@ export class UserService {
   }
   async update(rawUserId: string, body: UpdateUserDto, authorization?: string) {
     const userId = parseUserId(rawUserId);
-    let passwordHash: string | undefined;
-    if (body.password !== undefined) {
-      // 권한이 없으면 비밀번호 해시 계산 전에 거부합니다. 아래에서 행을 잠근 뒤 권한을 다시 확인합니다.
-      const session = await this.identity.identity(authorization);
-      const actor = await this.users.findById(session.userId);
-      if (actor?.status !== UserStatus.ACTIVE)
-        throw new UnauthorizedException('권한이 없습니다.');
-      if (
-        actor.role !== UserRole.ADMIN &&
-        (actor.userId !== userId ||
-          body.role !== undefined ||
-          body.status !== undefined)
-      )
-        throw new ForbiddenException('권한이 없습니다.');
-      await this.rates.consume('PASSWORD', actor.userId);
-      passwordHash = await this.crypto.hash(body.password);
-    }
     const result = await this.users.transaction(async (manager) => {
       const { actor, user } = await this.authorizedTarget(
         manager,
@@ -104,38 +99,25 @@ export class UserService {
           );
         user.status = body.status;
       }
-      const invalidate = statusChanged || body.password !== undefined;
       const roleChanged = body.role !== undefined && body.role !== user.role;
-      const credentialsChanged = invalidate || roleChanged;
+      const credentialsChanged = statusChanged || roleChanged;
       const previous = credentialsChanged
         ? await this.sessions.current(userId)
         : null;
       // 기존 세션이 바뀐 권한을 바로 사용할 수 없도록, 권한 변경은 세션을 지운 뒤 확정합니다.
-      // 비밀번호 등 다른 변경은 각 처리 경로에서 정리합니다.
       if (roleChanged) await this.sessions.revoke(previous);
       if (body.name !== undefined) user.name = body.name;
       if (body.phone !== undefined) user.phone = body.phone;
       if (body.role !== undefined) user.role = body.role;
-      if (passwordHash !== undefined) {
-        user.password = passwordHash;
-        user.passwordChangedAt = new Date();
-      }
       return {
         profile: presentUserProfile(await this.users.save(manager, user)),
         previous: roleChanged ? null : previous,
-        invalidate,
-        changedAt: passwordHash !== undefined ? user.passwordChangedAt : null,
+        statusChanged,
       };
     });
-    if (result.changedAt)
-      this.verification.passwordChanged(
-        result.profile.loginId,
-        result.changedAt,
-      );
     await Promise.all([
       this.sessions.revoke(result.previous),
-      result.changedAt ? this.failures.reset(userId) : undefined,
-      result.invalidate
+      result.statusChanged
         ? this.verification.invalidate(userId, result.profile.loginId)
         : undefined,
     ]);

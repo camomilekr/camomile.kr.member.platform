@@ -4,7 +4,6 @@ import {
   useRef,
   useState,
   type FormEvent,
-  type ReactNode,
 } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import {
@@ -12,8 +11,6 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
-  Eye,
-  EyeOff,
   Flower2,
   KeyRound,
   LoaderCircle,
@@ -22,7 +19,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { CamoInput } from '@/components/camo/input';
-import { CamoLabel } from '@/components/camo/label';
+import { Botanical } from './Botanical';
+import { Field, PasswordField } from './AuthFields';
 import {
   activate,
   login,
@@ -38,6 +36,7 @@ import {
 import { ApiError } from '@/types/error';
 import type {
   AuthenticatedResponse,
+  User,
   Verification,
   VerifyPasswordResponse,
 } from '@/types/auth';
@@ -100,81 +99,16 @@ const content: Record<
   },
 };
 
-function Field({
-  label,
-  id,
-  hint,
-  children,
-}: {
-  label: string;
-  id: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="auth-field">
-      <CamoLabel htmlFor={id}>{label}</CamoLabel>
-      {children}
-      {hint && (
-        <p className="field-hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
-    </div>
-  );
-}
-function PasswordField({
-  id = 'password',
-  label = '비밀번호',
-  fresh = false,
-}: {
-  id?: string;
-  label?: string;
-  fresh?: boolean;
-}) {
-  const [visible, setVisible] = useState(false);
-  return (
-    <Field
-      label={label}
-      id={id}
-      hint={fresh ? '공백을 포함하여 15~128자로 입력해 주세요.' : undefined}
-    >
-      <div className="password-input">
-        <CamoInput
-          id={id}
-          name={id}
-          type={visible ? 'text' : 'password'}
-          autoComplete={
-            fresh || id === 'confirm-password'
-              ? 'new-password'
-              : 'current-password'
-          }
-          placeholder={
-            fresh ? '15자 이상의 비밀번호' : '비밀번호를 입력해 주세요'
-          }
-          required
-          aria-describedby={fresh ? `${id}-hint` : undefined}
-        />
-        <button
-          type="button"
-          className="password-toggle"
-          onClick={() => setVisible(!visible)}
-          aria-label={visible ? `${label} 숨기기` : `${label} 보기`}
-        >
-          {visible ? <EyeOff size={18} /> : <Eye size={18} />}
-        </button>
-      </div>
-    </Field>
-  );
-}
-
-export function AuthPages() {
+export function AuthPages({
+  member,
+  setMember,
+  destination,
+}: Pick<FormProps, 'member' | 'setMember' | 'destination'>) {
   const location = useLocation();
   const navigate = useNavigate();
   const [verification, setVerificationState] =
     useState<PendingVerification | null>(restoreVerification);
   const [reset, setReset] = useState<VerifyPasswordResponse | null>(null);
-  const [member, setMember] = useState<AuthenticatedResponse | null>(null);
   const [notice, setNotice] = useState('');
   const path = location.pathname;
   const setVerification = (value: PendingVerification | null) => {
@@ -195,9 +129,6 @@ export function AuthPages() {
       /* Keep working without storage. */
     }
   };
-  useEffect(() => {
-    document.title = `${content[path]?.title ?? '로그인'} · 카모마일`;
-  }, [path]);
   if (!content[path]) return <Navigate to="/login" replace />;
   if (path === '/verify-email' && !verification)
     return <Navigate to="/login" replace />;
@@ -213,6 +144,7 @@ export function AuthPages() {
     });
   return (
     <div className="auth-shell">
+      <title>{`${content[path].title} · 카모마일`}</title>
       <aside className="auth-story">
         <Link
           className="brand"
@@ -243,27 +175,7 @@ export function AuthPages() {
             카모마일에서 당신의 이야기를 이어가세요.
           </p>
         </div>
-        <div className="botanical" aria-hidden="true">
-          <div className="botanical-ring ring-one" />
-          <div className="botanical-ring ring-two" />
-          <div className="flower flower-one">
-            {Array.from({ length: 8 }, (_, i) => (
-              <i key={i} style={{ transform: `rotate(${i * 45}deg)` }} />
-            ))}
-            <b />
-          </div>
-          <div className="flower flower-two">
-            {Array.from({ length: 8 }, (_, i) => (
-              <i key={i} style={{ transform: `rotate(${i * 45}deg)` }} />
-            ))}
-            <b />
-          </div>
-          <span className="stem stem-one" />
-          <span className="stem stem-two" />
-          <span className="leaf leaf-one" />
-          <span className="leaf leaf-two" />
-          <span className="leaf leaf-three" />
-        </div>
+        <Botanical />
         <div className="story-footer">
           <span>작은 연결이 만드는 더 나은 일상</span>
           <span>EST. 2026</span>
@@ -274,21 +186,29 @@ export function AuthPages() {
           <Link className="mobile-brand" to="/login">
             <Flower2 size={24} /> camomile.
           </Link>
-          <span>
-            {path === '/signup'
-              ? '이미 계정이 있으신가요?'
-              : '아직 회원이 아니신가요?'}
-          </span>
-          <Link
-            to={path === '/signup' ? '/login' : '/signup'}
-            onClick={(event) => {
-              event.preventDefault();
-              move(path === '/signup' ? '/login' : '/signup');
-            }}
-          >
-            {path === '/signup' ? '로그인' : '회원가입'}
-            <ArrowUpRight />
-          </Link>
+          {member ? (
+            <Link to="/users">
+              사용자 관리 <ArrowUpRight />
+            </Link>
+          ) : (
+            <>
+              <span>
+                {path === '/signup'
+                  ? '이미 계정이 있으신가요?'
+                  : '아직 회원이 아니신가요?'}
+              </span>
+              <Link
+                to={path === '/signup' ? '/login' : '/signup'}
+                onClick={(event) => {
+                  event.preventDefault();
+                  move(path === '/signup' ? '/login' : '/signup');
+                }}
+              >
+                {path === '/signup' ? '로그인' : '회원가입'}
+                <ArrowUpRight />
+              </Link>
+            </>
+          )}
         </header>
         <main className="auth-content">
           <AuthForm
@@ -297,6 +217,7 @@ export function AuthPages() {
             verification={verification}
             reset={reset}
             member={member}
+            destination={destination}
             notice={notice}
             setNotice={setNotice}
             setVerification={setVerification}
@@ -324,7 +245,8 @@ type FormProps = {
   path: string;
   verification: PendingVerification | null;
   reset: VerifyPasswordResponse | null;
-  member: AuthenticatedResponse | null;
+  member: User | null;
+  destination: string;
   notice: string;
   setNotice: (value: string) => void;
   setVerification: (value: PendingVerification | null) => void;
@@ -338,6 +260,7 @@ function AuthForm({
   verification,
   reset,
   member,
+  destination,
   notice,
   setNotice,
   setVerification,
@@ -387,7 +310,7 @@ function AuthForm({
       setVerification(null);
       setReset(null);
       setNotice('');
-      navigate('/account');
+      navigate(destination);
     });
   const run = async (action: () => Promise<void>) => {
     if (busy || retryAt > Date.now()) return;
@@ -636,6 +559,9 @@ function AuthForm({
           <div className="member-avatar">{member?.name.slice(0, 1)}</div>
           <h3>{member?.name}님, 반갑습니다.</h3>
           <p>{member?.loginId}</p>
+          <Link className="signup-link mb-6" to="/users">
+            사용자 관리 <ArrowRight size={16} />
+          </Link>
           <CooldownButton
             key={retryAt}
             retryAt={retryAt}

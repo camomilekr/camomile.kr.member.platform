@@ -13,7 +13,11 @@ Backend Controller·DTO와 `apps/be/docs/frontend-integration.md` 기준입니�
 `api.ts`는 성공 응답의 `data`를 반환합니다. 빈 결과는 Backend와 같은 `{}`입니다. `query.ts`는 TanStack Query 훅을 제공합니다. 사용하는 화면 상위에 `QueryClientProvider`가 필요합니다. 운영자 `/api/ops/*`는 Backend 연동 지침에 따라 Postman 전용이며 FE에 포함하지 않습니다. Backend 루트 `/`의 기본 문자열 응답과 Swagger 문서는 화면 연동 API 대상에서 제외합니다.
 
 ```ts
-const users = useUsersQuery(accessToken, { page: 1, limit: 20 });
+const users = useUsersQuery(accessToken, {
+  page: 1,
+  limit: 10,
+  keyword: 'kim',
+});
 const user = useUserQuery(accessToken, userId);
 const update = useUpdateUserMutation(accessToken);
 update.mutate({ userId, input: { name: '새 이름' } });
@@ -32,6 +36,8 @@ Bearer가 필요한 API·조회 훅의 첫 인자는 `accessToken`입니다. 빈
 `useRefreshQuery`는 명시적인 POST 호출인 `useRefreshMutation`으로 변경했습니다. 새로고침 시 `refresh.mutateAsync()`로 Token을 받고 `me(accessToken)` 또는 `useMeQuery(accessToken)`로 프로필을 조회합니다. 갱신·로그아웃은 본문과 Content-Type 없이 쿠키를 전송합니다. JSON 본문이 있는 API는 공통 client에서 Content-Type을 설정합니다. API 요청은 `credentials: 'include'`를 사용합니다.
 
 로그인 성공 반영, 토큰의 메모리 보관, 만료 시 단일 refresh, 탭 간 직렬화, 로그아웃·계정 전환 시 진행 중인 요청 취소와 캐시 정리는 인증 상태를 관리하는 호출부의 책임입니다. 이 계층에서 자동 refresh나 인증 저장소를 추가하지 않습니다. 인증이 변경되면 `authKeys.all`, `userKeys.all`, `dashboardKeys.all`을 이용해 이전 요청을 취소하고 캐시를 제거하세요. 비밀번호 재설정·본인 비밀번호/권한/상태 변경·탈퇴로 세션이 폐기될 때도 같은 정리가 필요합니다.
+
+비밀번호는 회원 수정에 포함하지 않습니다. 본인 이메일로 `forgotPassword` → `verifyPassword` → `resetPassword`를 실행하고 성공 시 로그인 화면으로 이동합니다.
 
 회원 수정·탈퇴 성공 시 관련 회원·me·Dashboard 조회를 무효화합니다. MEMBER/ADMIN별 접근과 수정 가능 필드는 Backend가 최종 검사합니다. 조회는 AbortSignal을 전달하며 자동 재시도를 끕니다. Mutation도 일회성 인증번호·토큰 소비와 부분 반영 가능성이 있어 자동 재시도하지 않습니다.
 
