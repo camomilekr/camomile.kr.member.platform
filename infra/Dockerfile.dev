@@ -1,0 +1,12 @@
+FROM node:24-bookworm-slim
+
+WORKDIR /workspace
+RUN npm install --global pnpm@12.23.0
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/fe/package.json ./apps/fe/package.json
+COPY apps/be/package.json ./apps/be/package.json
+RUN pnpm install --frozen-lockfile
+
+COPY apps/fe ./apps/fe
+COPY apps/be ./apps/be
