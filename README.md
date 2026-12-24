@@ -55,6 +55,62 @@ curl http://127.0.0.1:3000/
 # Hello World!
 ```
 
+## Docker로 FE·BE·Redis 함께 실행하기
+
+Docker Desktop 또는 Docker Engine과 Docker Compose 플러그인이 필요합니다.
+호스트에 Node.js와 pnpm을 설치하지 않아도 컨테이너 안에서 의존성을 설치하고 실행합니다.
+
+1. `apps/be/.env.dev`를 준비합니다. 기존 파일이 있으면 그대로 사용하고, 없을 때만 아래 명령으로 복사한 뒤 개발 DB 접속 정보와 비밀값을 입력하세요.
+
+   ```bash
+   cp -n apps/be/.env.dev.example apps/be/.env.dev
+   ```
+
+   `DB_CONNECTION_STRING`, DB TLS 설정, 서로 다른 `JWT_SECRET`·`SESSION_SECRET`·`VERIFICATION_SECRET`이 필요합니다. 인증 메일을 보낼 때는 Brevo 설정도 입력하세요. [BE 환경 설정](apps/be/README.md#환경-변수)을 참고하세요.
+   PostgreSQL은 기존 Supabase 또는 별도로 준비한 개발 DB를 사용합니다. Compose는 DB를 생성하거나 마이그레이션·Seed를 자동 실행하지 않습니다. 해당 DB에는 현재 소스에 필요한 마이그레이션이 적용되어 있어야 합니다.
+   CA 인증서 경로는 컨테이너에서도 사용할 수 있도록 `certs/supabase-root.crt`처럼 `apps/be` 기준 상대 경로를 사용하세요. 호스트 DB를 사용할 경우 컨테이너의 `localhost`는 호스트가 아니라 해당 컨테이너를 가리킵니다.
+
+2. 프로젝트 루트에서 세 서비스를 함께 시작합니다.
+
+   ```bash
+   docker compose up --build -d --wait
+   ```
+
+   Redis가 준비되면 BE를, BE가 준비되면 FE를 시작합니다. 첫 실행에는 이미지와 패키지 다운로드로 시간이 걸릴 수 있습니다.
+
+3. 브라우저에서 **[http://localhost:5173](http://localhost:5173)** 으로 접속합니다.
+
+   | 주소                                 | 용도                               |
+   | ------------------------------------ | ---------------------------------- |
+   | `http://localhost:5173`              | FE 사이트                          |
+   | `http://localhost:5173/health/ready` | FE 프록시를 통한 BE 준비 상태 확인 |
+   | `http://localhost:3000/api/docs`     | Swagger UI                         |
+   | `http://localhost:3000/health/ready` | BE 준비 상태 확인                  |
+
+   화면의 `/api`·`/health` 요청은 FE 컨테이너가 `http://be:3000`으로 전달합니다. Compose에서는 `APP_ORIGIN`을 `http://localhost:5173`, Swagger용 추가 허용 Origin을 `http://localhost:3000`, `REDIS_URL`을 `redis://redis:6379`로 덮어씁니다. `.env.dev` 파일 자체는 변경하지 않습니다. 인증 요청 시 주소를 `127.0.0.1`과 섞지 말고 위의 `localhost` 주소를 사용하세요.
+   Redis는 컨테이너 내부에서만 접근하며 호스트의 6379 포트를 사용하지 않습니다. 기존 `infra/compose.redis.yaml`의 Redis와 데이터 볼륨도 분리됩니다.
+
+상태·로그 확인과 종료는 다음 명령을 사용합니다.
+
+```bash
+docker compose ps
+docker compose logs -f fe be redis
+docker compose down
+```
+
+`down`은 Redis 데이터를 담은 볼륨을 보존합니다. 데이터를 유지하려면 `down -v`를 사용하지 마세요.
+FE·BE의 `src`는 읽기 전용으로 연결해 호스트에서 수정한 코드를 개발 서버에 반영합니다. 패키지나 다른 설정 파일을 변경했다면 `docker compose up --build -d --wait`로 다시 빌드하세요. 환경 파일 변경 후에는 BE를 재시작하세요.
+실제 환경 파일은 이미지에 복사하지 않고 BE 실행 시 읽기 전용으로 연결하며, 호스트의 `node_modules`도 이미지에 복사하지 않습니다.
+
+기존 개발 서버가 5173·3000 포트를 사용 중이라면 종료하거나 다른 포트로 실행할 수 있습니다(macOS/Linux 예시).
+
+```bash
+FE_PORT=5174 BE_PORT=3001 docker compose up --build -d --wait
+```
+
+이 경우 FE는 `http://localhost:5174`, Swagger는 `http://localhost:3001/api/docs`에서 접속합니다. 허용 Origin도 지정한 포트에 맞춰 자동 설정됩니다.
+이 구성은 로컬 개발용이며 인터넷 공개 배포용 설정은 아닙니다.
+
 ## 앱 개별 실행 및 빌드
 
 루트에서 `pnpm install`을 한 뒤 각 앱 디렉터리에서 실행할 수 있습니다.
@@ -160,6 +216,9 @@ pnpm --filter @member-platform/be test:e2e --runInBand
 │       └── tsconfig.json
 ├── packages/.gitkeep
 ├── infra/compose.redis.yaml
+├── infra/Dockerfile.dev
+├── docker-compose.yaml
+├── .dockerignore
 ├── .gitignore
 ├── .prettierignore
 ├── .prettierrc
@@ -211,7 +270,7 @@ TypeORM으로 Supabase PostgreSQL에 연결하며 스키마 자동 동기화는 
 MEMBER는 ACTIVE 회원만, ADMIN은 CREATED·ACTIVE·PAUSED 회원을 조회합니다. 탈퇴 회원은 항상 제외됩니다.
 실행 전 JWT_SECRET·SESSION_SECRET·VERIFICATION_SECRET을 각각 설정하고 이메일 수신 테스트에는 Brevo 설정이 필요합니다. production에서는 메일 설정이 필수입니다.
 5차 마이그레이션은 기존 회원도 CREATED로 설정합니다. 이메일 전체를 trim 후 소문자로 변환하며 탈퇴 계정을 포함한 중복이 있으면 중단합니다. [사용자 API 안내](apps/be/README.md#인증-및-사용자-api)를 참고하세요.
-Docker·Kubernetes 배포 설정은 구현하지 않았습니다.
+로컬 FE·BE·Redis 동시 실행은 루트 `docker-compose.yaml`로 지원합니다. 인터넷 공개용 Docker·Kubernetes 배포 설정은 구현하지 않았습니다.
 
 [운영자 관리자 계정 관리](apps/be/README.md#운영자-관리자-계정-관리)는 기본 비활성입니다. 서버에 독립적인 `OPS_API_KEY`와 `OPS_API_ENABLED=true`를 설정하고 재시작하면 Postman 09에서 `POST /api/ops/admins`로 생성하거나 `PUT /api/ops/admins/:userId`로 승급할 수 있습니다. 실제 권한 변경은 행 잠금 중 대상 세션을 먼저 폐기한 뒤 커밋하며 대상은 다시 로그인해야 합니다. 폐기 실패는 503 SERVICE_UNAVAILABLE이며 MEMBER를 유지하므로 저장소 복구 후 같은 승급 요청을 재시도하세요. 키를 FE나 `VITE_*`에 넣지 마세요.
 

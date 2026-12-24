@@ -18,6 +18,7 @@ pnpm test:e2e --runInBand
 기본 포트는 3000이며 `PORT` 환경 변수로 변경할 수 있습니다.
 Express가 기본으로 보내는 `X-Powered-By` 응답 헤더는 앱 시작 시 비활성화합니다.
 전체 프로젝트 구조, 설치 버전과 검증 결과는 [루트 README](../../README.md)를 참고하세요.
+FE·BE·Redis를 Docker로 함께 실행하고 `http://localhost:5173`에서 화면에 접속하는 방법은 [루트 실행 안내](../../README.md#docker로-feberedis-함께-실행하기)를 참고하세요.
 
 ## Swagger / OpenAPI
 
@@ -271,7 +272,7 @@ Liveness 실패는 컨테이너 재시작 판단에, Readiness 실패는 Service
 컨테이너에서는 Node 프로세스가 SIGTERM을 직접 전달받도록 실행하고,
 Pod의 `terminationGracePeriodSeconds`를 요청 처리·자원 정리·필요한 전파 대기 시간보다 충분히 길게 설정해야 합니다.
 Probe 설정만으로 로드밸런서의 트래픽 전파 지연까지 해결되지는 않습니다.
-Deployment와 Docker 설정은 아직 생성하지 않았습니다.
+로컬 FE·BE·Redis 실행용 Docker Compose는 루트에 구성되어 있습니다. 운영 Deployment와 인터넷 공개 배포용 Docker 설정은 아직 생성하지 않았습니다.
 
 2026-12-15 macOS에서 Health E2E 테스트와 실제 Node 프로세스의 SIGINT·SIGTERM 종료를 검증했습니다.
 두 신호 모두 Readiness 상태가 해제되고, 테스트 프로세스에만 추가한 진행 중인 지연 요청이 HTTP 200으로 완료된 뒤 종료되었습니다.
