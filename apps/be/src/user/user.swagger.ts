@@ -76,6 +76,13 @@ const limit = integer(
 );
 
 export const userModels = {
+  WithdrawUser: object({
+    reason: text(
+      '직접 입력한 탈퇴 사유입니다. 앞뒤 공백 제거 후 유니코드 코드 포인트 1~1000자이며 공백만 입력할 수 없습니다.',
+      '서비스를 더 이상 이용하지 않습니다.',
+      { minLength: 1, maxLength: 1000, writeOnly: true },
+    ),
+  }),
   UserRole: text('MEMBER는 일반 회원, ADMIN은 관리자입니다.', 'MEMBER', {
     enum: Object.values(UserRole),
   }),

@@ -326,7 +326,8 @@ export class VerificationService implements OnApplicationShutdown {
     ]);
     await Promise.all([
       signup && this.records.remove(signup),
-      reset && this.records.remove(reset),
+      // 같은 이메일로 재가입한 새 회원의 인증 요청은 이전 계정 정리로 지우지 않습니다.
+      reset?.userId === userId && this.records.remove(reset),
     ]);
     // 인증번호를 먼저 지우고 재설정 권한을 지웁니다. 진행 중인 인증이 권한을 다시 만드는 일을 막기 위한 순서입니다.
     await this.records.revokeGrant(userId);

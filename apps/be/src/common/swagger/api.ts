@@ -17,7 +17,7 @@ export const tags = {
   verification: '02. 인증번호 재발송',
   password: '03. 비밀번호 찾기',
   users: '04. 회원 관리',
-  dashboard: '05. 관리자 통계',
+  dashboard: '05. 회원 통계',
   ops: '06. 운영자용 관리자 계정 관리',
   health: '07. 서버 상태 확인',
 };
@@ -38,6 +38,7 @@ type RequestModel =
   | 'VerifyCode'
   | 'ResetPassword'
   | 'UpdateUser'
+  | 'WithdrawUser'
   | 'CreateAdmin';
 export function schemas(ops: boolean) {
   const { CreateAdmin, ...rest } = models;
@@ -244,9 +245,8 @@ export function ApiEndpoint({
   if (body || ['dashboard', 'users', 'ops'].includes(tag))
     codes.push('BAD_REQUEST');
   if (tag === 'dashboard') {
-    codes.push('FORBIDDEN');
     description +=
-      '\n\n활성 상태의 관리자만 조회할 수 있습니다. 통계에는 탈퇴하지 않은 일반 회원과 관리자를 모두 포함하며 인증 대기·활성·정지 상태를 구분 없이 집계합니다. 날짜는 한국 시간(Asia/Seoul) 기준입니다. 아래 안내된 쿼리 항목만 사용할 수 있습니다.';
+      '\n\n활성 상태의 MEMBER와 ADMIN이 모두 조회할 수 있습니다. 통계에는 탈퇴하지 않은 일반 회원과 관리자를 모두 포함하며 인증 대기·활성·정지 상태를 구분 없이 집계합니다. 날짜는 한국 시간(Asia/Seoul) 기준입니다. 아래 안내된 쿼리 항목만 사용할 수 있습니다.';
   }
   return applyDecorators(
     ApiTags(tags[tag]),

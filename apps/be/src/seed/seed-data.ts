@@ -140,6 +140,7 @@ export function generateSeedData(
       passwordChangedAt,
       lastLoginAt,
       deletedAt: null,
+      withdrawalReason: null,
     };
   });
 }

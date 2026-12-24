@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getUsers, getUser, updateUser, deleteUser } from './api';
-import type { UserListQuery, UpdateUserVariables } from '@/types/user';
+import type {
+  UserListQuery,
+  UpdateUserVariables,
+  WithdrawUserVariables,
+} from '@/types/user';
 
 export const userKeys = {
   all: ['users'] as const,
@@ -50,10 +54,11 @@ export const useUpdateUserMutation = (accessToken: string) => {
 export const useDeleteUserMutation = (accessToken: string) => {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (userId: number) => deleteUser(accessToken, userId),
+    mutationFn: ({ userId, reason }: WithdrawUserVariables) =>
+      deleteUser(accessToken, userId, { reason }),
     retry: false,
     gcTime: 0,
-    onSuccess: (_data, userId) => {
+    onSuccess: (_data, { userId }) => {
       queryClient.removeQueries({
         queryKey: userKeys.detail(accessToken, userId),
       });

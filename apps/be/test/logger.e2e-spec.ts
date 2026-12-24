@@ -151,6 +151,23 @@ describe('HTTP body logging (e2e)', () => {
     });
   });
 
+  it('redacts withdrawal free text in request, response and nested fields', async () => {
+    const body = {
+      reason: 'private-withdrawal',
+      nested: { withdrawal_reason: 'private-reason' },
+    };
+    await request(app.getHttpServer())
+      .post('/logger-test')
+      .send(body)
+      .expect(201, body);
+    expect(lines.join('')).not.toContain('private-');
+    expect(lastLog().req.body).toEqual({
+      reason: '[Redacted]',
+      nested: { withdrawal_reason: '[Redacted]' },
+    });
+    expect(lastLog().res.body).toEqual(lastLog().req.body);
+  });
+
   it('masks nested credentials and headers without mutating the payload', async () => {
     const body = {
       password: 'private-password',

@@ -65,6 +65,16 @@ export function UserDetail(session: UserSession) {
               </div>
             ))}
           </dl>
+          {user.userId === session.actor.userId && (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t p-6 text-sm">
+              <p className="text-[#657767]">
+                더 이상 서비스를 이용하지 않으시나요?
+              </p>
+              <CamoButton variant="link" className="text-rose-800" asChild>
+                <Link to="/users/me/withdraw">회원탈퇴</Link>
+              </CamoButton>
+            </div>
+          )}
         </section>
       )}
     </div>

@@ -33,6 +33,10 @@
   font-size: 13px;
   border-radius: 7px;
 }
+.users-theme .withdraw-consent {
+  width: 16px;
+  height: 16px;
+}
 .users-theme input:focus-visible,
 .users-theme select:focus-visible {
   border-color: #6b8b71;
@@ -92,4 +96,25 @@
     word-break: keep-all;
     line-height: 1.65;
   }
+}
+
+.member-navigation {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid #dfe6db;
+  font-size: 13px;
+}
+.member-navigation a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 13px;
+  color: #657767;
+  border-bottom: 2px solid transparent;
+}
+.member-navigation a[aria-current='page'] {
+  color: #355b46;
+  font-weight: 650;
+  border-bottom-color: #355b46;
 }

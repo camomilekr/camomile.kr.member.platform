@@ -1,3 +1,5 @@
+import { AddWithdrawalReason1798070400000 } from './migrations/1798070400000-AddWithdrawalReason';
+import { AllowEmailReuseAfterWithdrawal1798156800000 } from './migrations/1798156800000-AllowEmailReuseAfterWithdrawal';
 import { AddUserStatus1797494400000 } from './migrations/1797494400000-AddUserStatus';
 import { LinkRedisSessions1797330000000 } from './migrations/1797330000000-LinkRedisSessions';
 import { AddSessionIdentifier1797321600000 } from './migrations/1797321600000-AddSessionIdentifier';
@@ -71,6 +73,8 @@ export function createDatabaseOptions(config: ConfigService) {
       LinkRedisSessions1797330000000,
       RedisAuth1797408000000,
       AddUserStatus1797494400000,
+      AddWithdrawalReason1798070400000,
+      AllowEmailReuseAfterWithdrawal1798156800000,
     ],
     synchronize: false,
     dropSchema: false,

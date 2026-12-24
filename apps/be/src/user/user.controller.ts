@@ -109,9 +109,10 @@ export class UserController {
     tag: 'users',
     summary: '회원 탈퇴',
     description:
-      '일반 회원은 본인만, 관리자는 다른 회원도 탈퇴시킬 수 있습니다. DB에서 행을 지우는 대신 탈퇴 시각을 기록하고 일반 조회에서 제외합니다. 대상 회원의 로그인과 진행 중인 이메일 인증·비밀번호 재설정도 사용할 수 없게 됩니다.',
+      '일반 회원은 본인만, 관리자는 다른 회원도 탈퇴시킬 수 있습니다. 직접 입력한 탈퇴 사유(reason)를 JSON 본문으로 반드시 보내세요. 앞뒤 공백 제거 후 유니코드 코드 포인트 1~1000자입니다. 사유 저장과 soft delete를 같은 DB 트랜잭션에서 처리하며 사유는 공개 프로필과 로그에 노출하지 않습니다. 대상 회원의 로그인과 진행 중인 이메일 인증·비밀번호 재설정도 사용할 수 없게 됩니다.',
     data: 'Empty',
     security: 'bearer',
+    body: 'WithdrawUser',
     errors: ['FORBIDDEN', 'NOT_FOUND'],
   })
   @UserIdParam()
@@ -119,9 +120,14 @@ export class UserController {
   @Header('Cache-Control', 'no-store')
   async remove(
     @Param('userId') userId: string,
+    @Body() body: unknown,
     @Headers('authorization') authorization?: string,
   ) {
-    await this.users.remove(userId, authorization);
+    await this.users.remove(
+      userId,
+      validateUserBody(body, 'withdraw').reason,
+      authorization,
+    );
     return this.ok({});
   }
   private pagination(value: unknown, fallback: number, maximum: number) {

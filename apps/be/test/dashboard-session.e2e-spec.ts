@@ -205,7 +205,7 @@ describe('Dashboard original-session consistency G1-G7', () => {
         .expect(200);
     });
 
-    it('checks authentication and permission before demo headers', async () => {
+    it('checks authentication before demo headers and permits MEMBER simulation', async () => {
       const member = await seed(UserRole.MEMBER, 'member@example.org');
       await request(app.getHttpServer())
         .get('/api/dashboard/summary')
@@ -213,7 +213,10 @@ describe('Dashboard original-session consistency G1-G7', () => {
         .expect(401);
       await get('summary', member.response.body.data.accessToken)
         .set('X-Demo-Mode', 'bad')
-        .expect(403);
+        .expect(400);
+      await get('summary', member.response.body.data.accessToken)
+        .set('X-Demo-Mode', 'error')
+        .expect(500);
       await request(app.getHttpServer())
         .get('/api/auth/me')
         .auth(token, { type: 'bearer' })
@@ -324,11 +327,11 @@ describe('Dashboard original-session consistency G1-G7', () => {
     }
   });
   it.each(paths)(
-    'G2/G3/G7 rejects MEMBER, expired JWT and revoked session on %s',
+    'G2/G3/G7 permits ACTIVE MEMBER and rejects expired JWT and revoked session on %s',
     async (path) => {
       const { user, response } = await seed(UserRole.MEMBER);
       const token = response.body.data.accessToken as string;
-      await denied(path, token, 403, 'FORBIDDEN');
+      await get(path, token).expect(200).expect('Cache-Control', 'no-store');
       const jwt = app.get(JwtService);
       const expired = jwt.sign(
         { ...jwt.decode<Record<string, unknown>>(token), exp: 1 },
@@ -704,12 +707,7 @@ describe('Dashboard original-session consistency G1-G7', () => {
         const a = await seed(UserRole.MEMBER, 'a@example.org');
         const b = await seed(UserRole.MEMBER, 'b@example.org');
         for (const path of paths)
-          await denied(
-            path,
-            a.response.body.data.accessToken,
-            403,
-            'FORBIDDEN',
-          );
+          await get(path, a.response.body.data.accessToken).expect(200);
         await promote(a.user.userId).expect(200);
         for (const path of paths)
           await denied(
@@ -769,7 +767,7 @@ describe('Dashboard original-session consistency G1-G7', () => {
             target === 'A' ? a.user.loginId : 'c@example.org',
           );
           for (const path of paths)
-            await denied(path, member.body.data.accessToken, 403, 'FORBIDDEN');
+            await get(path, member.body.data.accessToken).expect(200);
           await get('summary', other.body.data.accessToken).expect(200);
         },
       );

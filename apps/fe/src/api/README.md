@@ -39,6 +39,10 @@ Bearer가 필요한 API·조회 훅의 첫 인자는 `accessToken`입니다. 빈
 
 비밀번호는 회원 수정에 포함하지 않습니다. 본인 이메일로 `forgotPassword` → `verifyPassword` → `resetPassword`를 실행하고 성공 시 로그인 화면으로 이동합니다.
 
+탈퇴는 `deleteUser(accessToken, userId, { reason })` 또는 `useDeleteUserMutation(accessToken).mutate({ userId, reason })`로 요청합니다. 직접 입력한 사유는 필수이며 앞뒤 공백 제거 후 유니코드 코드 포인트 1~1000자입니다. FE 탈퇴 화면은 본인 ID만 사용하고, 성공 시 세션·캐시 정리를 먼저 수행하므로 me·목록을 재조회하지 않습니다. 사유는 브라우저 저장소에 저장하지 않습니다.
+
 회원 수정·탈퇴 성공 시 관련 회원·me·Dashboard 조회를 무효화합니다. MEMBER/ADMIN별 접근과 수정 가능 필드는 Backend가 최종 검사합니다. 조회는 AbortSignal을 전달하며 자동 재시도를 끕니다. Mutation도 일회성 인증번호·토큰 소비와 부분 반영 가능성이 있어 자동 재시도하지 않습니다.
 
 실패 시 공통 API는 `ApiError`의 `status`, `code`, `message`를 확인합니다. 429의 `retryAfter`는 초 단위이며 헤더가 없으면 `undefined`입니다. 503은 변경이 일부 반영되었을 수 있어 자동 재전송하지 않습니다. Health는 공통 응답 형식을 사용하지 않으므로 별도 처리하며, 실패 HTTP 상태는 `InvalidResponseError.status`로 확인합니다. 로컬 Vite에 `/health` 프록시를 추가했으며 배포 환경에서도 해당 경로 전달이 필요합니다.
+
+대시보드 5개 API는 ACTIVE MEMBER와 ADMIN이 모두 이용할 수 있습니다. 비로그인·비활성·폐기 세션은 401입니다. 회원 수정·권한 변경 등의 관리 API 정책은 각 API 계약을 따릅니다.

@@ -187,9 +187,14 @@ export function AuthPages({
             <Flower2 size={24} /> camomile.
           </Link>
           {member ? (
-            <Link to="/users">
-              사용자 관리 <ArrowUpRight />
-            </Link>
+            <nav className="flex flex-wrap gap-4" aria-label="회원 화면 메뉴">
+              <Link to="/dashboard">
+                대시보드 <ArrowUpRight />
+              </Link>
+              <Link to="/users">
+                사용자 관리 <ArrowUpRight />
+              </Link>
+            </nav>
           ) : (
             <>
               <span>
@@ -578,6 +583,12 @@ function AuthForm({
           >
             {busy ? '로그아웃 중…' : '로그아웃'}
           </CooldownButton>
+          <Link
+            className="mt-6 inline-block text-xs text-[#657767] underline underline-offset-4"
+            to="/users/me/withdraw"
+          >
+            회원탈퇴
+          </Link>
         </div>
       ) : (
         <form onSubmit={submit} className="auth-form" aria-busy={busy}>

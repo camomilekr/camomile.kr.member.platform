@@ -5,6 +5,7 @@ import type {
   UserListQuery,
   UserListResponse,
   UpdateUserRequest,
+  WithdrawUserRequest,
 } from '@/types/user';
 
 export const getUsers = (
@@ -37,5 +38,10 @@ export const updateUser = (
 export const deleteUser = (
   accessToken: string,
   userId: number,
+  input: WithdrawUserRequest,
 ): Promise<EmptyResponse> =>
-  request(`/api/users/${userId}`, { accessToken, method: 'DELETE' });
+  request(`/api/users/${userId}`, {
+    accessToken,
+    method: 'DELETE',
+    body: JSON.stringify(input),
+  });

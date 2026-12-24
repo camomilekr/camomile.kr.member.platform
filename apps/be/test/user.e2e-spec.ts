@@ -1,5 +1,6 @@
 import { MailService } from '../src/mail/mail.service';
 import { VerificationRepository } from '../src/verification/verification.repository';
+import { VerificationService } from '../src/verification/verification.service';
 import { testMailbox, verificationStub } from './helpers/verification';
 import { AuthCryptoService } from '../src/auth/auth-crypto.service';
 import { SessionRedisService } from '../src/session/session-redis.service';
@@ -437,8 +438,15 @@ describe('User API with PostgreSQL (e2e)', () => {
     );
   });
 
-  const remove = (id: number | string, token?: string) => {
-    const req = request(app.getHttpServer()).delete(`/api/users/${id}`);
+  const reason = '서비스를 더 이상 이용하지 않습니다.';
+  const remove = (
+    id: number | string,
+    token?: string,
+    body: unknown = { reason },
+  ) => {
+    const req = request(app.getHttpServer())
+      .delete(`/api/users/${id}`)
+      .send(body as object);
     return token ? req.set('Authorization', `Bearer ${token}`) : req;
   };
 
@@ -455,6 +463,12 @@ describe('User API with PostgreSQL (e2e)', () => {
       withDeleted: true,
     });
     expect(deleted.deletedAt).toBeInstanceOf(Date);
+    expect(deleted.withdrawalReason).toBeUndefined();
+    expect(
+      await db.query('SELECT withdrawal_reason FROM users WHERE user_id=$1', [
+        user.userId,
+      ]),
+    ).toEqual([{ withdrawal_reason: reason }]);
     expect(deleted.createdAt.toISOString()).toBe(user.createdAt);
     expect(deleted.updatedAt.getTime()).toBeGreaterThan(
       Date.parse(user.updatedAt),
@@ -462,7 +476,11 @@ describe('User API with PostgreSQL (e2e)', () => {
 
     expect(await app.get(SessionRedisService).read(user.userId)).toBeNull();
     await login().expect(401);
-    await signup().expect(409);
+    const rejoined = await signup().expect(200);
+    expect(rejoined.body.data.result).toBe('EMAIL_VERIFICATION_REQUIRED');
+    expect(
+      await db.manager.findOneByOrFail(User, { loginId: member.loginId }),
+    ).toMatchObject({ status: 'CREATED', deletedAt: null });
     await update(user.userId, user.accessToken).expect(401);
     await remove(user.userId, user.accessToken).expect(401);
   });
@@ -486,7 +504,151 @@ describe('User API with PostgreSQL (e2e)', () => {
       await remove(user.userId, token).expect(401);
     await remove(other.userId, user.accessToken).expect(403);
     expect(await db.manager.count(User)).toBe(2);
+    expect(
+      await db.query('SELECT withdrawal_reason FROM users ORDER BY user_id'),
+    ).toEqual([{ withdrawal_reason: null }, { withdrawal_reason: null }]);
   });
+
+  it('creates a new MEMBER identity and isolates old credentials after normalized email reuse', async () => {
+    const oldResponse = await register();
+    const old = oldResponse.body.data;
+    await db.manager.update(User, old.userId, { role: UserRole.ADMIN });
+    const post = (path: string, body: object) =>
+      request(app.getHttpServer())
+        .post('/api/auth/' + path)
+        .set(csrf)
+        .send(body);
+    const forgot = await post('password/forgot', {
+      loginId: member.loginId,
+    }).expect(200);
+    await app.get(VerificationService).waitForDelivery();
+    const proof = await post('password/verify', {
+      verificationId: forgot.body.data.verificationId,
+      code: mailbox.codes.get(member.loginId),
+    }).expect(200);
+    await remove(old.userId, old.accessToken).expect(200);
+    const oldRow = (
+      await db.query(
+        'SELECT to_jsonb(u) AS row FROM users u WHERE user_id=$1',
+        [old.userId],
+      )
+    )[0].row;
+    const password = 'new identity password 123';
+    const pending = await signup({
+      ...member,
+      loginId: '  MEMBER@EXAMPLE.COM  ',
+      password,
+    }).expect(200);
+    expect(pending.headers['set-cookie']).toBeUndefined();
+    const next = (
+      await post('activate', {
+        verificationId: pending.body.data.verificationId,
+        code: mailbox.codes.get(member.loginId),
+      }).expect(200)
+    ).body.data;
+    expect(next.userId).not.toBe(old.userId);
+    expect(next.role).toBe('MEMBER');
+    await login().expect(401);
+    await update(next.userId, old.accessToken).expect(401);
+    await request(app.getHttpServer())
+      .post('/api/auth/refresh')
+      .set(csrf)
+      .set('Cookie', oldResponse.headers['set-cookie'][0].split(';')[0])
+      .expect(401);
+    await post('password/reset', {
+      resetToken: proof.body.data.resetToken,
+      newPassword: 'must not change new user',
+    }).expect(400);
+    const newForgot = await post('password/forgot', {
+      loginId: member.loginId,
+    }).expect(200);
+    await app.get(VerificationService).invalidate(old.userId, member.loginId);
+    expect(
+      await verification.find(newForgot.body.data.verificationId),
+    ).not.toBeNull();
+    await login(password).expect(200);
+    expect(
+      (
+        await db.query(
+          'SELECT to_jsonb(u) AS row FROM users u WHERE user_id=$1',
+          [old.userId],
+        )
+      )[0].row,
+    ).toEqual(oldRow);
+  });
+
+  it('enforces live email uniqueness in the database when two re-registrations pass the precheck', async () => {
+    const old = (await register()).body.data;
+    await remove(old.userId, old.accessToken).expect(200);
+    const spy = jest
+      .spyOn(app.get(UserRepository), 'existsByLoginId')
+      .mockResolvedValue(false);
+    try {
+      const responses = await Promise.all([signup(), signup()]);
+      expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(await db.manager.count(User)).toBe(1);
+      expect(await db.manager.count(User, { withDeleted: true })).toBe(2);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('refuses rolling back email reuse when duplicates exist without removing records or the index', async () => {
+    const old = (await register()).body.data;
+    await remove(old.userId, old.accessToken).expect(200);
+    await signup().expect(200);
+    await expect(db.undoLastMigration()).rejects.toThrow(
+      'Cannot restore global email uniqueness',
+    );
+    expect(await db.manager.count(User, { withDeleted: true })).toBe(2);
+    expect(
+      await db.query(
+        "SELECT to_regclass('users_live_login_id_unique') AS name",
+      ),
+    ).toEqual([{ name: 'users_live_login_id_unique' }]);
+    await signup().expect(409);
+  });
+
+  it.each([
+    {},
+    { reason: '' },
+    { reason: ' \n\t ' },
+    { reason: null },
+    { reason: 12 },
+    { reason: ['text'] },
+    { reason: 'a'.repeat(1001) },
+    { reason: '\0' },
+    { reason: '\ud800' },
+    { reason: 'text', userId: 9 },
+  ])('rejects invalid withdrawal body %j without changes', async (body) => {
+    const user = (await register()).body.data;
+    await remove(user.userId, user.accessToken, body).expect(400);
+    expect(await db.manager.count(User)).toBe(1);
+    expect(await db.query('SELECT withdrawal_reason FROM users')).toEqual([
+      { withdrawal_reason: null },
+    ]);
+    await update(user.userId, user.accessToken).expect(200);
+  });
+
+  it('requires a reason even when no DELETE body is sent', async () => {
+    const user = (await register()).body.data;
+    await request(app.getHttpServer())
+      .delete(`/api/users/${user.userId}`)
+      .auth(user.accessToken, { type: 'bearer' })
+      .expect(400);
+    expect(await db.manager.count(User)).toBe(1);
+  });
+
+  it.each(['  직접 입력한 사유\n두 번째 줄  ', '😀'.repeat(1000)])(
+    'preserves free text and accepts Unicode code-point limits',
+    async (reason) => {
+      const user = (await register()).body.data;
+      await remove(user.userId, user.accessToken, { reason }).expect(200);
+      expect(await db.query('SELECT withdrawal_reason FROM users')).toEqual([
+        { withdrawal_reason: reason.trim() },
+      ]);
+    },
+  );
 
   it('allows ADMIN deletion of another user and hides deleted targets', async () => {
     const admin = (await register()).body.data;
@@ -496,6 +658,11 @@ describe('User API with PostgreSQL (e2e)', () => {
     ).body.data;
     await remove(target.userId, admin.accessToken).expect(200);
     await remove(target.userId, admin.accessToken).expect(404);
+    expect(
+      await db.query('SELECT withdrawal_reason FROM users WHERE user_id=$1', [
+        target.userId,
+      ]),
+    ).toEqual([{ withdrawal_reason: reason }]);
     await remove(2147483647, admin.accessToken).expect(404);
     await update(target.userId, admin.accessToken).expect(404);
     await update(target.userId, target.accessToken).expect(401);
@@ -510,6 +677,78 @@ describe('User API with PostgreSQL (e2e)', () => {
     await remove(user.userId, user.accessToken).expect(401);
     await update(user.userId, user.accessToken).expect(401);
     await login().expect(401);
+  });
+
+  it('keeps the first withdrawal reason when ADMIN requests race', async () => {
+    const admin = (await register()).body.data;
+    await db.manager.update(User, admin.userId, { role: UserRole.ADMIN });
+    const target = (
+      await register({ ...member, loginId: 'target@example.com' })
+    ).body.data;
+    const reasons = ['첫 번째 탈퇴 요청', '두 번째 탈퇴 요청'];
+    const responses = await Promise.all(
+      reasons.map((reason) =>
+        remove(target.userId, admin.accessToken, { reason }),
+      ),
+    );
+    expect(responses.map((res) => res.status).sort()).toEqual([200, 404]);
+    expect(
+      await db.query('SELECT withdrawal_reason FROM users WHERE user_id=$1', [
+        target.userId,
+      ]),
+    ).toEqual([
+      {
+        withdrawal_reason:
+          reasons[responses.findIndex((res) => res.status === 200)],
+      },
+    ]);
+  });
+
+  it('retains reason and deletion on post-commit session-store failure', async () => {
+    const user = (await register()).body.data;
+    const spy = jest
+      .spyOn(store, 'revoke')
+      .mockRejectedValueOnce(new ServiceUnavailableException());
+    try {
+      await remove(user.userId, user.accessToken).expect(503);
+      const [row] = await db.query(
+        'SELECT withdrawal_reason, deleted_at FROM users WHERE user_id=$1',
+        [user.userId],
+      );
+      expect(row.withdrawal_reason).toBe(reason);
+      expect(row.deleted_at).toBeInstanceOf(Date);
+      await update(user.userId, user.accessToken).expect(401);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('preserves existing and already deleted users through the reason migration', async () => {
+    await register();
+    const other = (await register({ ...member, loginId: 'old@example.com' }))
+      .body.data;
+    await db.manager.softDelete(User, other.userId);
+    const before = await db.query(
+      'SELECT user_id, login_id, password, created_at, updated_at, deleted_at FROM users ORDER BY user_id',
+    );
+    await db.undoLastMigration();
+    await db.undoLastMigration();
+    await db.runMigrations();
+    expect(
+      await db.query(
+        'SELECT user_id, login_id, password, created_at, updated_at, deleted_at FROM users ORDER BY user_id',
+      ),
+    ).toEqual(before);
+    expect(
+      await db.query('SELECT withdrawal_reason FROM users ORDER BY user_id'),
+    ).toEqual([{ withdrawal_reason: null }, { withdrawal_reason: null }]);
+    for (const invalid of ['', 'a'.repeat(1001)]) {
+      await expect(
+        db.query('UPDATE users SET withdrawal_reason=$1 WHERE user_id=1', [
+          invalid,
+        ]),
+      ).rejects.toThrow();
+    }
   });
 
   it('keeps the session if soft deletion fails', async () => {
@@ -534,6 +773,9 @@ describe('User API with PostgreSQL (e2e)', () => {
       expect(
         await db.manager.findOneByOrFail(User, { userId: user.userId }),
       ).toEqual(original);
+      expect(await db.query('SELECT withdrawal_reason FROM users')).toEqual([
+        { withdrawal_reason: null },
+      ]);
 
       await update(user.userId, user.accessToken).expect(200);
     } finally {
@@ -550,6 +792,13 @@ describe('User API with PostgreSQL (e2e)', () => {
     expect(
       await db.query(
         "SELECT column_name FROM information_schema.columns WHERE table_name='users' AND column_name IN ('access_token','refresh_token')",
+      ),
+    ).toEqual([]);
+    await db.undoLastMigration();
+    await db.undoLastMigration();
+    expect(
+      await db.query(
+        "SELECT column_name FROM information_schema.columns WHERE table_name='users' AND column_name='withdrawal_reason'",
       ),
     ).toEqual([]);
     await db.undoLastMigration();
@@ -590,6 +839,8 @@ describe('User API with PostgreSQL (e2e)', () => {
         deletedAt: null,
       },
     );
+    await db.undoLastMigration();
+    await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
     await db.undoLastMigration();
