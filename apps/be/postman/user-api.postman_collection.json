@@ -6,6 +6,12 @@
   },
   "variable": [
     {
+      "key": "keyword",
+      "value": "",
+      "type": "string",
+      "description": "사용자 목록의 이메일·이름·전화번호 부분 검색어입니다. 비우면 전체 조회합니다."
+    },
+    {
       "key": "baseUrl",
       "value": "http://127.0.0.1:3001",
       "type": "string",
@@ -32,7 +38,7 @@
       "key": "newPasswordPlain",
       "value": "PostmanChanged456!",
       "type": "string",
-      "description": "비밀번호 변경용 평문. 변경 성공 후 로그인·로그아웃에 자동 적용."
+      "description": "08 이메일 인증 후 재설정할 새 비밀번호입니다."
     },
     {
       "key": "otherLoginIdOverride",
@@ -548,7 +554,7 @@
           ]
         },
         {
-          "name": "04 본인 비밀번호 수정",
+          "name": "04 회원 수정으로 비밀번호 변경 거부",
           "request": {
             "method": "PUT",
             "header": [
@@ -585,7 +591,7 @@
                 }
               }
             },
-            "description": "성공하면 이후 로그인에서 새 비밀번호를 자동으로 사용합니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+            "description": "비밀번호 직접 수정은 400입니다. 변경하려면 08에서 본인 이메일 인증을 진행하세요.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
           },
           "event": [
             {
@@ -606,21 +612,12 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
-                  "if (pm.response.code === 200) pm.test('성공 응답 및 데이터 검증', () => {",
+                  "pm.test('HTTP 400 비밀번호 직접 변경 거부', () => {",
+                  "  pm.response.to.have.status(400);",
                   "  const response = pm.response.json();",
-                  "  pm.expect(response).to.be.an('object');",
-                  "  pm.expect(response.status).to.eql(200);",
-                  "  pm.expect(response.error).to.eql(null);",
-                  "  const data = response.data;",
-                  "  pm.expect(data).to.be.an('object');",
-                  "  pm.expect(data).not.to.have.property('password');",
-                  "  pm.expect(Number.isInteger(data.userId) && data.userId > 0).to.eql(true);",
-                  "  pm.expect(data.createdAt).to.be.a('string');",
-                  "  pm.expect(data.updatedAt).to.be.a('string');",
-                  "  pm.expect(data.deletedAt).to.eql(null);",
-                  "  pm.expect(Object.keys(data).sort()).to.eql(['createdAt','deletedAt','loginId','name','phone','role','status','updatedAt','userId']);",
-                  "  pm.collectionVariables.set('currentPasswordPlain', pm.variables.get('newPasswordPlain'));",
+                  "  pm.expect(response.status).to.eql(400);",
+                  "  pm.expect(response.data).to.eql(null);",
+                  "  pm.expect(response.error.code).to.eql('BAD_REQUEST');",
                   "});"
                 ]
               }
@@ -628,7 +625,7 @@
           ]
         },
         {
-          "name": "05 변경한 비밀번호로 로그인",
+          "name": "05 기존 비밀번호로 로그인",
           "request": {
             "method": "POST",
             "header": [
@@ -3252,7 +3249,7 @@
           "name": "05 사용자 목록 - 로그인한 MEMBER도 허용",
           "request": {
             "method": "GET",
-            "url": "{{baseUrl}}/api/users?page=1&limit=20",
+            "url": "{{baseUrl}}/api/users?page=1&limit=20&keyword={{keyword}}",
             "header": [
               {
                 "key": "Authorization",

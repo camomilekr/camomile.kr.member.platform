@@ -314,6 +314,7 @@ export class VerificationService implements OnApplicationShutdown {
     const grant = await this.records.grant(hash);
     if (!grant) invalidToken();
     this.assertReset(await this.users.findById(grant.userId), grant);
+    await this.rates.consume('PASSWORD', grant.userId);
     if (!(await this.records.revokeGrant(grant.userId, hash))) invalidToken();
     return grant;
   }

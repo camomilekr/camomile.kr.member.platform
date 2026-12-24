@@ -1,6 +1,7 @@
 import type { User, UserRole, UserStatus } from './auth';
 
 export interface UserListQuery {
+  keyword?: string;
   page?: number; // 1~21474836, 기본 1
   limit?: number; // 1~100, 기본 20
 }
@@ -13,7 +14,6 @@ export interface UserListResponse {
 export interface UpdateUserRequest {
   name?: string;
   phone?: string;
-  password?: string;
   role?: UserRole; // ADMIN 전용
   status?: Exclude<UserStatus, 'CREATED'>; // ADMIN 전용, ACTIVE ↔ PAUSED
 }

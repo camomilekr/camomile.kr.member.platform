@@ -1,3 +1,4 @@
+import { VerificationService } from '../../src/verification/verification.service';
 import type { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import type { MailMessage } from '../../src/mail/mail.service';
@@ -44,7 +45,30 @@ export function testMailbox() {
       })
       .expect(expected);
   }
-  return { mail, codes, notices, registerAndActivate };
+  async function changePassword(
+    app: INestApplication,
+    headers: Record<string, string>,
+    loginId: string,
+    newPassword: string,
+    expected = 200,
+  ) {
+    const post = (path: string, data: object) =>
+      request(app.getHttpServer())
+        .post('/api/auth/password/' + path)
+        .set(headers)
+        .send(data);
+    const { body } = await post('forgot', { loginId }).expect(200);
+    await app.get(VerificationService).waitForDelivery();
+    const verified = await post('verify', {
+      verificationId: body.data.verificationId,
+      code: codes.get(loginId),
+    }).expect(200);
+    await post('reset', {
+      resetToken: verified.body.data.resetToken,
+      newPassword,
+    }).expect(expected);
+  }
+  return { mail, codes, notices, registerAndActivate, changePassword };
 }
 
 // 전용 Redis 없이 실행하는 테스트에서만 사용합니다.

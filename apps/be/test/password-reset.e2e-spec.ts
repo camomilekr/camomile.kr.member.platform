@@ -15,6 +15,7 @@ import { UserRepository } from '../src/user/user.repository';
 import { MailService } from '../src/mail/mail.service';
 import { SessionRedisService } from '../src/session/session-redis.service';
 import { VerificationRepository } from '../src/verification/verification.repository';
+import { RateLimitService } from '../src/session/rate-limit.service';
 import { VerificationService } from '../src/verification/verification.service';
 import { createTestDatabase } from './helpers/test-database';
 import { testMailbox, verificationStub } from './helpers/verification';
@@ -270,10 +271,10 @@ describe('Password recovery', () => {
     const other = 'other@example.org';
     await signup(other);
     for (let i = 0; i < 4; i++) await login('wrong').expect(401);
-    const active = await login(password).expect(200);
+    await login(password).expect(200);
     expect(await failureCount()).toBeUndefined();
     await login('wrong').expect(401);
-    await update(active.body.data.accessToken, { password: next }).expect(200);
+    await reset(await issue()).expect(200);
     expect(await failureCount()).toBeUndefined();
     await login('wrong').expect(401);
     await reset(await issue(), password).expect(200);
@@ -326,7 +327,7 @@ describe('Password recovery', () => {
   it('only clears the target after commit and skips absent and deleted accounts', async () => {
     await login('wrong').expect(401);
     expect(await failureCount()).toBeUndefined();
-    const self = await signup();
+    await signup();
     const admin = await signup('admin@example.org');
     const bearer = admin.body.data.accessToken;
     await db.manager.update(User, 2, { role: UserRole.ADMIN });
@@ -338,12 +339,14 @@ describe('Password recovery', () => {
     jest
       .spyOn(app.get(UserRepository), 'save')
       .mockRejectedValueOnce(new Error('rollback'));
-    await update(self.body.data.accessToken, { password: next }).expect(500);
+    await reset(await issue()).expect(500);
     expect(await failureCount()).toBe(1);
-    await update(self.body.data.accessToken, { password: next }).expect(200);
+    await reset(await issue()).expect(200);
     expect(await failureCount()).toBeUndefined();
     await login('wrong').expect(401);
-    await update(bearer, { password }).expect(200);
+    await update(bearer, { password }).expect(400);
+    expect(await failureCount()).toBe(1);
+    await reset(await issue(), password).expect(200);
     expect(await failureCount()).toBeUndefined();
     expect(await failureCount(2)).toBe(1);
     await login('wrong').expect(401);
@@ -481,10 +484,10 @@ describe('Password recovery', () => {
     await reset(token).expect(400);
     await login(password).expect(200);
   });
-  it.each(['self', 'admin', 'pause', 'delete'])(
+  it.each(['reset', 'pause', 'delete'])(
     'invalidates outstanding rights on %s',
     async (mode) => {
-      const self = await signup();
+      await signup();
       const admin = await signup('admin@example.org');
       await db.manager.update(User, 2, { role: UserRole.ADMIN });
       const token = await issue();
@@ -500,9 +503,7 @@ describe('Password recovery', () => {
         await reset(token).expect(400);
         await update(bearer, { status: 'ACTIVE' }).expect(200);
       } else {
-        await update(mode === 'self' ? self.body.data.accessToken : bearer, {
-          password: next,
-        }).expect(200);
+        await reset(token).expect(200);
         await drain();
         expect(mailbox.notices.map((m) => m.to)).toEqual([loginId]);
       }
@@ -587,6 +588,17 @@ describe('Password recovery', () => {
       expect(mailbox.notices).toHaveLength(0);
     },
   );
+  it('retains a verified grant when the account rate limit is reached', async () => {
+    await signup();
+    const token = await issue();
+    const rates = app.get(RateLimitService);
+    for (let i = 0; i < 5; i++) await rates.consume('PASSWORD', 1);
+    await reset(token).expect(429);
+    const hash = createHash('sha256').update(token).digest('hex');
+    expect(Boolean(await records.grant(hash))).toBe(true);
+    await login(password).expect(200);
+    await rates.consume('PASSWORD', 2);
+  });
   it('limits forgot and reset independently and rejects malformed input', async () => {
     for (let i = 0; i < 10; i++) {
       await forgot('invalid').expect(400);

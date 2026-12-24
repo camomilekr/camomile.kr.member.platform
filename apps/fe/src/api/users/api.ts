@@ -9,13 +9,14 @@ import type {
 
 export const getUsers = (
   accessToken: string,
-  { page = 1, limit = 20 }: UserListQuery = {},
+  { page = 1, limit = 20, keyword }: UserListQuery = {},
   signal?: AbortSignal,
 ): Promise<UserListResponse> => {
   const query = new URLSearchParams({
     page: String(page),
     limit: String(limit),
   });
+  if (keyword) query.set('keyword', keyword);
   return request(`/api/users?${query}`, { accessToken, signal });
 };
 export const getUser = (

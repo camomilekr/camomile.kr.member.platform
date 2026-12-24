@@ -4,8 +4,10 @@ import type { UserListQuery, UpdateUserVariables } from '@/types/user';
 
 export const userKeys = {
   all: ['users'] as const,
-  list: (accessToken: string, { page = 1, limit = 20 }: UserListQuery = {}) =>
-    ['users', accessToken, 'list', { page, limit }] as const,
+  list: (
+    accessToken: string,
+    { page = 1, limit = 20, keyword = '' }: UserListQuery = {},
+  ) => ['users', accessToken, 'list', { page, limit, keyword }] as const,
   detail: (accessToken: string, userId: number) =>
     ['users', accessToken, 'detail', userId] as const,
 };

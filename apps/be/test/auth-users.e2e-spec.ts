@@ -101,6 +101,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   beforeEach(async () => {
     verification.records.clear();
     mailbox.codes.clear();
+    mailbox.notices.length = 0;
     await cleanSessions();
     await db.query('TRUNCATE users RESTART IDENTITY CASCADE');
   });
@@ -410,18 +411,14 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   });
 
   it('keeps the new password login when an older login reaches Redis late', async () => {
-    const { userId, accessToken } = (await register()).body.data;
+    await register();
     const nextPassword = 'changed password during login';
     const replace = store.replace.bind(store);
     let latest!: request.Response;
     const delayed = jest
       .spyOn(store, 'replace')
       .mockImplementationOnce(async (...args) => {
-        await request(app.getHttpServer())
-          .put('/api/users/' + userId)
-          .auth(accessToken, { type: 'bearer' })
-          .send({ password: nextPassword })
-          .expect(200);
+        await mailbox.changePassword(app, csrf, body.loginId, nextPassword);
         latest = await request(app.getHttpServer())
           .post('/api/auth/login')
           .set(csrf)
@@ -517,11 +514,13 @@ describe('Separated auth/users APIs and refresh sessions', () => {
         (await logout(cookie).expect(503)).headers['set-cookie'],
       ).toBeUndefined();
       const before = await db.manager.findOneByOrFail(User, { userId });
-      await request(app.getHttpServer())
-        .put('/api/users/' + userId)
-        .auth(accessToken, { type: 'bearer' })
-        .send({ password: 'A changed password' })
-        .expect(503);
+      await mailbox.changePassword(
+        app,
+        csrf,
+        body.loginId,
+        'A changed password',
+        503,
+      );
       expect(
         (await db.manager.findOneByOrFail(User, { userId })).password ===
           before.password,
@@ -602,7 +601,54 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     ).toEqual([]);
   });
 
+  it('searches visible profiles before counting and paginating', async () => {
+    const first = (await register()).body.data;
+    const second = (await register('find+me@example.com')).body.data;
+    const hidden = (await register('find-hidden@example.com')).body.data;
+    const deleted = (await register('find-deleted@example.com')).body.data;
+    await db.manager.softDelete(User, deleted.userId);
+    await db.manager.update(User, first.userId, {
+      name: 'Find_100% 회원',
+      phone: '01099990000',
+    });
+    await db.manager.update(User, hidden.userId, {
+      status: UserStatus.PAUSED,
+      name: 'Find_100%',
+      phone: '01099990000',
+    });
+    const search = async (term: string, page = 1) =>
+      (
+        await users(
+          '?keyword=' + encodeURIComponent(term) + '&limit=1&page=' + page,
+          first.accessToken,
+        ).expect(200)
+      ).body.data;
+    for (const term of ['회원', '9999', '%', '_', '  FIND_  '])
+      expect(await search(term)).toMatchObject({
+        total: 1,
+        items: [{ userId: first.userId }],
+      });
+    expect(await search('FIND+Me')).toMatchObject({
+      total: 1,
+      items: [{ userId: second.userId }],
+    });
+    expect(await search('find', 2)).toMatchObject({
+      total: 2,
+      items: [{ userId: second.userId }],
+    });
+    expect(await search('hidden')).toMatchObject({ total: 0, items: [] });
+    expect(await search('  ')).toMatchObject({ total: 2 });
+    await db.manager.update(User, first.userId, { role: UserRole.ADMIN });
+    expect(await search('find', 3)).toMatchObject({
+      total: 3,
+      items: [{ userId: hidden.userId }],
+    });
+  });
+
   it.each([
+    '?keyword=a&keyword=b',
+    '?keyword=%00',
+    '?keyword=' + 'a'.repeat(501),
     '?page=0',
     '?page=-1',
     '?limit=101',
@@ -1049,7 +1095,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
   });
 
   it('does not count malformed, blocked, stale or failed verification requests', async () => {
-    const current = await register();
+    await register();
     await login(body.loginId, '').expect(400);
     await request(app.getHttpServer())
       .post('/api/auth/login')
@@ -1083,11 +1129,12 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       await login(body.loginId, 'wrong').expect(503);
       expect(await count(1)).toBe(1);
       jest.spyOn(crypto, 'matches').mockImplementationOnce(async () => {
-        await request(app.getHttpServer())
-          .put('/api/users/1')
-          .auth(current.body.data.accessToken, { type: 'bearer' })
-          .send({ password: 'changed before mismatch' })
-          .expect(200);
+        await mailbox.changePassword(
+          app,
+          csrf,
+          body.loginId,
+          'changed before mismatch',
+        );
         return false;
       });
       await login(body.loginId, 'wrong').expect(401);
@@ -1097,33 +1144,27 @@ describe('Separated auth/users APIs and refresh sessions', () => {
     }
   });
 
-  it('limits password changes by actor across logins', async () => {
+  it('rejects direct password edits by members and administrators, including mixed payloads', async () => {
     const first = (await register()).body.data;
-    const second = (await register('other@example.com')).body.data;
-    const change = (user: typeof first) =>
-      request(app.getHttpServer())
-        .put('/api/users/' + user.userId)
-        .auth(user.accessToken, { type: 'bearer' })
-        .send({ password });
-    let current = first;
-    for (let i = 0; i < 5; i++) {
-      await change(current).expect(200);
-      current = (
+    const admin = (await register('other@example.com')).body.data;
+    await db.manager.update(User, admin.userId, { role: UserRole.ADMIN });
+    const before = await db.manager.findOneByOrFail(User, {
+      userId: first.userId,
+    });
+    for (const actor of [first, admin]) {
+      for (const input of [{ password }, { password, name: 'changed' }]) {
         await request(app.getHttpServer())
-          .post('/api/auth/login')
-          .set(csrf)
-          .send({ loginId: body.loginId, password })
-          .expect(200)
-      ).body.data;
+          .put('/api/users/' + first.userId)
+          .auth(actor.accessToken, { type: 'bearer' })
+          .send(input)
+          .expect(400);
+      }
     }
-    await request(app.getHttpServer())
-      .post('/api/auth/login')
-      .set(csrf)
-      .send({ loginId: body.loginId, password: 'wrong' })
-      .expect(401);
-    await change(current).expect(429);
-    await me(current.accessToken).expect(200);
-    await change(second).expect(200);
+    expect(
+      await db.manager.findOneByOrFail(User, { userId: first.userId }),
+    ).toEqual(before);
+    await me(first.accessToken).expect(200);
+    expect(mailbox.notices).toHaveLength(0);
   });
 
   it('separates invalid refresh IPs, active sessions and Bearer reads', async () => {

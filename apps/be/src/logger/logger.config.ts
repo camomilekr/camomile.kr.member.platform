@@ -3,6 +3,7 @@ import { type Options, stdSerializers } from 'pino-http';
 import { type LoggedResponse, responseBody } from './response-body.middleware';
 
 const sensitiveKeys = new Set([
+  'keyword',
   'resettoken',
   'resettokenhash',
   'verificationid',
