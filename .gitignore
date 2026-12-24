@@ -11,3 +11,6 @@ coverage/
 
 # 이 도구가 만든 테스트 회원을 확인하는 로컬 기록 파일
 apps/be/.seed/
+
+# Electron 배포 산출물
+apps/electron/release/

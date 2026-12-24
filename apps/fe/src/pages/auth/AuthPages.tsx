@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { CamoInput } from '@/components/camo/input';
 import { Botanical } from './Botanical';
+import { DesktopCredentials } from './DesktopCredentials';
 import { Field, PasswordField } from './AuthFields';
 import {
   activate,
@@ -378,6 +379,16 @@ function AuthForm({
     if (busy || expired || retryAt > Date.now()) return;
     const form = new FormData(event.currentTarget);
     const value = (key: string) => String(form.get(key) ?? '');
+    if (
+      isLogin &&
+      window.desktopCredentials &&
+      value('desktop-credentials-ready') !== 'ready'
+    ) {
+      setError(
+        '저장된 로그인 정보를 확인 중입니다. 잠시 후 다시 시도해 주세요.',
+      );
+      return;
+    }
     const password = value('password');
     if (
       (isSignup || isReset) &&
@@ -409,8 +420,13 @@ function AuthForm({
             })
           : await login(input);
         if (!active.current) return;
-        if (result.result === 'AUTHENTICATED') finish(result);
-        else {
+        if (result.result === 'AUTHENTICATED') {
+          if (isLogin && form.has('remember-credentials')) {
+            // 저장 오류가 로그인 성공을 실패로 바꾸지 않도록 분리합니다.
+            await window.desktopCredentials?.save(input).catch(() => false);
+          }
+          if (active.current) finish(result);
+        } else {
           setVerification({ ...result, purpose: 'activation' });
           navigate('/verify-email');
         }
@@ -668,6 +684,7 @@ function AuthForm({
                 />
               </Field>
             )}
+            {isLogin && <DesktopCredentials />}
             {isLogin && (
               <div className="form-options">
                 <span>

@@ -44,7 +44,7 @@ Electron 바이너리는 최초 실행 시 다운로드될 수 있으므로 네�
 | `pnpm format:check` | 파일을 수정하지 않고 Prettier 형식을 검사합니다.                               |
 
 FE 포트는 `--strictPort`로 고정하므로 이미 사용 중이면 다른 포트로 이동하지 않고 실패합니다.
-Electron과 FE는 같은 `127.0.0.1:5173` 주소를 사용합니다. `localhost`는 시스템에 따라 IPv6로 연결될 수 있습니다.
+Electron은 개발·패키징 기본 주소로 `http://localhost:5173/`을 사용합니다. Docker의 기본 허용 Origin과 동일합니다. 로컬 BE를 직접 실행한다면 `APP_ORIGIN=http://localhost:5173`을 지정하세요. `localhost`와 `127.0.0.1`은 서로 다른 Origin입니다.
 `pnpm dev`와 `pnpm dev:electron`은 각각 FE를 시작하므로 동시에 실행하지 마세요.
 개발 서버는 실행한 터미널에서 `Ctrl+C`로 종료합니다.
 
@@ -131,6 +131,8 @@ pnpm build
 
 각 앱에 `lint`, `typecheck` 명령어도 있습니다.
 Electron의 `build`는 Main/Preload TypeScript 컴파일만 수행합니다.
+배포 FE 주소 설정과 Windows·macOS ARM/Intel 설치 파일 생성은 [Electron 앱 안내](apps/electron/README.md)를 참고하세요.
+루트에서 `pnpm dist:electron:win`, `pnpm dist:electron:mac:arm64`, `pnpm dist:electron:mac:x64`를 실행합니다.
 Electron `dev`는 먼저 컴파일하고 FE가 준비될 때까지 최대 30초 기다립니다.
 FE 변경 사항은 Vite HMR로 반영되며, Main/Preload를 수정하면 Electron을 다시 실행해야 합니다.
 macOS에서는 창을 닫아도 앱이 남을 수 있으므로 개발 세션 종료에는 터미널의 `Ctrl+C`를 사용하세요.
