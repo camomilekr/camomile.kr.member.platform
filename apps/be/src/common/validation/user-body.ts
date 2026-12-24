@@ -4,7 +4,8 @@ import { UserRole, UserStatus } from '../../user/user.entity';
 
 export function validateUserBody(
   value: unknown,
-  kind: 'login' | 'admin' | 'register' | 'update' | 'forgot' | 'reset',
+  kind:
+    'login' | 'admin' | 'register' | 'update' | 'forgot' | 'reset' | 'withdraw',
 ): Record<string, string> {
   const message =
     kind === 'login'
@@ -16,9 +17,12 @@ export function validateUserBody(
   if (!value || typeof value !== 'object' || Array.isArray(value))
     return fail();
   const body = { ...(value as Record<string, unknown>) };
+  if (kind === 'withdraw' && typeof body.reason === 'string')
+    body.reason = body.reason.trim();
   if (typeof body.loginId === 'string')
     body.loginId = normalizeLoginId(body.loginId);
   const allowed = {
+    withdraw: ['reason'],
     forgot: ['loginId'],
     reset: ['resetToken', 'newPassword'],
     update: ['name', 'phone', 'role', 'status'],
@@ -56,6 +60,11 @@ export function validateUserBody(
         return fail();
     }
     if (key === 'name' && item.length > 200) return fail();
+    if (
+      key === 'reason' &&
+      (Array.from(item).length > 1000 || /[\0\p{Surrogate}]/u.test(item))
+    )
+      return fail();
     if (key === 'phone' && !/^[0-9]{1,12}$/.test(item)) return fail();
     if (
       key === 'status' &&

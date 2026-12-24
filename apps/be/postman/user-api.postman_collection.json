@@ -217,6 +217,11 @@
       "value": "5",
       "type": "string",
       "description": "최근 목록의 최대 인원입니다. 1~20 사이 정수입니다."
+    },
+    {
+      "key": "withdrawalReason",
+      "value": "서비스를 더 이상 이용하지 않습니다.",
+      "type": "string"
     }
   ],
   "event": [
@@ -3575,7 +3580,7 @@
     },
     {
       "name": "06 Soft delete - 테스트 본인 계정 삭제",
-      "description": "본인이 생성한 테스트 계정을 soft delete합니다. loginId는 예약되어 재가입할 수 없습니다. 다시 가입하려면 새로운 수신 주소를 설정하세요.",
+      "description": "본인이 생성한 테스트 계정을 soft delete합니다. 같은 이메일로 재가입하면 새 회원 번호의 MEMBER·CREATED 계정이 되며 이메일 인증을 다시 진행합니다. 이전 계정은 복원되지 않습니다.",
       "item": [
         {
           "name": "01 삭제 검증 준비 - 다시 로그인",
@@ -3646,13 +3651,26 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
             "url": "{{baseUrl}}/api/users/invalid",
             "auth": {
               "type": "noauth"
             },
-            "description": "삭제일을 기록하고 Redis 세션을 폐기합니다. 사용자 행은 보존됩니다."
+            "description": "삭제일을 기록하고 Redis 세션을 폐기합니다. 사용자 행은 보존됩니다.\n직접 입력한 탈퇴 사유 reason은 필수입니다. 앞뒤 공백 제거 후 1~1000자이며 사유 저장과 soft delete를 함께 처리합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"{{withdrawalReason}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -3675,6 +3693,10 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
             "url": {
@@ -3692,7 +3714,16 @@
             "auth": {
               "type": "noauth"
             },
-            "description": "삭제일을 기록하고 Redis 세션을 폐기합니다. 사용자 행은 보존됩니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 otherUserId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+            "description": "삭제일을 기록하고 Redis 세션을 폐기합니다. 사용자 행은 보존됩니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 otherUserId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다.\n직접 입력한 탈퇴 사유 reason은 필수입니다. 앞뒤 공백 제거 후 1~1000자이며 사유 저장과 soft delete를 함께 처리합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"{{withdrawalReason}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -3724,7 +3755,12 @@
           "name": "04 Authorization 없이 삭제 - 401",
           "request": {
             "method": "DELETE",
-            "header": [],
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
             "url": {
               "raw": "{{baseUrl}}/api/users/:userId",
               "host": ["{{baseUrl}}"],
@@ -3740,7 +3776,16 @@
             "auth": {
               "type": "noauth"
             },
-            "description": "삭제일을 기록하고 Redis 세션을 폐기합니다. 사용자 행은 보존됩니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+            "description": "삭제일을 기록하고 Redis 세션을 폐기합니다. 사용자 행은 보존됩니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다.\n직접 입력한 탈퇴 사유 reason은 필수입니다. 앞뒤 공백 제거 후 1~1000자이며 사유 저장과 soft delete를 함께 처리합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"{{withdrawalReason}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -3776,6 +3821,10 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{accessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
             "url": {
@@ -3793,7 +3842,16 @@
             "auth": {
               "type": "noauth"
             },
-            "description": "삭제일을 기록하고 Redis 세션을 폐기합니다. 사용자 행은 보존됩니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+            "description": "삭제일을 기록하고 Redis 세션을 폐기합니다. 사용자 행은 보존됩니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다.\n직접 입력한 탈퇴 사유 reason은 필수입니다. 앞뒤 공백 제거 후 1~1000자이며 사유 저장과 soft delete를 함께 처리합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"{{withdrawalReason}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -3883,6 +3941,10 @@
               {
                 "key": "Authorization",
                 "value": "Bearer {{revokedAccessToken}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
             "url": {
@@ -3900,7 +3962,16 @@
             "auth": {
               "type": "noauth"
             },
-            "description": "삭제일을 기록하고 Redis 세션을 폐기합니다. 사용자 행은 보존됩니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다."
+            "description": "삭제일을 기록하고 Redis 세션을 폐기합니다. 사용자 행은 보존됩니다.\n경로 userId는 숫자 PK입니다. Params > Path Variables의 userId는 응답에서 저장한 userId로 자동 설정합니다. loginId/email은 인증 요청 본문에서만 사용합니다.\n직접 입력한 탈퇴 사유 reason은 필수입니다. 앞뒤 공백 제거 후 1~1000자이며 사유 저장과 soft delete를 함께 처리합니다.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"{{withdrawalReason}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           },
           "event": [
             {
@@ -5345,12 +5416,12 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));",
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
                   "const body = pm.response.json();",
-                  "pm.test('오류 코드', () => {",
-                  "  pm.expect(body.data).to.eql(null);",
-                  "  pm.expect(body.error).to.be.an('object');",
-                  "  pm.expect(body.error.code).to.eql('FORBIDDEN');",
+                  "pm.test('MEMBER 대시보드 조회 성공', () => {",
+                  "  pm.expect(body.status).to.eql(200);",
+                  "  pm.expect(body.error).to.eql(null);",
+                  "  pm.expect(body.data).to.be.an('object');",
                   "});"
                 ]
               }
@@ -5459,11 +5530,12 @@
             ]
           }
         }
-      ]
+      ],
+      "description": "ACTIVE MEMBER와 ADMIN 모두 조회할 수 있습니다. adminAccessToken 또는 accessToken으로 실행하며 MEMBER 접근도 200을 확인합니다."
     },
     {
       "name": "11. Dashboard Simulation",
-      "description": "DEMO_MODE_ENABLED=true 및 ACTIVE ADMIN의 adminAccessToken이 필요합니다. 같은 summary 경로에서 오류와 지연, 헤더 제거 후 복구를 확인합니다.",
+      "description": "DEMO_MODE_ENABLED=true 및 ACTIVE MEMBER 또는 ADMIN의 accessToken(또는 adminAccessToken)이 필요합니다. 같은 summary 경로에서 오류와 지연, 헤더 제거 후 복구를 확인합니다.",
       "item": [
         {
           "name": "01. 즉시 오류",

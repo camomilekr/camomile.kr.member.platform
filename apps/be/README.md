@@ -36,7 +36,7 @@ CORS_ALLOWED_ORIGINS=http://127.0.0.1:3000 pnpm dev:be
 
 1. UI와 API를 같은 출처에서 사용합니다. `localhost`와 `127.0.0.1`은 다릅니다. Origin은 브라우저가 설정하며, 인증·인증번호 요청에 본문을 보내면 Content-Type: application/json을 사용합니다.
 2. `POST /api/auth/login`에 실제 개발 계정 정보를 입력합니다. `EMAIL_VERIFICATION_REQUIRED`이면 응답의 verificationId와 메일의 6자리 코드를 `POST /api/auth/activate`에 제출합니다.
-3. `AUTHENTICATED` 응답의 `data.accessToken` 값만 **Authorize → bearer**에 붙여 넣고 Authorize를 누릅니다. `Bearer ` 접두사는 자동으로 붙습니다. me·회원 API와 ACTIVE ADMIN 전용 Dashboard를 호출할 수 있습니다.
+3. `AUTHENTICATED` 응답의 `data.accessToken` 값만 **Authorize → bearer**에 붙여 넣고 Authorize를 누릅니다. `Bearer ` 접두사는 자동으로 붙습니다. me·회원 API와 ACTIVE MEMBER·ADMIN용 Dashboard를 호출할 수 있습니다.
 4. 로그인 시 설정된 HttpOnly `member.sid` 쿠키는 브라우저가 자동 전송합니다. `POST /api/auth/refresh`와 `PUT /api/auth/logout`은 본문 없이 실행하세요. 갱신 후 새 토큰을 다시 등록하세요. 새로고침하면 UI의 인증 입력은 사라지지만 서버 세션과 쿠키는 유지됩니다. 세션 종료에는 logout API를 사용하세요.
 
 ### 선택 기능
@@ -298,7 +298,7 @@ Postman에서 필요할 때마다 ADMIN을 생성하거나 기존 회원을 승�
 
 두 요청은 성공 시 200과 `{ status: 200, data: 공개 프로필, error: null }`을 반환합니다. 자동 로그인이나 JWT·쿠키 발급은 없습니다. 실제 승급 시 회원 행 잠금을 유지한 채 대상의 기존 세션을 해시 비교로 먼저 폐기하고 ADMIN 변경을 커밋하며 로그인 실패 횟수는 유지합니다. 이전 토큰으로 인증할 수 없으므로 재로그인하세요.
 
-입력 오류는 400 BAD_REQUEST, 키 누락·불일치는 401 UNAUTHORIZED, 비활성 기능·없는 회원·탈퇴 회원은 404 NOT_FOUND입니다. 탈퇴 포함 이메일 중복은 409 CONFLICT, CREATED·PAUSED MEMBER는 409 INVALID_ADMIN_TARGET입니다. 각각 이메일 활성화 또는 정지 해제 후 다시 시도하세요.
+입력 오류는 400 BAD_REQUEST, 키 누락·불일치는 401 UNAUTHORIZED, 비활성 기능·없는 회원·탈퇴 회원은 404 NOT_FOUND입니다. 미탈퇴 계정의 이메일 중복은 409 CONFLICT, CREATED·PAUSED MEMBER는 409 INVALID_ADMIN_TARGET입니다. 각각 이메일 활성화 또는 정지 해제 후 다시 시도하세요.
 
 활성화 시 두 요청은 인증 실패를 포함해 IP별로 `RATE_OPS=30`, `RATE_OPS_SECONDS=60` 한도를 공유합니다. 로그인과 별도이며 초과 시 429 TOO_MANY_REQUESTS와 Retry-After(초)를 반환합니다. 인증 저장소 장애는 503 SERVICE_UNAVAILABLE입니다. 세션 조회·폐기에 실패하면 DB 변경을 롤백해 MEMBER를 유지합니다. 저장소 복구 후 같은 승급 요청을 재시도하세요. 이미 ADMIN인 대상의 세션은 재호출해도 유지됩니다. 세션 폐기 후 DB 저장·커밋이 실패하면 권한은 유지되지만 세션은 복원하지 않으므로 재로그인이 필요할 수 있습니다.
 
@@ -333,16 +333,20 @@ Postman에서 필요할 때마다 ADMIN을 생성하거나 기존 회원을 승�
 | PUT    | `/api/users/:userId`         | Bearer accessToken        | MEMBER 본인 수정, ADMIN은 role·상태 변경 가능 |
 | DELETE | `/api/users/:userId`         | Bearer accessToken        | MEMBER 본인 삭제, ADMIN 다른 사용자 삭제 가능 |
 
+회원탈퇴는 JSON 본문 `{ "reason": "직접 입력한 탈퇴 사유" }`가 필수입니다. 앞뒤 공백 제거 후 유니코드 코드 포인트 1~1000자이며 공백만 입력할 수 없습니다. 관리자에 의한 탈퇴도 사유를 입력합니다. 사유 저장과 soft delete는 같은 트랜잭션에서 처리하고 기존 인증 폐기 정책을 유지합니다. 사유는 공개 프로필과 로그에 노출하지 않습니다.
+
+`AddWithdrawalReason1798070400000`은 `users.withdrawal_reason` nullable text 컬럼과 1~1000자 제약을 추가합니다. 기존 회원·탈퇴 행은 NULL로 유지하며 up에서 기존 데이터를 갱신하지 않습니다. down은 해당 컬럼과 저장된 사유를 제거하므로 복구 시 별도 백업을 검토하세요. 자동 동기화·자동 마이그레이션은 사용하지 않습니다. 대상 DB와 적용 이력을 확인하고 승인된 환경에서 마이그레이션을 적용한 후 새 Backend와 FE를 함께 실행하세요. 별도 환경변수는 없습니다.
+
 정상 응답은 `{ status: 200, data: ..., error: null }`, 오류 응답은
 `{ status: HTTP상태, data: null, error: { code, message } }`입니다.
 비밀번호는 모든 응답에서 제외합니다. 회원 목록·단건·수정 응답은 동일한 공개 프로필을 사용합니다.
 공개 회원가입은 `role: "MEMBER"`만 허용합니다. 관리자 생성과 승급은 [운영자 API](#운영자-관리자-계정-관리)를 사용합니다.
 
-### 관리자 Dashboard
+### 회원 Dashboard
 
-`/api/dashboard` 아래에 독립적인 GET 경로 5개를 제공합니다. `summary`는 조건부 집계, `user-status`는 상태별 집계, `registrations?days=7`은 서울 날짜별 집계와 빈 날짜 보정, `recent-users?limit=5`와 `recent-logins?limit=5`는 최신순 회원 목록입니다. [조회 조건과 응답 예시](docs/frontend-integration.md#관리자-dashboard)를 참고하세요.
+`/api/dashboard` 아래에 독립적인 GET 경로 5개를 제공합니다. `summary`는 조건부 집계, `user-status`는 상태별 집계, `registrations?days=7`은 서울 날짜별 집계와 빈 날짜 보정, `recent-users?limit=5`와 `recent-logins?limit=5`는 최신순 회원 목록입니다. [조회 조건과 응답 예시](docs/frontend-integration.md#회원-dashboard)를 참고하세요.
 
-DashboardGuard가 IdentityService로 Bearer와 Redis 세션을 검증하고 DB에서 현재 권한·상태만 조회합니다. ACTIVE ADMIN이면 영역별로 SQL 한 번을 더 실행합니다. 탈퇴 회원을 제외하고 두 역할과 세 상태를 포함합니다. 별도 캐시·환경변수·마이그레이션은 필요 없습니다.
+DashboardGuard가 IdentityService로 Bearer와 Redis 세션을 검증하고 DB에서 현재 권한·상태만 조회합니다. ACTIVE MEMBER 또는 ADMIN이면 영역별로 SQL 한 번을 더 실행합니다. 탈퇴 회원을 제외하고 두 역할과 세 상태를 포함합니다. 별도 캐시·환경변수·마이그레이션은 필요 없습니다.
 
 #### Dashboard 오류와 지연 시뮬레이션
 
@@ -473,7 +477,7 @@ Content-Type: application/json
 | 403  | ACCOUNT_PAUSED        | 이용 정지를 안내합니다. 정지 중에는 재설정할 수 없습니다.                                                                  |
 | 403  | FORBIDDEN             | 인증 요청은 Origin·Content-Type를 확인하고 회원 요청은 권한을 확인합니다.                                                  |
 | 404  | NOT_FOUND             | 접근 가능한 대상이 없거나 삭제되었습니다. 목록을 갱신합니다.                                                               |
-| 409  | CONFLICT              | 이미 가입했거나 삭제 이력으로 예약된 loginId입니다.                                                                        |
+| 409  | CONFLICT              | 이미 미탈퇴 계정이 사용하는 loginId입니다.                                                                                 |
 | 429  | TOO_MANY_REQUESTS     | Retry-After에 지정된 초 동안 해당 요청을 중지합니다.                                                                       |
 | 500  | INTERNAL_SERVER_ERROR | 예상하지 못한 서버 오류입니다. 처리 결과를 확인합니다.                                                                     |
 | 503  | SERVICE_UNAVAILABLE   | Redis 장애나 DB 연결 오류입니다. 로그아웃으로 단정하지 말고 잠시 뒤 다시 시도합니다.                                       |
@@ -664,6 +668,12 @@ DB 접속 설정과 TLS 정책은 앱과 CLI가 동일한 함수를 사용합니
 기존 행도 NOT NULL 기본값 CREATED를 받습니다. 기존 ADMIN도 이메일 인증을 거쳐야 하며 수신 가능한 테스트 주소가 필요합니다. 이전 세션만으로는 접근할 수 없습니다. down은 status 및 enum만 제거하며 이메일 대소문자는 복원할 수 없습니다.
 공유 DB와 Redis는 임의 초기화하지 마세요. 아래 초기화 절차는 이번 마이그레이션의 필수 단계가 아닙니다.
 
+### 탈퇴 이메일 재사용 마이그레이션
+
+`AllowEmailReuseAfterWithdrawal1798156800000`은 기존 전체 UNIQUE 제약을 `users_live_login_id_unique` 부분 UNIQUE 인덱스로 교체합니다. `deleted_at IS NULL`인 행만 이메일 중복을 금지하고 기존 회원 데이터는 수정하지 않습니다. 새 Backend와 함께 적용해야 재가입 사전 검사도 바뀝니다.
+
+동일 이메일의 탈퇴 이력과 신규 계정이 공존하면 전체 UNIQUE로 되돌릴 수 없으므로 down은 데이터를 수정하지 않고 중단합니다. 롤백을 위해 회원을 자동 삭제하거나 이메일을 변경하지 않습니다.
+
 ### 개발용 회원과 세션 초기화
 
 기존 AES 암호문은 변환하지 않습니다. 이전 암호문으로는 로그인할 수 없습니다.
@@ -746,7 +756,7 @@ MailService를 테스트 프로세스에서 대체하므로 --keep-running에서
 4. 08은 별도 테스트 계정의 비밀번호를 바꿉니다. recoveryLoginId를 설정하고 찾기 요청 후 메일 번호를 resetCode에 입력하세요. 재발송은 선택 사항입니다. 번호 확인 후 newPasswordPlain을 확인하고 재설정을 실행하세요. 새 찾기 성공 시 이전 토큰·만료 시각·번호를 지우고 resetAccount에 정규화한 주소를 보관합니다. 찾기·재발송 실패 시 기존 값은 유지합니다. 주소가 바뀌면 후속 요청을 건너뛰므로 찾기부터 다시 진행하세요. 재설정 성공 시 임시 변수는 모두 제거됩니다. 직접 입력한 주소와 비밀번호는 사용 후 지우세요.
 5. 전용 서버에서 오류 폴더를 연속 실행하려면 RATE_REGISTER=30 등으로 조정하세요. 기본 설정에서는 429의 Retry-After를 따릅니다. 실행 후 비밀번호·인증번호·토큰·쿠키를 공유하지 마세요.
 6. `10. Dashboard`는 독립 실행합니다. 01과 04에서 각각 ACTIVE MEMBER와 ADMIN으로 로그인해 유효한 accessToken과 adminAccessToken을 준비하세요. 03 요청은 dashboardDays(기본 7), 07·08은 dashboardLimit(기본 5)을 사용합니다. 폴더 단위로 실행하면 12개 요청에서 공개 필드, 집계 합계, 입력·권한 오류를 확인합니다.
-7. `11. Dashboard Simulation`은 `DEMO_MODE_ENABLED=true` 서버와 유효한 `adminAccessToken`으로 실행합니다. 요약 요청의 즉시 오류, 지연 성공, 지연 오류, 범위 위반, 헤더 제거 후 복구를 순서대로 확인합니다.
+7. `11. Dashboard Simulation`은 `DEMO_MODE_ENABLED=true` 서버와 유효한 `accessToken` 또는 `adminAccessToken`으로 실행합니다. 요약 요청의 즉시 오류, 지연 성공, 지연 오류, 범위 위반, 헤더 제거 후 복구를 순서대로 확인합니다.
 
 ### 공통 날짜 컬럼 및 soft delete
 
@@ -774,13 +784,13 @@ MEMBER는 본인만, ADMIN은 본인과 다른 사용자를 삭제할 수 있습
 삭제는 `deletedAt`을 기록한 뒤 커밋 후 Redis 세션을 폐기합니다.
 사용자 행은 남고 일반 TypeORM 조회에서는 자동 제외됩니다.
 삭제된 사용자는 로그인과 기존 토큰 인증 모두 401이며 ADMIN 수정·삭제 대상에서도 404입니다.
-삭제된 이메일도 UNIQUE 제약을 유지하므로 재가입은 409입니다. 복구 API는 제공하지 않습니다.
+미탈퇴 행의 이메일에만 부분 UNIQUE 인덱스를 적용합니다. 탈퇴한 이메일로는 새 userId의 MEMBER·CREATED 계정으로 재가입하고 이메일 인증을 다시 진행합니다. 이전 탈퇴 기록·사유는 보존하며 기존 권한과 인증 정보는 복원하지 않습니다. 복구 API는 제공하지 않습니다.
 세션은 임시 자격 증명 기록이므로 로그아웃·회원 삭제 시 물리 삭제합니다.
 사용자 도메인 행의 soft delete와 세션의 자격 증명 폐기 정책은 구분합니다.
 
 ## Redis 세션 관리
 
-Dashboard와 공통 Bearer 인증은 DB 회원 조회 후 최초 요청의 userId·sessionHash를 Redis에서 재검증합니다. 그 사이 폐기·교체된 세션은 401, Redis 검사 장애는 503이며 새 로그인 세션을 삭제하지 않습니다. Dashboard 권한 확인용 회원 조회는 한 번입니다.
+Dashboard와 공통 Bearer 인증은 DB 회원 조회 후 최초 요청의 userId·sessionHash를 Redis에서 재검증합니다. 그 사이 폐기·교체된 세션은 401, Redis 검사 장애는 503이며 새 로그인 세션을 삭제하지 않습니다. Dashboard 인증 확인용 회원 조회는 한 번입니다.
 
 `test/dashboard-session.e2e-spec.ts`의 기본값은 PGlite와 세션 대역입니다. URL만 있거나 `PR15_USE_REAL_DATABASE=false`이면 외부 PostgreSQL에 접속하지 않습니다. 실제 DB는 `PR15_USE_REAL_DATABASE=true`와 `PR15_TEST_DATABASE_URL`을 함께 지정한 경우에만 허용합니다. 기존 `DB_CONNECTION_STRING`은 사용하거나 대체 연결하지 않습니다.
 

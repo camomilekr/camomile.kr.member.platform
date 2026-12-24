@@ -36,7 +36,7 @@ export class AuthController {
     tag: 'auth',
     summary: '회원가입',
     description:
-      '일반 회원으로 가입하고 이메일로 인증번호를 보냅니다. 아직 로그인된 상태는 아닙니다. 응답의 verificationId와 메일로 받은 번호를 이메일 인증 API에 보내 주세요. 탈퇴한 계정의 이메일도 다시 가입할 수 없습니다. 메일 발송에 실패했다면 로그인 API로 인증을 다시 진행할 수 있습니다.',
+      '일반 회원으로 가입하고 이메일로 인증번호를 보냅니다. 아직 로그인된 상태는 아닙니다. 응답의 verificationId와 메일로 받은 번호를 이메일 인증 API에 보내 주세요. 미탈퇴 계정의 이메일은 중복 가입할 수 없습니다. 탈퇴한 이메일로 재가입하면 새 MEMBER·CREATED 계정을 생성하며 이전 권한과 인증을 복원하지 않습니다. 메일 발송에 실패했다면 로그인 API로 인증을 다시 진행할 수 있습니다.',
     data: 'VerificationRequired',
     body: 'Register',
     errors: ['CONFLICT', 'VERIFICATION_EXPIRED'],

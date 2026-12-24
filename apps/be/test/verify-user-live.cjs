@@ -445,14 +445,7 @@ async function main() {
         return result;
       });
       await test('dashboard / ' + path + ' / MEMBER', () =>
-        expectHttp(
-          url,
-          undefined,
-          403,
-          messages.unauthorized,
-          bearer(a),
-          'GET',
-        ),
+        expectHttp(url, undefined, 200, undefined, bearer(a), 'GET'),
       );
       await test('dashboard / ' + path + ' / anonymous', () =>
         expectHttp(
@@ -1393,10 +1386,32 @@ async function main() {
       assert.equal(a.deletedAt, null);
       assert.ok(Date.parse(a.updatedAt) > Date.parse(first.updatedAt));
     });
+    for (const body of [
+      undefined,
+      {},
+      { reason: '' },
+      { reason: '   ' },
+      { reason: 'a'.repeat(1001) },
+      { reason: '정상 사유', unexpected: true },
+    ]) {
+      await test('delete / 400 / invalid or missing reason', async () => {
+        await expectHttp(
+          `/api/users/${a.userId}`,
+          body,
+          400,
+          messages.bad,
+          bearer(a),
+          'DELETE',
+        );
+        const row = await snapshot(a.userId);
+        assert.equal(row.withdrawal_reason, null);
+        assert.equal(row.deleted_at, null);
+      });
+    }
     await test('delete / 400 / invalid userId', () =>
       expectHttp(
         '/api/users/invalid',
-        undefined,
+        { reason: '직접 입력한 탈퇴 사유' },
         400,
         messages.bad,
         bearer(a),
@@ -1405,7 +1420,7 @@ async function main() {
     await test('delete / 401 / missing authorization', () =>
       expectHttp(
         `/api/users/${a.userId}`,
-        undefined,
+        { reason: '직접 입력한 탈퇴 사유' },
         401,
         messages.unauthorized,
         undefined,
@@ -1414,7 +1429,7 @@ async function main() {
     await test('delete / 403 / MEMBER deleting another user', () =>
       expectHttp(
         `/api/users/${b.userId}`,
-        undefined,
+        { reason: '직접 입력한 탈퇴 사유' },
         403,
         messages.unauthorized,
         bearer(a),
@@ -1423,7 +1438,7 @@ async function main() {
     await test('delete / 200 / ADMIN deletes another user and preserves the row', async () => {
       const r = await expectHttp(
         `/api/users/${admin.userId}`,
-        undefined,
+        { reason: '직접 입력한 탈퇴 사유' },
         200,
         undefined,
         bearer(b),
@@ -1431,12 +1446,16 @@ async function main() {
       );
       assert.deepEqual(r.body.data, {});
       assert.ok((await snapshot(admin.userId)).deleted_at);
+      assert.equal(
+        (await snapshot(admin.userId)).withdrawal_reason,
+        '직접 입력한 탈퇴 사유',
+      );
       return r;
     });
     await test('delete / 404 / ADMIN target already deleted', () =>
       expectHttp(
         `/api/users/${admin.userId}`,
-        undefined,
+        { reason: '직접 입력한 탈퇴 사유' },
         404,
         messages.missing,
         bearer(b),
@@ -1445,7 +1464,7 @@ async function main() {
     await test('delete / 200 / MEMBER self delete revokes session', async () => {
       const r = await expectHttp(
         `/api/users/${a.userId}`,
-        undefined,
+        { reason: '직접 입력한 탈퇴 사유' },
         200,
         undefined,
         bearer(a),
@@ -1454,6 +1473,7 @@ async function main() {
       assert.deepEqual(r.body.data, {});
       const row = await snapshot(a.userId);
       assert.ok(row.deleted_at);
+      assert.equal(row.withdrawal_reason, '직접 입력한 탈퇴 사유');
       assert.equal(await redis.read(a.userId), null);
       return r;
     });
@@ -1468,14 +1488,21 @@ async function main() {
         401,
         messages.login401,
       ));
-    await test('register / 409 / deleted email remains reserved', () =>
-      register(aBody, 409, messages.conflict));
+    await test('register / 200 / reuses deleted email as a new identity', async () => {
+      const oldRow = await snapshot(a.userId);
+      const response = await signupAndActivate(aBody);
+      assert.notEqual(response.body.data.userId, a.userId);
+      assert.equal(response.body.data.role, 'MEMBER');
+      assert.equal(response.body.data.status, 'ACTIVE');
+      assert.deepEqual(await snapshot(a.userId), oldRow);
+      assert.equal((await me(a, 401)).body.error.code, 'UNAUTHORIZED');
+    });
     await test('update / 401 / deleted actor token rejected', () =>
       update(a, { name: '거부' }, 401, messages.unauthorized));
     await test('delete / 401 / deleted actor token rejected', () =>
       expectHttp(
         `/api/users/${a.userId}`,
-        undefined,
+        { reason: '직접 입력한 탈퇴 사유' },
         401,
         messages.unauthorized,
         bearer(a),

@@ -1,5 +1,5 @@
 import { BaseEntity } from '../common/entities/base.entity';
-import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 export enum UserRole {
   ADMIN = 'ADMIN',
@@ -12,6 +12,10 @@ export enum UserStatus {
   PAUSED = 'PAUSED',
 }
 @Entity('users')
+@Index('users_live_login_id_unique', ['loginId'], {
+  unique: true,
+  where: 'deleted_at IS NULL',
+})
 export class User extends BaseEntity {
   @PrimaryGeneratedColumn('identity', {
     name: 'user_id',
@@ -19,7 +23,7 @@ export class User extends BaseEntity {
     generatedIdentity: 'BY DEFAULT',
   })
   userId!: number;
-  @Column({ name: 'login_id', type: 'varchar', length: 500, unique: true })
+  @Column({ name: 'login_id', type: 'varchar', length: 500 })
   loginId!: string;
   @Column({ type: 'varchar', length: 500 }) password!: string;
   @Column({ type: 'varchar', length: 200 }) name!: string;
@@ -37,4 +41,11 @@ export class User extends BaseEntity {
   passwordChangedAt!: Date | null;
   @Column({ name: 'last_login_at', type: 'timestamptz', nullable: true })
   lastLoginAt!: Date | null;
+  @Column({
+    name: 'withdrawal_reason',
+    type: 'text',
+    nullable: true,
+    select: false,
+  })
+  withdrawalReason!: string | null;
 }

@@ -352,6 +352,7 @@ describe('Password recovery', () => {
     await login('wrong').expect(401);
     await request(app.getHttpServer())
       .delete('/api/users/1')
+      .send({ reason: '탈퇴 후 인증 권한 폐기 검증' })
       .auth(bearer, { type: 'bearer' })
       .expect(200);
     expect(await failureCount()).toBeUndefined();
@@ -496,6 +497,7 @@ describe('Password recovery', () => {
       if (mode === 'delete')
         await request(app.getHttpServer())
           .delete('/api/users/1')
+          .send({ reason: '탈퇴 후 인증 권한 폐기 검증' })
           .auth(bearer, { type: 'bearer' })
           .expect(200);
       else if (mode === 'pause') {

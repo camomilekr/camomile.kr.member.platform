@@ -1,13 +1,12 @@
 import {
   CanActivate,
   ExecutionContext,
-  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { IdentityService } from '../auth/identity.service';
-import { UserRole, UserStatus } from '../user/user.entity';
+import { UserStatus } from '../user/user.entity';
 import { DashboardRepository } from './dashboard.repository';
 
 @Injectable()
@@ -26,8 +25,6 @@ export class DashboardGuard implements CanActivate {
     if (actor?.status !== UserStatus.ACTIVE)
       throw new UnauthorizedException('권한이 없습니다.');
     await this.identity.revalidate(session);
-    if (actor.role !== UserRole.ADMIN)
-      throw new ForbiddenException('권한이 없습니다.');
     http.getResponse<Response>().setHeader('Cache-Control', 'no-store');
     return true;
   }

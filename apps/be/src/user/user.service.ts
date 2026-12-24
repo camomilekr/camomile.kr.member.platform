@@ -124,7 +124,7 @@ export class UserService {
     return result.profile;
   }
 
-  async remove(rawUserId: string, authorization?: string) {
+  async remove(rawUserId: string, reason: string, authorization?: string) {
     const userId = parseUserId(rawUserId);
     const { previous, loginId } = await this.users.transaction(
       async (manager) => {
@@ -134,6 +134,7 @@ export class UserService {
           authorization,
         );
         const session = await this.sessions.current(user.userId);
+        await manager.update(User, { userId }, { withdrawalReason: reason });
         await manager.softDelete(User, { userId });
         return { previous: session, loginId: user.loginId };
       },

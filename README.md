@@ -184,6 +184,7 @@ shadcn/ui의 `radix-nova` 테마를 사용하며 54종의 공통 UI를 제공합
 `/users`는 이메일·이름·전화번호를 `keyword`로 검색하고 10명씩 표시합니다. MEMBER는 ACTIVE만, ADMIN은 모든 상태를 조회합니다.
 행을 선택하면 `/users/:userId`에서 공개 프로필을 확인할 수 있습니다. 목록 수정은 ADMIN만 가능하며 상세에서는 MEMBER도 본인 이름·전화번호를 변경할 수 있습니다. 권한 변경은 ADMIN 전용입니다.
 본인 상세의 **비밀번호 변경**에서 `/users/me/password`로 이동합니다. ADMIN도 본인의 이메일 인증을 마친 후 자기 비밀번호만 변경할 수 있습니다. 회원 수정 API에 `password`를 포함하면 400입니다.
+내 계정과 본인 상세의 **회원탈퇴**에서 `/users/me/withdraw`로 이동합니다. 직접 입력한 필수 탈퇴 사유(앞뒤 공백 제거 후 1~1,000자), 안내사항 동의와 `회원탈퇴` 문구 입력 후 본인의 `DELETE /api/users/:userId`를 호출합니다. 성공하면 FE 인증·조회 캐시를 정리하고 로그인 화면으로 이동합니다. 네트워크·서버 오류에는 탈퇴가 반영됐을 가능성을 안내하고 자동 재시도하지 않습니다. 탈퇴 사유 저장에는 `AddWithdrawalReason1798070400000` 마이그레이션 적용과 새 Backend 실행이 먼저 필요합니다. 비밀번호 재확인은 아직 지원하지 않습니다.
 Zustand는 설치되어 있으며 공유할 클라이언트 상태가 생길 때 스토어를 추가합니다.
 
 Electron은 기존 FE를 Renderer로 사용하고 별도 React 프로젝트를 두지 않습니다.
@@ -191,9 +192,11 @@ Electron은 기존 FE를 Renderer로 사용하고 별도 React 프로젝트를 �
 외부 창 열기와 다른 주소로의 탐색은 차단했습니다.
 현재 Electron은 개발 서버 전용이며 정적 FE 로딩, 배포 빌드, 패키징 및 설치 프로그램은 구성하지 않았습니다.
 
-ACTIVE ADMIN은 [Dashboard API 5개](apps/be/docs/frontend-integration.md#관리자-dashboard)로 회원 요약·상태 분포·가입 추이·최근 가입·최근 로그인을 각각 조회할 수 있습니다. 날짜는 서울 기준이며 탈퇴 회원은 제외합니다.
+ACTIVE MEMBER와 ADMIN은 [Dashboard API 5개](apps/be/docs/frontend-integration.md#회원-dashboard)로 회원 요약·상태 분포·가입 추이·최근 가입·최근 로그인을 각각 조회할 수 있습니다. 날짜는 서울 기준이며 탈퇴 회원은 제외합니다.
+FE의 `/dashboard`에서 ACTIVE MEMBER와 ADMIN 모두 대시보드를 이용할 수 있습니다. 로그인 후 회원 화면과 내 계정 화면의 **대시보드** 메뉴로 이동할 수 있으며, 메뉴는 MEMBER와 ADMIN 모두에게 표시합니다. 홈(`/`)은 ADMIN이면 대시보드, MEMBER이면 사용자 목록으로 이동합니다. 회원 요약은 권한별 도넛과 수치, 상태 분포는 가로 막대, 가입 추이는 영역 차트로 표시합니다. 최근 가입·로그인은 조회된 5·10·20명의 날짜별 막대와 회원 상세 링크를 함께 제공합니다. 이 두 차트는 조회된 목록의 분포이며 전체 기간 통계나 현재 접속 수가 아닙니다.
+가입 추이는 오늘 포함 7·14·30·90일을 선택하고 날짜별 수치도 펼쳐볼 수 있습니다. 각 영역은 독립적인 로딩·빈 결과·오류·새로고침을 제공하며, 서울 시간 기준으로 표시합니다. 모바일은 한 열, 태블릿·데스크톱은 두 열로 배치됩니다. 로그인하지 않았거나 비활성 상태인 계정은 통계를 조회할 수 없습니다.
 Dashboard는 회원 조회 후 최초 요청의 Redis 세션을 다시 확인합니다. 조회 중 폐기·교체된 인증은 401이며 새 세션은 보존합니다.
-BE를 `DEMO_MODE_ENABLED=true`로 시작하면 ADMIN이 Dashboard 요청별로 [오류와 지연을 시뮬레이션](apps/be/docs/frontend-integration.md#dashboard-오류와-지연-시뮬레이션)할 수 있습니다. 기본값은 `false`입니다.
+BE를 `DEMO_MODE_ENABLED=true`로 시작하면 MEMBER와 ADMIN이 Dashboard 요청별로 [오류와 지연을 시뮬레이션](apps/be/docs/frontend-integration.md#dashboard-오류와-지연-시뮬레이션)할 수 있습니다. 기본값은 `false`입니다.
 
 BE에 `/api/auth` 인증·세션 조회와 `/api/users` 목록·단건 조회·수정·soft delete API, 엔티티, Repository 및 마이그레이션을 구현했습니다.
 TypeORM으로 Supabase PostgreSQL에 연결하며 스키마 자동 동기화는 비활성화했습니다.
@@ -204,6 +207,7 @@ TypeORM으로 Supabase PostgreSQL에 연결하며 스키마 자동 동기화는 
 기존 암호문으로는 로그인할 수 없습니다. [개발 데이터 초기화 안내](apps/be/README.md#개발용-회원과-세션-초기화)를 확인하세요.
 가입과 미인증 로그인은 200 EMAIL_VERIFICATION_REQUIRED를 반환합니다. 이메일의 6자리 번호를 1시간 안에 `POST /api/auth/activate`로 제출하면 ACTIVE가 되고 로그인됩니다. `POST /api/verification/resend`는 60초 후부터 가능합니다.
 비밀번호 찾기는 `/api/auth/password` 아래에서 `forgot` → `verify` → `reset` 순서로 POST합니다. 인증번호 확인 후 10분 안에 일회용 권한으로 재설정하세요. 기존 세션이 폐기되며 새 비밀번호로 다시 로그인해야 합니다. CREATED 회원은 이메일 활성화가 계속 필요합니다.
+탈퇴한 이메일로 재가입할 수 있습니다. 새 MEMBER·CREATED 계정으로 이메일 인증을 다시 진행하며 기존 탈퇴 기록과 사유를 보존합니다. 미탈퇴 계정의 이메일 중복은 계속 409입니다.
 MEMBER는 ACTIVE 회원만, ADMIN은 CREATED·ACTIVE·PAUSED 회원을 조회합니다. 탈퇴 회원은 항상 제외됩니다.
 실행 전 JWT_SECRET·SESSION_SECRET·VERIFICATION_SECRET을 각각 설정하고 이메일 수신 테스트에는 Brevo 설정이 필요합니다. production에서는 메일 설정이 필수입니다.
 5차 마이그레이션은 기존 회원도 CREATED로 설정합니다. 이메일 전체를 trim 후 소문자로 변환하며 탈퇴 계정을 포함한 중복이 있으면 중단합니다. [사용자 API 안내](apps/be/README.md#인증-및-사용자-api)를 참고하세요.

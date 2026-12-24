@@ -29,7 +29,7 @@ pnpm 워크스페이스입니다. 루트 `package.json` 기준 Node.js `>=24.14.
 | `apps/be/src/` 하위 경로        | 책임                                                                                             |
 | ------------------------------- | ------------------------------------------------------------------------------------------------ |
 | `auth/`                         | `/api/auth`의 가입·활성화·로그인·me·refresh·logout·비밀번호 찾기, CSRF 검사, JWT와 비밀번호 처리 |
-| `dashboard/`                    | ACTIVE ADMIN 전용 `/api/dashboard` 조회 5개, 서울 기준 집계와 최근 회원 목록                     |
+| `dashboard/`                    | ACTIVE MEMBER·ADMIN용 `/api/dashboard` 조회 5개, 서울 기준 집계와 최근 회원 목록                 |
 | `user/`                         | `/api/users`의 목록·단건 조회·수정·탈퇴, User 엔티티와 공개 프로필 변환                          |
 | `ops/`                          | 운영자 전용 ApiKey Guard와 관리자 생성·승급                                                      |
 | `session/`                      | 서명 쿠키, 사용자당 단일 세션, Redis 연결·원자 연산, IP 요청 제한과 회원별 로그인 잠금           |
@@ -58,10 +58,10 @@ pnpm 워크스페이스입니다. 루트 `package.json` 기준 Node.js `>=24.14.
 | `PAUSED`  | 403 `ACCOUNT_PAUSED`, 기존 인증과 갱신도 거부                             | ADMIN                 | 불가, 상태 비공개           |
 
 - 이메일 `loginId`는 `normalizeLoginId`로 앞뒤 공백을 제거하고 전체를 소문자로 바꿉니다. 저장·중복 확인·조회·인증·메일·요청 제한에 같은 값을 사용합니다. 점과 `+alias`는 유지합니다.
-- 공개 가입은 MEMBER·CREATED 전용이며 `status` 입력을 거부합니다. 상태 컬럼을 추가한 마이그레이션은 기존 회원도 CREATED로 설정합니다. 중복 가입은 미인증·탈퇴 계정도 409입니다. 비밀번호를 덮어쓰거나 가입 API에서 재발송하지 않습니다.
+- 공개 가입은 MEMBER·CREATED 전용이며 `status` 입력을 거부합니다. 상태 컬럼을 추가한 마이그레이션은 기존 회원도 CREATED로 설정합니다. 미탈퇴 계정의 중복 가입은 미인증·정지 상태도 409입니다. 탈퇴한 이메일로는 신규 MEMBER·CREATED 계정으로 재가입할 수 있습니다. 비밀번호를 덮어쓰거나 가입 API에서 재발송하지 않습니다.
 - 가입은 CREATED 로그인과 같은 응답을 반환합니다. 미인증 로그인은 유효한 인증 요청을 재사용합니다. 가입 자격 증명에 연결된 이메일 인증에 성공하면 요청을 소비하고 CREATED → ACTIVE 전환을 먼저 커밋합니다. 이후 자동 로그인 시도에는 일반 로그인과 같은 잠금 기준을 적용합니다.
 - 인증된 ACTIVE 회원만 회원 API를 이용합니다. 목록·total·페이지네이션·단건에 같은 조회 범위를 적용합니다. 탈퇴 회원은 항상 제외하고 숨긴 단건은 404로 응답합니다.
-- Dashboard는 영역별로 독립 조회합니다. 탈퇴 회원은 제외하고 두 역할과 세 상태를 포함합니다. 날짜는 Asia/Seoul, 개인 시각은 UTC로 반환합니다. 최근 로그인은 회원별 마지막 시각만 사용합니다.
+- Dashboard는 ACTIVE MEMBER와 ADMIN이 모두 접근하며 영역별로 독립 조회합니다. 탈퇴 회원은 제외하고 두 역할과 세 상태를 포함합니다. 날짜는 Asia/Seoul, 개인 시각은 UTC로 반환합니다. 최근 로그인은 회원별 마지막 시각만 사용합니다.
 - 수정·탈퇴는 MEMBER 본인 또는 ADMIN에게만 허용합니다. role·status 수정은 ADMIN 전용입니다. 관리자 상태 변경은 ACTIVE ↔ PAUSED로 제한하고 본인 정지는 금지합니다.
 - 목록 항목·단건·수정·me는 `presentUserProfile`의 `userId`, `loginId`, `name`, `phone`, `role`, `status`, `createdAt`, `updatedAt`, `deletedAt`만 공개합니다. ADMIN이 타인을 수정할 때도 동일합니다.
 - 성공은 `{ status: 200, data, error: null }`, 실패는 `{ status, data: null, error: { code, message } }`입니다. 로그인 결과는 평면 구조로 유지합니다. 최상위 `status`는 HTTP 상태, `data.status`는 회원 상태, `data.result`는 화면 분기 기준입니다.
@@ -81,7 +81,7 @@ pnpm 워크스페이스입니다. 루트 `package.json` 기준 Node.js `>=24.14.
 - 새 TypeORM 엔티티는 [BaseEntity](apps/be/src/common/entities/base.entity.ts)를 상속합니다. `createdAt`·`updatedAt`·`deletedAt`은 각각 `created_at`·`updated_at`·`deleted_at`에 매핑하며 모두 `timestamp with time zone`입니다.
 - 생성·수정 시각은 NOT NULL이며 생성 시 자동 기록합니다. TypeORM 저장·수정·soft delete 시 수정 시각을 갱신합니다. 직접 SQL로 수정할 때는 `updated_at = CURRENT_TIMESTAMP`를 명시합니다.
 - `deletedAt`의 기본값은 NULL입니다. 도메인 삭제는 `softDelete` 또는 `softRemove`를 사용합니다. 일반 조회·인증·권한 확인은 삭제 행을 제외합니다. `withDeleted: true`는 중복 확인·관리·감사 등 목적이 명확한 경우에만 사용합니다.
-- `loginId`는 기존 varchar와 UNIQUE 제약을 유지합니다. 정규화 충돌 검사는 탈퇴 행도 포함하며 임의 병합·삭제하지 않습니다. 탈퇴 후에도 주소를 예약하며 재가입·복구 정책을 임의 변경하지 않습니다.
+- `loginId`는 varchar를 유지하고 `deleted_at IS NULL`인 미탈퇴 행에만 부분 UNIQUE 인덱스를 적용합니다. 탈퇴한 이메일로 재가입하면 새 userId의 MEMBER·CREATED 계정을 생성하며 이메일 인증이 필요합니다. 기존 탈퇴 행·사유를 보존하고 이전 권한·세션·재설정 권한을 복원하거나 임의 병합·삭제하지 않습니다.
 - 자동 동기화는 비활성으로 유지합니다. 기존 마이그레이션 수정 없이 신규 파일에 up/down을 구현합니다. 새 엔티티의 공통 세 컬럼, 시각 갱신과 삭제 후 조회 제외를 검증합니다.
 - 비밀번호는 HTTPS JSON 본문으로 원문을 받습니다. 가입·변경·재설정은 유니코드 코드 포인트 15~128자입니다. 공백·대소문자·유니코드를 보존합니다.
 - 비동기 `argon2`의 Argon2id hash·verify와 자동 Salt를 사용합니다. memoryCost 19456 KiB, timeCost 2, parallelism 1, hashLength 32로 생성한 PHC 문자열만 `users.password`에 저장합니다. 이전 형식은 지원하지 않습니다.

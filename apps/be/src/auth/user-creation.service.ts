@@ -13,7 +13,7 @@ export class UserCreationService {
   ) {}
 
   async create(body: RegisterDto, status: UserStatus) {
-    if (await this.users.existsIncludingDeleted(body.loginId))
+    if (await this.users.existsByLoginId(body.loginId))
       throw new ConflictException('이미 존재하는 회원입니다.');
     const password = await this.crypto.hash(body.password);
     try {

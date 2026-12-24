@@ -1,3 +1,5 @@
+import { AddWithdrawalReason1798070400000 } from '../../src/database/migrations/1798070400000-AddWithdrawalReason';
+import { AllowEmailReuseAfterWithdrawal1798156800000 } from '../../src/database/migrations/1798156800000-AllowEmailReuseAfterWithdrawal';
 import { AddUserStatus1797494400000 } from '../../src/database/migrations/1797494400000-AddUserStatus';
 import { LinkRedisSessions1797330000000 } from '../../src/database/migrations/1797330000000-LinkRedisSessions';
 import { AddSessionIdentifier1797321600000 } from '../../src/database/migrations/1797321600000-AddSessionIdentifier';
@@ -16,6 +18,8 @@ export const testMigrations = [
   LinkRedisSessions1797330000000,
   RedisAuth1797408000000,
   AddUserStatus1797494400000,
+  AddWithdrawalReason1798070400000,
+  AllowEmailReuseAfterWithdrawal1798156800000,
 ];
 
 // pg 연결 부분만 테스트 DB에 맞춥니다. 실제 마이그레이션과 Repository SQL을 실행하며

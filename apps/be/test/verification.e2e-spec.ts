@@ -419,6 +419,8 @@ describe('Email activation', () => {
 
   it('aborts migration on a deleted duplicate and normalizes existing rows after resolution', async () => {
     await db.undoLastMigration();
+    await db.undoLastMigration();
+    await db.undoLastMigration();
     const insert =
       "INSERT INTO users(login_id,password,name,phone,role,deleted_at) VALUES($1,'test','test','1','MEMBER',$2)";
     await db.query(insert, [' Original@Example.org ', null]);

@@ -187,7 +187,9 @@ describe('Separated auth/users APIs and refresh sessions', () => {
         };
         await denied(401, 'UNAUTHORIZED');
         await denied(401, 'UNAUTHORIZED', 'invalid');
-        await denied(403, 'FORBIDDEN', accessToken);
+        await get(path, accessToken)
+          .expect(200)
+          .expect('Cache-Control', 'no-store');
         await db.manager.update(User, userId, { role: UserRole.ADMIN });
         const jwt = app.get(JwtService);
         const expired = jwt.sign(
@@ -212,7 +214,9 @@ describe('Separated auth/users APIs and refresh sessions', () => {
           read.mockRestore();
         }
         await db.manager.update(User, userId, { role: UserRole.MEMBER });
-        await denied(403, 'FORBIDDEN', accessToken);
+        await get(path, accessToken).expect(200);
+        await db.manager.update(User, userId, { status: UserStatus.CREATED });
+        await denied(401, 'UNAUTHORIZED', accessToken);
         await db.manager.update(User, userId, {
           role: UserRole.ADMIN,
           status: UserStatus.PAUSED,
@@ -568,6 +572,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       });
     await request(app.getHttpServer())
       .delete(`/api/users/${second.userId}`)
+      .send({ reason: '탈퇴 권한 검증' })
       .set('Authorization', `Bearer ${first.accessToken}`)
       .expect(403)
       .expect({
@@ -892,7 +897,7 @@ describe('Separated auth/users APIs and refresh sessions', () => {
         .expect(200);
     });
 
-    it('rejects invalid ids, bodies, inactive and deleted targets and reserves deleted addresses', async () => {
+    it('rejects invalid promotion targets and creates a fresh admin for a withdrawn email', async () => {
       await promote(0).expect(400);
       await promote(1).send({ role: 'ADMIN' }).expect(400);
       await promote(1).expect(404);
@@ -907,7 +912,13 @@ describe('Separated auth/users APIs and refresh sessions', () => {
       }
       await db.manager.softDelete(User, { userId });
       await promote(userId).expect(404);
-      await create({ ...admin, loginId: body.loginId }).expect(409);
+      const replacement = await create({
+        ...admin,
+        loginId: body.loginId,
+      }).expect(200);
+      expect(replacement.body.data.userId).not.toBe(userId);
+      expect(replacement.body.data.role).toBe('ADMIN');
+      expect(await db.manager.count(User, { withDeleted: true })).toBe(2);
     });
 
     it('rolls back a failed revocation and safely retries without touching other sessions', async () => {

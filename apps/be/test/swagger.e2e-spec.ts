@@ -130,6 +130,15 @@ describe('Swagger (e2e)', () => {
       ).toHaveProperty('PASSWORD_LOCKED');
       expect(login.responses[429].headers).toHaveProperty('Retry-After');
       expect(schemas.UserProfile.properties).not.toHaveProperty('password');
+      expect(schemas.UserProfile.properties).not.toHaveProperty(
+        'withdrawalReason',
+      );
+      expect(schemas.WithdrawUser.required).toEqual(['reason']);
+      expect(
+        paths['/api/users/{userId}'].delete.requestBody.content[
+          'application/json'
+        ].schema.$ref,
+      ).toBe('#/components/schemas/WithdrawUser');
       expect(
         paths['/health/ready'].get.responses[503].content['application/json']
           .schema.required,

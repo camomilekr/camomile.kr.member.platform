@@ -15,7 +15,7 @@ export function configureSwagger(app: INestApplication) {
   const builder = new DocumentBuilder()
     .setTitle('Camomile Member Platform API')
     .setDescription(
-      '회원가입, 로그인, 회원 관리, 관리자 통계를 시험해 볼 수 있는 문서입니다. 먼저 로그인 API를 호출한 뒤 응답의 data.accessToken을 상단 Authorize에 입력해 주세요. 이메일 인증이 필요하다는 응답이 나오면 인증을 먼저 완료해야 합니다. 로그인 쿠키는 브라우저가 자동으로 저장하고 갱신·로그아웃 요청에 보냅니다.',
+      '회원가입, 로그인, 회원 관리, 회원 통계를 시험해 볼 수 있는 문서입니다. 먼저 로그인 API를 호출한 뒤 응답의 data.accessToken을 상단 Authorize에 입력해 주세요. 이메일 인증이 필요하다는 응답이 나오면 인증을 먼저 완료해야 합니다. 로그인 쿠키는 브라우저가 자동으로 저장하고 갱신·로그아웃 요청에 보냅니다.',
     )
     .setVersion('1.0.0')
     .addBearerAuth({

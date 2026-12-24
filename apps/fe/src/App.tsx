@@ -3,17 +3,18 @@ import {
   QueryClientProvider,
   useQueryClient,
 } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   BrowserRouter,
   Link,
   Navigate,
+  NavLink,
   Route,
   Routes,
   useLocation,
   useNavigate,
 } from 'react-router';
-import { LogOut, Flower2 } from 'lucide-react';
+import { LayoutDashboard, LogOut, Flower2, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { refresh } from '@/api/auth/api';
 import { useLogoutMutation, useMeQuery } from '@/api/auth/query';
@@ -23,10 +24,17 @@ import '@/pages/users/users.css';
 import { CamoToaster } from '@/components/camo/sonner';
 import { UserList } from '@/pages/users/UserList';
 import { ChangePassword } from '@/pages/users/ChangePassword';
+import { Withdraw } from '@/pages/users/Withdraw';
 import { UserDetail } from '@/pages/users/UserDetail';
 import { RequestError } from '@/pages/users/RequestError';
 import { ApiError } from '@/types/error';
 import type { Token } from '@/types/auth';
+
+const Dashboard = lazy(() =>
+  import('@/pages/dashboard/Dashboard').then((module) => ({
+    default: module.Dashboard,
+  })),
+);
 
 export default function App() {
   const [queryClient] = useState(() => new QueryClient());
@@ -47,7 +55,9 @@ function Session() {
   const location = useLocation();
   const navigate = useNavigate();
   const [destination, setDestination] = useState(() =>
-    location.pathname === '/users' || location.pathname.startsWith('/users/')
+    location.pathname === '/dashboard' ||
+    location.pathname === '/users' ||
+    location.pathname.startsWith('/users/')
       ? location.pathname + location.search
       : '/users',
   );
@@ -110,7 +120,7 @@ function Session() {
       <title>사용자 관리 · 카모마일</title>
       <header className="border-b bg-white">
         <div className="mx-auto flex h-[76px] max-w-6xl items-center gap-3 px-4 sm:px-8">
-          <Link to="/users" className="brand" aria-label="카모마일 사용자 관리">
+          <Link to="/" className="brand" aria-label="카모마일 홈">
             <Flower2 size={29} strokeWidth={1.5} />
             <span>
               camomile<span className="brand-dot">.</span>
@@ -143,7 +153,38 @@ function Session() {
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-9">
+        <nav className="member-navigation" aria-label="회원 관리 메뉴">
+          <NavLink to="/dashboard">
+            <LayoutDashboard size={16} aria-hidden /> 대시보드
+          </NavLink>
+          <NavLink to="/users">
+            <Users size={16} aria-hidden /> 사용자 관리
+          </NavLink>
+        </nav>
         <Routes>
+          <Route
+            path="/"
+            element={
+              <Navigate
+                replace
+                to={me.data.role === 'ADMIN' ? '/dashboard' : '/users'}
+              />
+            }
+          />
+          <Route
+            path="/dashboard"
+            element={
+              <Suspense
+                fallback={<p role="status">대시보드를 불러오고 있습니다…</p>}
+              >
+                <Dashboard {...session} />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/users/me/withdraw"
+            element={<Withdraw {...session} />}
+          />
           <Route path="/users" element={<UserList {...session} />} />
           <Route path="/users/:userId" element={<UserDetail {...session} />} />
           <Route

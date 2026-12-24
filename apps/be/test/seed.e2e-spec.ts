@@ -128,7 +128,13 @@ describe('Seed CLI isolated PostgreSQL (PGlite)', () => {
       skipped: 500,
     });
     expect(await run('clear')).toMatchObject({ deleted: 1000, created: 0 });
-    expect(await db.manager.find(User)).toEqual(preserved);
+    expect(
+      await db.manager
+        .createQueryBuilder(User, 'user')
+        .addSelect('user.withdrawalReason')
+        .orderBy('user.userId', 'ASC')
+        .getMany(),
+    ).toEqual(preserved);
     expect(await run('clear')).toMatchObject({ deleted: 0 });
     expect(await run('seed', 20)).toMatchObject({
       created: 20,
@@ -149,7 +155,13 @@ describe('Seed CLI isolated PostgreSQL (PGlite)', () => {
     );
     expect(newSeeds.every((r) => !oldIds.includes(r.userId))).toBe(true);
     await run('clear');
-    expect(await db.manager.find(User)).toEqual(preserved);
+    expect(
+      await db.manager
+        .createQueryBuilder(User, 'user')
+        .addSelect('user.withdrawalReason')
+        .orderBy('user.userId', 'ASC')
+        .getMany(),
+    ).toEqual(preserved);
   });
 
   it('refuses unowned, soft-deleted email collisions without altering any existing account', async () => {
@@ -263,7 +275,10 @@ describe('Seed CLI isolated PostgreSQL (PGlite)', () => {
     ).toMatchObject({ created: 0, existingSeed: 3, skipped: 3 });
     const migrated = JSON.parse(await readFile(migratedPath, 'utf8'));
     expect(migrated.target).toBe(target);
-    expect(migrated.entries).toEqual(JSON.parse(before).entries);
+    expect(migrated.entries).toHaveLength(JSON.parse(before).entries.length);
+    expect(migrated.entries).toEqual(
+      expect.arrayContaining(JSON.parse(before).entries),
+    );
     expect(await readFile(legacyPath, 'utf8')).toBe(before);
     await expect(
       runSeed(db, 'clear', 3, migratedPath, target, now, legacy),

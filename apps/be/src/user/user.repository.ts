@@ -20,10 +20,9 @@ export class UserRepository {
       lock: { mode: 'pessimistic_write' },
     });
   }
-  existsIncludingDeleted(loginId: string) {
+  existsByLoginId(loginId: string) {
     return this.dataSource.manager.exists(User, {
       where: { loginId },
-      withDeleted: true,
     });
   }
   findForRecovery(loginId: string) {

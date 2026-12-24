@@ -1,5 +1,13 @@
 import type { User, UserRole, UserStatus } from './auth';
 
+export interface WithdrawUserRequest {
+  reason: string;
+}
+
+export interface WithdrawUserVariables extends WithdrawUserRequest {
+  userId: number;
+}
+
 export interface UserListQuery {
   keyword?: string;
   page?: number; // 1~21474836, 기본 1
