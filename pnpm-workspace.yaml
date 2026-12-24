@@ -8,3 +8,5 @@ allowBuilds:
   electron: true
   '@parcel/watcher': true
   '@scarf/scarf': false
+  # NSIS만 사용하므로 Squirrel.Windows의 설치 스크립트는 실행하지 않습니다.
+  electron-winstaller: false

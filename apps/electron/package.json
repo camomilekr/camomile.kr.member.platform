@@ -4,15 +4,25 @@
   "private": true,
   "main": "dist/main.js",
   "scripts": {
-    "dev": "pnpm build && wait-on --timeout 30000 http-get://127.0.0.1:5173 && electron .",
+    "dev": "pnpm build && wait-on --timeout 30000 http-get://localhost:5173 && electron .",
     "build": "tsc -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dist:win": "pnpm build && electron-builder --config electron-builder.cjs --win --x64",
+    "dist:mac": "pnpm build && electron-builder --config electron-builder.cjs --mac --arm64 --x64",
+    "dist:mac:arm64": "pnpm build && electron-builder --config electron-builder.cjs --mac --arm64",
+    "dist:mac:x64": "pnpm build && electron-builder --config electron-builder.cjs --mac --x64",
+    "test": "pnpm build && node --test test/*.test.cjs",
+    "test:credentials:live": "pnpm build && electron test/verify-credentials-live.cjs"
   },
   "devDependencies": {
-    "electron": "45.7.0",
-    "typescript": "5.9.3",
     "@types/node": "^24.0.0",
+    "electron": "45.7.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "5.9.3",
     "wait-on": "^9.0.0"
-  }
+  },
+  "description": "회원 플랫폼 데스크톱 앱",
+  "author": "camomiles",
+  "productName": "Camomile"
 }

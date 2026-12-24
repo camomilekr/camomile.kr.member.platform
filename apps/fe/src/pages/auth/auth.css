@@ -662,3 +662,23 @@
     animation: none;
   }
 }
+
+.desktop-credentials {
+  margin: 14px 0;
+  font-size: 13px;
+}
+.desktop-credentials-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.desktop-credentials-option input {
+  accent-color: #42634c;
+}
+.desktop-credentials-delete {
+  margin-top: 8px;
+  color: #42634c;
+  text-decoration: underline;
+  cursor: pointer;
+}

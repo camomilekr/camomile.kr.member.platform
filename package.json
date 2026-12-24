@@ -18,7 +18,12 @@
     "lint": "pnpm -r lint && eslint eslint.config.mjs --max-warnings 0",
     "typecheck": "pnpm -r typecheck",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "build:electron": "pnpm --filter @member-platform/electron build",
+    "dist:electron:win": "pnpm --filter @member-platform/electron dist:win",
+    "dist:electron:mac": "pnpm --filter @member-platform/electron dist:mac",
+    "dist:electron:mac:arm64": "pnpm --filter @member-platform/electron dist:mac:arm64",
+    "dist:electron:mac:x64": "pnpm --filter @member-platform/electron dist:mac:x64"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
