@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 import { ArrowLeft, KeyRound } from 'lucide-react';
 import { toast } from 'sonner';
@@ -16,16 +17,31 @@ import {
 import { CamoInput } from '@/components/camo/input';
 import type { Verification, VerifyPasswordResponse } from '@/types/auth';
 import { ApiError } from '@/types/error';
-import type { UserSession } from './Profile';
+import type { UserSession } from '@/types/session';
 
 type Step =
   | { kind: 'request' }
   | { kind: 'verify'; request: Verification }
   | { kind: 'change'; grant: VerifyPasswordResponse };
 
+type ChangePasswordValues = {
+  code: string;
+  password: string;
+  'confirm-password': string;
+};
+
 export function ChangePassword({ actor, endSession }: UserSession) {
   const [step, setStep] = useState<Step>({ kind: 'request' });
   const [message, setMessage] = useState('');
+  const {
+    register,
+    handleSubmit,
+    reset: resetForm,
+    formState: { errors },
+  } = useForm<ChangePasswordValues>({
+    defaultValues: { code: '', password: '', 'confirm-password': '' },
+    shouldUnregister: true,
+  });
   const [retryAt, setRetryAt] = useState(0);
   const forgot = useForgotPasswordMutation();
   const resend = useResendVerificationMutation();
@@ -41,6 +57,7 @@ export function ChangePassword({ actor, endSession }: UserSession) {
         error.code === 'VERIFICATION_EXPIRED' ||
         error.code === 'INVALID_RESET_TOKEN'
       ) {
+        resetForm();
         setStep({ kind: 'request' });
         return setMessage(
           '인증이 만료되었습니다. 인증번호를 다시 요청해 주세요.',
@@ -53,6 +70,7 @@ export function ChangePassword({ actor, endSession }: UserSession) {
       if (error.status < 500) return setMessage(error.message);
     }
     if (step.kind === 'change') {
+      resetForm();
       setStep({ kind: 'request' });
       return setMessage(
         '변경 결과를 확인할 수 없습니다. 새 비밀번호로 로그인해 보세요.',
@@ -62,16 +80,15 @@ export function ChangePassword({ actor, endSession }: UserSession) {
   }
 
   function sent(request: Verification) {
+    resetForm();
     setStep({ kind: 'verify', request });
     setMessage('');
     toast.success('인증번호를 요청했습니다. 이메일을 확인해 주세요.');
   }
 
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending) return;
+  function submit(values: ChangePasswordValues) {
+    if (pending || retryAt > Date.now()) return;
     setMessage('');
-    const form = new FormData(event.currentTarget);
     if (step.kind === 'request') {
       forgot.mutate(
         { loginId: actor.loginId },
@@ -81,12 +98,13 @@ export function ChangePassword({ actor, endSession }: UserSession) {
       verify.mutate(
         {
           verificationId: step.request.verificationId,
-          code: String(form.get('code')),
+          code: values.code,
         },
         {
           onSuccess: (grant) => {
             forgot.reset();
             resend.reset();
+            resetForm();
             setStep({ kind: 'change', grant });
           },
           onError: fail,
@@ -94,12 +112,7 @@ export function ChangePassword({ actor, endSession }: UserSession) {
         },
       );
     } else {
-      const newPassword = String(form.get('password'));
-      const length = Array.from(newPassword).length;
-      if (length < 15 || length > 128)
-        return setMessage('비밀번호를 15~128자로 입력해 주세요.');
-      if (newPassword !== form.get('confirm-password'))
-        return setMessage('비밀번호가 일치하지 않습니다.');
+      const newPassword = values.password;
       reset.mutate(
         { resetToken: step.grant.resetToken, newPassword },
         {
@@ -136,7 +149,11 @@ export function ChangePassword({ actor, endSession }: UserSession) {
             {message}
           </p>
         )}
-        <form onSubmit={submit} className="auth-form">
+        <form
+          noValidate
+          onSubmit={(event) => void handleSubmit(submit)(event)}
+          className="auth-form"
+        >
           <fieldset disabled={pending}>
             {step.kind === 'request' && (
               <p className="text-sm leading-6">
@@ -148,12 +165,23 @@ export function ChangePassword({ actor, endSession }: UserSession) {
                 label="이메일 인증번호"
                 id="code"
                 hint="가장 최근에 받은 인증번호를 입력해 주세요."
+                error={errors.code?.message}
               >
                 <CamoInput
                   key={step.request.resendAvailableAt}
                   className="code-input"
                   id="code"
-                  name="code"
+                  {...register('code', {
+                    required: '인증번호를 입력해 주세요.',
+                    pattern: {
+                      value: /^[0-9]{6}$/,
+                      message: '인증번호는 숫자 6자리로 입력해 주세요.',
+                    },
+                  })}
+                  aria-invalid={!!errors.code}
+                  aria-describedby={
+                    errors.code ? 'code-hint code-error' : 'code-hint'
+                  }
                   required
                   pattern="[0-9]{6}"
                   maxLength={6}
@@ -165,8 +193,33 @@ export function ChangePassword({ actor, endSession }: UserSession) {
             )}
             {step.kind === 'change' && (
               <>
-                <PasswordField fresh label="새 비밀번호" />
-                <PasswordField id="confirm-password" label="새 비밀번호 확인" />
+                <PasswordField
+                  fresh
+                  label="새 비밀번호"
+                  inputProps={register('password', {
+                    required: '새 비밀번호를 입력해 주세요.',
+                    validate: (value) => {
+                      const length = Array.from(value).length;
+                      return (
+                        (length >= 15 && length <= 128) ||
+                        '비밀번호를 15~128자로 입력해 주세요.'
+                      );
+                    },
+                    deps: ['confirm-password'],
+                  })}
+                  error={errors.password?.message}
+                />
+                <PasswordField
+                  id="confirm-password"
+                  label="새 비밀번호 확인"
+                  inputProps={register('confirm-password', {
+                    required: '새 비밀번호 확인을 입력해 주세요.',
+                    validate: (value, values) =>
+                      value === values.password ||
+                      '비밀번호가 일치하지 않습니다.',
+                  })}
+                  error={errors['confirm-password']?.message}
+                />
                 <p className="text-xs text-muted-foreground">
                   변경 후 새 비밀번호로 다시 로그인해야 합니다.
                 </p>

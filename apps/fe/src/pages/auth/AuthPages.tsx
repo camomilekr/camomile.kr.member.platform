@@ -1,11 +1,16 @@
+import { startTransition, useEffect, useRef, useState } from 'react';
+import { FormProvider, useForm } from 'react-hook-form';
 import {
-  startTransition,
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-} from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router';
+  Link,
+  Navigate,
+  Outlet,
+  useLocation,
+  useNavigate,
+  useOutletContext,
+  useSearchParams,
+} from 'react-router';
+import { useSession } from '@/hooks/useSession';
+import { getSafeRedirect, withRedirect } from '@/router/redirect';
 import {
   ArrowLeft,
   ArrowRight,
@@ -20,13 +25,16 @@ import {
 } from 'lucide-react';
 import { CamoInput } from '@/components/camo/input';
 import { Botanical } from './Botanical';
-import { DesktopCredentials } from './DesktopCredentials';
+import {
+  DesktopCredentials,
+  type DesktopCredentialsValues,
+} from './DesktopCredentials';
 import { Field, PasswordField } from './AuthFields';
 import {
   activate,
   login,
   logout,
-  register,
+  register as registerAccount,
   resendVerification,
 } from '@/api/auth/api';
 import {
@@ -100,13 +108,19 @@ const content: Record<
   },
 };
 
-export function AuthPages({
-  member,
-  setMember,
-  destination,
-}: Pick<FormProps, 'member' | 'setMember' | 'destination'>) {
+export function AuthPages() {
+  const { state, authenticate, endSession } = useSession();
+  const member = state.status === 'authenticated' ? state.member : null;
+  const setMember = (value: AuthenticatedResponse | null) => {
+    if (value) authenticate(value);
+    else endSession();
+  };
   const location = useLocation();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const redirect = getSafeRedirect(params.get('redirect'));
+  const navigateAuth = (target: string) =>
+    navigate(withRedirect(target, redirect));
   const [verification, setVerificationState] =
     useState<PendingVerification | null>(restoreVerification);
   const [reset, setReset] = useState<VerifyPasswordResponse | null>(null);
@@ -130,18 +144,20 @@ export function AuthPages({
       /* Keep working without storage. */
     }
   };
-  if (!content[path]) return <Navigate to="/login" replace />;
+  if (!content[path])
+    return <Navigate to={withRedirect('/login', redirect)} replace />;
   if (path === '/verify-email' && !verification)
-    return <Navigate to="/login" replace />;
+    return <Navigate to={withRedirect('/login', redirect)} replace />;
   if (path === '/reset-password' && !reset)
-    return <Navigate to="/forgot-password" replace />;
-  if (path === '/account' && !member) return <Navigate to="/login" replace />;
+    return <Navigate to={withRedirect('/forgot-password', redirect)} replace />;
+  if (path === '/account' && !member)
+    return <Navigate to={withRedirect('/login', redirect)} replace />;
   const move = (target: string) =>
     startTransition(() => {
       setNotice('');
       setVerification(null);
       setReset(null);
-      navigate(target);
+      navigateAuth(target);
     });
   return (
     <div className="auth-shell">
@@ -149,7 +165,7 @@ export function AuthPages({
       <aside className="auth-story">
         <Link
           className="brand"
-          to="/login"
+          to={withRedirect('/login', redirect)}
           onClick={(event) => {
             event.preventDefault();
             move('/login');
@@ -184,7 +200,7 @@ export function AuthPages({
       </aside>
       <div className="auth-main">
         <header className="auth-top">
-          <Link className="mobile-brand" to="/login">
+          <Link className="mobile-brand" to={withRedirect('/login', redirect)}>
             <Flower2 size={24} /> camomile.
           </Link>
           {member ? (
@@ -204,7 +220,10 @@ export function AuthPages({
                   : '아직 회원이 아니신가요?'}
               </span>
               <Link
-                to={path === '/signup' ? '/login' : '/signup'}
+                to={withRedirect(
+                  path === '/signup' ? '/login' : '/signup',
+                  redirect,
+                )}
                 onClick={(event) => {
                   event.preventDefault();
                   move(path === '/signup' ? '/login' : '/signup');
@@ -217,20 +236,22 @@ export function AuthPages({
           )}
         </header>
         <main className="auth-content">
-          <AuthForm
-            key={path}
-            path={path}
-            verification={verification}
-            reset={reset}
-            member={member}
-            destination={destination}
-            notice={notice}
-            setNotice={setNotice}
-            setVerification={setVerification}
-            setReset={setReset}
-            setMember={setMember}
-            move={move}
-            navigate={navigate}
+          <Outlet
+            context={
+              {
+                path,
+                verification,
+                reset,
+                member,
+                notice,
+                setNotice,
+                setVerification,
+                setReset,
+                setMember,
+                move,
+                navigate: navigateAuth,
+              } satisfies FormProps
+            }
           />
         </main>
         <footer className="auth-footer">
@@ -252,7 +273,6 @@ type FormProps = {
   verification: PendingVerification | null;
   reset: VerifyPasswordResponse | null;
   member: User | null;
-  destination: string;
   notice: string;
   setNotice: (value: string) => void;
   setVerification: (value: PendingVerification | null) => void;
@@ -261,12 +281,23 @@ type FormProps = {
   move: (path: string) => void;
   navigate: (path: string) => void;
 };
+export function AuthFormRoute() {
+  const props = useOutletContext<FormProps>();
+  return <AuthForm key={props.path} {...props} />;
+}
+
+type AuthFormValues = DesktopCredentialsValues & {
+  name: string;
+  phone: string;
+  code: string;
+  'confirm-password': string;
+};
+
 function AuthForm({
   path,
   verification,
   reset,
   member,
-  destination,
   notice,
   setNotice,
   setVerification,
@@ -275,11 +306,32 @@ function AuthForm({
   move,
   navigate,
 }: FormProps) {
+  const navigateAfterLogin = useNavigate();
+  const [params] = useSearchParams();
+  const redirect = getSafeRedirect(params.get('redirect'));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [expiredDeadline, setExpiredDeadline] = useState(0);
   const [retryAt, setRetryAt] = useState(0);
-  const [code, setCode] = useState('');
+  const form = useForm<AuthFormValues>({
+    defaultValues: {
+      name: '',
+      email: '',
+      phone: '',
+      password: '',
+      'confirm-password': '',
+      code: '',
+      'remember-credentials': false,
+      'desktop-credentials-ready': 'loading',
+    },
+    shouldUnregister: true,
+  });
+  const {
+    register,
+    handleSubmit,
+    resetField,
+    formState: { errors },
+  } = form;
   const active = useRef(true);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -294,6 +346,15 @@ function AuthForm({
   const isVerify = path === '/verify-email';
   const isReset = path === '/reset-password';
   const isForgot = path === '/forgot-password';
+  const codeField = isVerify
+    ? register('code', {
+        required: '인증번호를 입력해 주세요.',
+        pattern: {
+          value: /^[0-9]{6}$/,
+          message: '인증번호는 숫자 6자리로 입력해 주세요.',
+        },
+      })
+    : undefined;
   const deadline =
     isVerify && verification
       ? Date.parse(verification.expiresAt)
@@ -316,7 +377,7 @@ function AuthForm({
       setVerification(null);
       setReset(null);
       setNotice('');
-      navigate(destination);
+      navigateAfterLogin(redirect, { replace: true });
     });
   const run = async (action: () => Promise<void>) => {
     if (busy || retryAt > Date.now()) return;
@@ -374,54 +435,36 @@ function AuthForm({
       if (active.current) setBusy(false);
     }
   };
-  const submit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submit = (values: AuthFormValues) => {
     if (busy || expired || retryAt > Date.now()) return;
-    const form = new FormData(event.currentTarget);
-    const value = (key: string) => String(form.get(key) ?? '');
     if (
       isLogin &&
       window.desktopCredentials &&
-      value('desktop-credentials-ready') !== 'ready'
+      values['desktop-credentials-ready'] !== 'ready'
     ) {
       setError(
         '저장된 로그인 정보를 확인 중입니다. 잠시 후 다시 시도해 주세요.',
       );
       return;
     }
-    const password = value('password');
-    if (
-      (isSignup || isReset) &&
-      (Array.from(password).length < 15 || Array.from(password).length > 128)
-    ) {
-      setError('비밀번호는 15~128자로 입력해 주세요.');
-      return;
-    }
-    if ((isSignup || isReset) && password !== value('confirm-password')) {
-      setError('비밀번호가 일치하지 않습니다. 다시 확인해 주세요.');
-      return;
-    }
-    if (isLogin && Array.from(password).length > 128) {
-      setError('비밀번호는 128자 이하로 입력해 주세요.');
-      return;
-    }
+    const { password, code } = values;
     void run(async () => {
       if (isLogin || isSignup) {
         const input = {
-          loginId: value('email').trim().toLowerCase(),
+          loginId: values.email.trim().toLowerCase(),
           password,
         };
         const result = isSignup
-          ? await register({
+          ? await registerAccount({
               ...input,
-              name: value('name').trim(),
-              phone: value('phone'),
+              name: values.name.trim(),
+              phone: values.phone,
               role: 'MEMBER',
             })
           : await login(input);
         if (!active.current) return;
         if (result.result === 'AUTHENTICATED') {
-          if (isLogin && form.has('remember-credentials')) {
+          if (isLogin && values['remember-credentials']) {
             // 저장 오류가 로그인 성공을 실패로 바꾸지 않도록 분리합니다.
             await window.desktopCredentials?.save(input).catch(() => false);
           }
@@ -432,7 +475,7 @@ function AuthForm({
         }
       } else if (isForgot) {
         const result = await forgotPassword({
-          loginId: value('email').trim().toLowerCase(),
+          loginId: values.email.trim().toLowerCase(),
         });
         if (!active.current) return;
         setReset(null);
@@ -486,7 +529,7 @@ function AuthForm({
       });
       if (!active.current) return;
       setVerification({ ...result, purpose: verification.purpose });
-      setCode('');
+      resetField('code');
       setNotice(
         '인증번호를 다시 요청했습니다. 가장 최근에 받은 번호를 입력해 주세요.',
       );
@@ -495,291 +538,367 @@ function AuthForm({
   const steps =
     isForgot || isReset || (isVerify && verification?.purpose === 'password');
   return (
-    <section className="auth-form-wrap">
-      {!isLogin && !isSignup && path !== '/account' && (
-        <Link
-          className="back-link"
-          to="/login"
-          onClick={(event) => {
-            event.preventDefault();
-            move('/login');
-          }}
-        >
-          <ArrowLeft size={15} /> 로그인으로 돌아가기
-        </Link>
-      )}
-      {steps && (
-        <div className="auth-steps" aria-label="비밀번호 재설정 단계">
-          {['이메일 입력', '인증번호 확인', '비밀번호 재설정'].map(
-            (label, index) => {
-              const current = isForgot ? 0 : isVerify ? 1 : 2;
-              return (
-                <div
-                  key={label}
-                  className={index <= current ? 'step is-active' : 'step'}
-                  aria-current={index === current ? 'step' : undefined}
-                >
-                  <span>
-                    {index < current ? <Check size={12} /> : `0${index + 1}`}
-                  </span>
-                  <small>{label}</small>
-                </div>
-              );
-            },
-          )}
-        </div>
-      )}
-      {!isLogin && !isSignup && (
-        <div className="form-icon">
-          {isVerify ? (
-            <Mail size={25} />
-          ) : path === '/account' ? (
-            <CheckCircle2 size={26} />
-          ) : (
-            <KeyRound size={25} />
-          )}
-        </div>
-      )}
-      <div className="form-heading">
-        <span className="eyebrow">{info.eyebrow}</span>
-        <h2 tabIndex={-1} ref={heading}>
-          {info.title}
-        </h2>
-        <p>{info.description}</p>
-      </div>
-      {notice && (
-        <div className="form-notice" role="status">
-          <ShieldCheck size={18} />
-          <span>{notice}</span>
-        </div>
-      )}
-      {error && (
-        <div className="form-error" role="alert">
-          {error}
-        </div>
-      )}
-      {expired && (
-        <div className="form-error" role="alert">
-          인증 시간이 만료되었습니다.{' '}
-          <button
-            type="button"
-            onClick={() =>
-              move(
-                isReset || verification?.purpose === 'password'
-                  ? '/forgot-password'
-                  : '/login',
-              )
-            }
-          >
-            처음부터 다시 진행하기
-          </button>
-        </div>
-      )}
-      {path === '/account' ? (
-        <div className="account-summary">
-          <div className="member-avatar">{member?.name.slice(0, 1)}</div>
-          <h3>{member?.name}님, 반갑습니다.</h3>
-          <p>{member?.loginId}</p>
-          <Link className="signup-link mb-6" to="/users">
-            사용자 관리 <ArrowRight size={16} />
-          </Link>
-          <CooldownButton
-            key={retryAt}
-            retryAt={retryAt}
-            className="auth-submit"
-            disabled={busy}
-            onClick={() =>
-              void run(async () => {
-                await logout();
-                if (!active.current) return;
-                setMember(null);
-                move('/login');
-              })
-            }
-          >
-            {busy ? '로그아웃 중…' : '로그아웃'}
-          </CooldownButton>
+    <FormProvider {...form}>
+      <section className="auth-form-wrap">
+        {!isLogin && !isSignup && path !== '/account' && (
           <Link
-            className="mt-6 inline-block text-xs text-[#657767] underline underline-offset-4"
-            to="/users/me/withdraw"
+            className="back-link"
+            to={withRedirect('/login', redirect)}
+            onClick={(event) => {
+              event.preventDefault();
+              move('/login');
+            }}
           >
-            회원탈퇴
+            <ArrowLeft size={15} /> 로그인으로 돌아가기
           </Link>
+        )}
+        {steps && (
+          <div className="auth-steps" aria-label="비밀번호 재설정 단계">
+            {['이메일 입력', '인증번호 확인', '비밀번호 재설정'].map(
+              (label, index) => {
+                const current = isForgot ? 0 : isVerify ? 1 : 2;
+                return (
+                  <div
+                    key={label}
+                    className={index <= current ? 'step is-active' : 'step'}
+                    aria-current={index === current ? 'step' : undefined}
+                  >
+                    <span>
+                      {index < current ? <Check size={12} /> : `0${index + 1}`}
+                    </span>
+                    <small>{label}</small>
+                  </div>
+                );
+              },
+            )}
+          </div>
+        )}
+        {!isLogin && !isSignup && (
+          <div className="form-icon">
+            {isVerify ? (
+              <Mail size={25} />
+            ) : path === '/account' ? (
+              <CheckCircle2 size={26} />
+            ) : (
+              <KeyRound size={25} />
+            )}
+          </div>
+        )}
+        <div className="form-heading">
+          <span className="eyebrow">{info.eyebrow}</span>
+          <h2 tabIndex={-1} ref={heading}>
+            {info.title}
+          </h2>
+          <p>{info.description}</p>
         </div>
-      ) : (
-        <form onSubmit={submit} className="auth-form" aria-busy={busy}>
-          <fieldset disabled={busy || expired}>
-            {isSignup && (
-              <Field label="이름" id="name">
-                <CamoInput
-                  id="name"
-                  name="name"
-                  autoComplete="name"
-                  placeholder="이름을 입력해 주세요"
-                  required
-                  maxLength={200}
-                  pattern=".*\S.*"
-                />
-              </Field>
-            )}
-            {(isLogin || isSignup || isForgot) && (
-              <Field label="이메일" id="email">
-                <CamoInput
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="username"
-                  placeholder="hello@example.com"
-                  required
-                  maxLength={500}
-                />
-              </Field>
-            )}
-            {isSignup && (
-              <Field label="휴대폰 번호" id="phone">
-                <CamoInput
-                  id="phone"
-                  name="phone"
-                  type="tel"
-                  inputMode="numeric"
-                  autoComplete="tel-national"
-                  placeholder="01012345678"
-                  pattern="[0-9]{1,12}"
-                  title="하이픈 없이 숫자 1~12자리를 입력해 주세요."
-                  required
-                  maxLength={12}
-                />
-              </Field>
-            )}
-            {(isLogin || isSignup || isReset) && (
-              <PasswordField
-                fresh={!isLogin}
-                label={isReset ? '새 비밀번호' : '비밀번호'}
-              />
-            )}
-            {(isSignup || isReset) && (
-              <PasswordField id="confirm-password" label="비밀번호 확인" />
-            )}
-            {isVerify && (
-              <Field
-                label="인증번호"
-                id="code"
-                hint="가장 최근에 받은 인증번호를 입력해 주세요."
-              >
-                <CamoInput
-                  className="code-input"
-                  id="code"
-                  name="code"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  placeholder="000000"
-                  pattern="[0-9]{6}"
-                  maxLength={6}
-                  required
-                  value={code}
-                  onChange={(event) =>
-                    setCode(event.target.value.replace(/\D/g, '').slice(0, 6))
-                  }
-                  aria-describedby="code-hint"
-                />
-              </Field>
-            )}
-            {isLogin && <DesktopCredentials />}
-            {isLogin && (
-              <div className="form-options">
-                <span>
-                  <ShieldCheck size={14} /> 안전한 로그인
-                </span>
-                <Link
-                  to="/forgot-password"
-                  onClick={(event) => {
-                    event.preventDefault();
-                    move('/forgot-password');
-                  }}
-                >
-                  비밀번호를 잊으셨나요?
-                </Link>
-              </div>
-            )}
+        {notice && (
+          <div className="form-notice" role="status">
+            <ShieldCheck size={18} />
+            <span>{notice}</span>
+          </div>
+        )}
+        {error && (
+          <div className="form-error" role="alert">
+            {error}
+          </div>
+        )}
+        {expired && (
+          <div className="form-error" role="alert">
+            인증 시간이 만료되었습니다.{' '}
+            <button
+              type="button"
+              onClick={() =>
+                move(
+                  isReset || verification?.purpose === 'password'
+                    ? '/forgot-password'
+                    : '/login',
+                )
+              }
+            >
+              처음부터 다시 진행하기
+            </button>
+          </div>
+        )}
+        {path === '/account' ? (
+          <div className="account-summary">
+            <div className="member-avatar">{member?.name.slice(0, 1)}</div>
+            <h3>{member?.name}님, 반갑습니다.</h3>
+            <p>{member?.loginId}</p>
+            <Link className="signup-link mb-6" to="/users">
+              사용자 관리 <ArrowRight size={16} />
+            </Link>
             <CooldownButton
               key={retryAt}
               retryAt={retryAt}
               className="auth-submit"
-              type="submit"
-              disabled={busy || expired}
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  await logout();
+                  if (!active.current) return;
+                  setMember(null);
+                  move('/login');
+                })
+              }
             >
-              {busy ? (
-                <>
-                  <LoaderCircle className="loading-icon" size={18} /> 처리 중…
-                </>
-              ) : (
-                <>
-                  {isLogin
-                    ? '로그인'
-                    : isSignup
-                      ? '가입하고 이메일 인증하기'
-                      : isForgot
-                        ? '인증번호 받기'
-                        : isVerify
-                          ? '인증번호 확인'
-                          : '비밀번호 변경'}
-                  <ArrowRight size={17} />
-                </>
-              )}
+              {busy ? '로그아웃 중…' : '로그아웃'}
             </CooldownButton>
-          </fieldset>
-          {isVerify && verification && (
-            <VerificationCountdown
-              key={`${verification.verificationId}:${retryAt}`}
-              verification={verification}
-              retryAt={retryAt}
-              disabled={busy || expired}
-              onResend={resend}
-            />
-          )}
-        </form>
-      )}
-      {isLogin && (
-        <>
-          <div className="auth-divider">
-            <span>처음 오셨나요?</span>
+            <Link
+              className="mt-6 inline-block text-xs text-[#657767] underline underline-offset-4"
+              to="/users/me/withdraw"
+            >
+              회원탈퇴
+            </Link>
           </div>
-          <Link
-            className="signup-link"
-            to="/signup"
-            onClick={(event) => {
-              event.preventDefault();
-              move('/signup');
-            }}
+        ) : (
+          <form
+            noValidate
+            onSubmit={handleSubmit(submit)}
+            className="auth-form"
+            aria-busy={busy}
           >
-            카모마일 회원가입
-            <ArrowRight size={16} />
-          </Link>
-          <div className="welcome-note">
-            <Flower2 size={19} />
+            <fieldset disabled={busy || expired}>
+              {isSignup && (
+                <Field label="이름" id="name" error={errors.name?.message}>
+                  <CamoInput
+                    id="name"
+                    {...register('name', {
+                      validate: (value) =>
+                        !!value.trim() || '이름을 입력해 주세요.',
+                      maxLength: {
+                        value: 200,
+                        message: '이름은 200자 이하로 입력해 주세요.',
+                      },
+                    })}
+                    aria-invalid={!!errors.name}
+                    aria-describedby={errors.name ? 'name-error' : undefined}
+                    autoComplete="name"
+                    placeholder="이름을 입력해 주세요"
+                    required
+                    maxLength={200}
+                    pattern=".*\S.*"
+                  />
+                </Field>
+              )}
+              {(isLogin || isSignup || isForgot) && (
+                <Field label="이메일" id="email" error={errors.email?.message}>
+                  <CamoInput
+                    id="email"
+                    {...register('email', {
+                      required: '이메일을 입력해 주세요.',
+                      maxLength: {
+                        value: 500,
+                        message: '이메일은 500자 이하로 입력해 주세요.',
+                      },
+                      validate: (value) => {
+                        const input = document.createElement('input');
+                        input.type = 'email';
+                        input.value = value;
+                        return (
+                          input.validity.valid || '이메일 형식을 확인해 주세요.'
+                        );
+                      },
+                    })}
+                    aria-invalid={!!errors.email}
+                    aria-describedby={errors.email ? 'email-error' : undefined}
+                    type="email"
+                    autoComplete="username"
+                    placeholder="hello@example.com"
+                    required
+                    maxLength={500}
+                  />
+                </Field>
+              )}
+              {isSignup && (
+                <Field
+                  label="휴대폰 번호"
+                  id="phone"
+                  error={errors.phone?.message}
+                >
+                  <CamoInput
+                    id="phone"
+                    {...register('phone', {
+                      required: '휴대폰 번호를 입력해 주세요.',
+                      pattern: {
+                        value: /^[0-9]{1,12}$/,
+                        message: '휴대폰 번호는 숫자 1~12자리로 입력해 주세요.',
+                      },
+                    })}
+                    aria-invalid={!!errors.phone}
+                    aria-describedby={errors.phone ? 'phone-error' : undefined}
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
+                    placeholder="01012345678"
+                    pattern="[0-9]{1,12}"
+                    title="하이픈 없이 숫자 1~12자리를 입력해 주세요."
+                    required
+                    maxLength={12}
+                  />
+                </Field>
+              )}
+              {(isLogin || isSignup || isReset) && (
+                <PasswordField
+                  fresh={!isLogin}
+                  label={isReset ? '새 비밀번호' : '비밀번호'}
+                  inputProps={register('password', {
+                    required: '비밀번호를 입력해 주세요.',
+                    validate: (value) => {
+                      const length = Array.from(value).length;
+                      return (
+                        (isLogin
+                          ? length <= 128
+                          : length >= 15 && length <= 128) ||
+                        (isLogin
+                          ? '비밀번호는 128자 이하로 입력해 주세요.'
+                          : '비밀번호는 15~128자로 입력해 주세요.')
+                      );
+                    },
+                    deps: isLogin ? undefined : ['confirm-password'],
+                  })}
+                  error={errors.password?.message}
+                />
+              )}
+              {(isSignup || isReset) && (
+                <PasswordField
+                  id="confirm-password"
+                  label="비밀번호 확인"
+                  inputProps={register('confirm-password', {
+                    required: '비밀번호 확인을 입력해 주세요.',
+                    validate: (value, values) =>
+                      value === values.password ||
+                      '비밀번호가 일치하지 않습니다. 다시 확인해 주세요.',
+                  })}
+                  error={errors['confirm-password']?.message}
+                />
+              )}
+              {isVerify && (
+                <Field
+                  label="인증번호"
+                  id="code"
+                  hint="가장 최근에 받은 인증번호를 입력해 주세요."
+                  error={errors.code?.message}
+                >
+                  <CamoInput
+                    className="code-input"
+                    id="code"
+                    {...codeField}
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    placeholder="000000"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    required
+                    onChange={(event) => {
+                      event.target.value = event.target.value
+                        .replace(/\D/g, '')
+                        .slice(0, 6);
+                      void codeField?.onChange(event);
+                    }}
+                    aria-invalid={!!errors.code}
+                    aria-describedby={
+                      errors.code ? 'code-hint code-error' : 'code-hint'
+                    }
+                  />
+                </Field>
+              )}
+              {isLogin && <DesktopCredentials />}
+              {isLogin && (
+                <div className="form-options">
+                  <span>
+                    <ShieldCheck size={14} /> 안전한 로그인
+                  </span>
+                  <Link
+                    to={withRedirect('/forgot-password', redirect)}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      move('/forgot-password');
+                    }}
+                  >
+                    비밀번호를 잊으셨나요?
+                  </Link>
+                </div>
+              )}
+              <CooldownButton
+                key={retryAt}
+                retryAt={retryAt}
+                className="auth-submit"
+                type="submit"
+                disabled={busy || expired}
+              >
+                {busy ? (
+                  <>
+                    <LoaderCircle className="loading-icon" size={18} /> 처리 중…
+                  </>
+                ) : (
+                  <>
+                    {isLogin
+                      ? '로그인'
+                      : isSignup
+                        ? '가입하고 이메일 인증하기'
+                        : isForgot
+                          ? '인증번호 받기'
+                          : isVerify
+                            ? '인증번호 확인'
+                            : '비밀번호 변경'}
+                    <ArrowRight size={17} />
+                  </>
+                )}
+              </CooldownButton>
+            </fieldset>
+            {isVerify && verification && (
+              <VerificationCountdown
+                key={`${verification.verificationId}:${retryAt}`}
+                verification={verification}
+                retryAt={retryAt}
+                disabled={busy || expired}
+                onResend={resend}
+              />
+            )}
+          </form>
+        )}
+        {isLogin && (
+          <>
+            <div className="auth-divider">
+              <span>처음 오셨나요?</span>
+            </div>
+            <Link
+              className="signup-link"
+              to={withRedirect('/signup', redirect)}
+              onClick={(event) => {
+                event.preventDefault();
+                move('/signup');
+              }}
+            >
+              카모마일 회원가입
+              <ArrowRight size={16} />
+            </Link>
+            <div className="welcome-note">
+              <Flower2 size={19} />
+              <p>
+                조금 더 나다운 일상의 시작.
+                <br />
+                <strong>카모마일과 함께해요.</strong>
+              </p>
+            </div>
+          </>
+        )}
+        {isSignup && (
+          <p className="bottom-note">
+            가입 후 이메일 인증을 완료하면 이용하실 수 있습니다.
+          </p>
+        )}
+        {isForgot && (
+          <div className="help-note">
+            <Mail size={18} />
             <p>
-              조금 더 나다운 일상의 시작.
+              가입 시 사용한 이메일을 입력해 주세요.
               <br />
-              <strong>카모마일과 함께해요.</strong>
+              인증번호 확인 후 새 비밀번호를 설정할 수 있습니다.
             </p>
           </div>
-        </>
-      )}
-      {isSignup && (
-        <p className="bottom-note">
-          가입 후 이메일 인증을 완료하면 이용하실 수 있습니다.
-        </p>
-      )}
-      {isForgot && (
-        <div className="help-note">
-          <Mail size={18} />
-          <p>
-            가입 시 사용한 이메일을 입력해 주세요.
-            <br />
-            인증번호 확인 후 새 비밀번호를 설정할 수 있습니다.
-          </p>
-        </div>
-      )}
-    </section>
+        )}
+      </section>
+    </FormProvider>
   );
 }

@@ -1,11 +1,5 @@
 import type { User, UserStatus } from '@/types/auth';
 
-export interface UserSession {
-  accessToken: string;
-  actor: User;
-  endSession: () => void;
-}
-
 const statusLabels = {
   ACTIVE: ['활성', 'bg-emerald-50 text-emerald-800'],
   PAUSED: ['정지', 'bg-rose-50 text-rose-800'],

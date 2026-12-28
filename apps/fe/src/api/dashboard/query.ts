@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useSuspenseQuery } from '@tanstack/react-query';
 import {
   getDashboardSummary,
   getDashboardUserStatus,
@@ -15,8 +15,9 @@ import type {
 type DemoOptions = Omit<DashboardRequestOptions, 'signal'>;
 const queryDefaults = {
   retry: false,
-  staleTime: 0,
-  gcTime: 0,
+  // Suspense가 다시 렌더링될 때 진행 중이거나 막 완료된 요청을 재사용합니다.
+  staleTime: 1000,
+  gcTime: 1000,
   refetchOnWindowFocus: false,
 } as const;
 
@@ -43,61 +44,56 @@ export const dashboardKeys = {
   ) => ['dashboard', accessToken, 'recent-logins', { limit }, demo] as const,
 };
 
-export const useDashboardSummaryQuery = (
+export const useDashboardSummarySuspenseQuery = (
   accessToken: string,
   demo: DemoOptions = {},
 ) =>
-  useQuery({
+  useSuspenseQuery({
     ...queryDefaults,
     queryKey: dashboardKeys.summary(accessToken, demo),
     queryFn: ({ signal }) =>
       getDashboardSummary(accessToken, { ...demo, signal }),
-    enabled: Boolean(accessToken),
   });
-export const useDashboardUserStatusQuery = (
+export const useDashboardUserStatusSuspenseQuery = (
   accessToken: string,
   demo: DemoOptions = {},
 ) =>
-  useQuery({
+  useSuspenseQuery({
     ...queryDefaults,
     queryKey: dashboardKeys.userStatus(accessToken, demo),
     queryFn: ({ signal }) =>
       getDashboardUserStatus(accessToken, { ...demo, signal }),
-    enabled: Boolean(accessToken),
   });
-export const useDashboardRegistrationsQuery = (
+export const useDashboardRegistrationsSuspenseQuery = (
   accessToken: string,
   query: DashboardRegistrationQuery = {},
   demo: DemoOptions = {},
 ) =>
-  useQuery({
+  useSuspenseQuery({
     ...queryDefaults,
     queryKey: dashboardKeys.registrations(accessToken, query, demo),
     queryFn: ({ signal }) =>
       getDashboardRegistrations(accessToken, query, { ...demo, signal }),
-    enabled: Boolean(accessToken),
   });
-export const useDashboardRecentUsersQuery = (
+export const useDashboardRecentUsersSuspenseQuery = (
   accessToken: string,
   query: DashboardListQuery = {},
   demo: DemoOptions = {},
 ) =>
-  useQuery({
+  useSuspenseQuery({
     ...queryDefaults,
     queryKey: dashboardKeys.recentUsers(accessToken, query, demo),
     queryFn: ({ signal }) =>
       getDashboardRecentUsers(accessToken, query, { ...demo, signal }),
-    enabled: Boolean(accessToken),
   });
-export const useDashboardRecentLoginsQuery = (
+export const useDashboardRecentLoginsSuspenseQuery = (
   accessToken: string,
   query: DashboardListQuery = {},
   demo: DemoOptions = {},
 ) =>
-  useQuery({
+  useSuspenseQuery({
     ...queryDefaults,
     queryKey: dashboardKeys.recentLogins(accessToken, query, demo),
     queryFn: ({ signal }) =>
       getDashboardRecentLogins(accessToken, query, { ...demo, signal }),
-    enabled: Boolean(accessToken),
   });

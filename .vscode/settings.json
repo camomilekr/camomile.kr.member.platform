@@ -14,5 +14,8 @@
   "prettier.printWidth": 80,
   "prettier.bracketSpacing": true,
   "prettier.arrowParens": "always",
-  "prettier.endOfLine": "lf"
+  "prettier.endOfLine": "lf",
+  "editor.unicodeHighlight.allowedLocales": {
+    "ko": true
+  }
 }

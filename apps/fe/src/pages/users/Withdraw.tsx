@@ -9,7 +9,7 @@ import { CamoInput } from '@/components/camo/input';
 import { CamoLabel } from '@/components/camo/label';
 import { CamoTextarea } from '@/components/camo/textarea';
 import { ApiError } from '@/types/error';
-import type { UserSession } from './Profile';
+import type { UserSession } from '@/types/session';
 
 const confirmation = '회원탈퇴';
 

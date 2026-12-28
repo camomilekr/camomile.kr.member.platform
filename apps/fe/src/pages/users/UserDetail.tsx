@@ -3,7 +3,8 @@ import { ArrowLeft } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router';
 import { useUserQuery } from '@/api/users/query';
 import { CamoButton } from '@/components/camo/button';
-import { Avatar, Status, type UserSession } from './Profile';
+import { Avatar, Status } from './Profile';
+import type { UserSession } from '@/types/session';
 import { EditUser } from './EditUser';
 import { RequestError } from './RequestError';
 
