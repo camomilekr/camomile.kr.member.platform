@@ -11,7 +11,8 @@ import {
   CamoTableHead,
   CamoTableCell,
 } from '@/components/camo/table';
-import { Avatar, Status, type UserSession } from './Profile';
+import { Avatar, Status } from './Profile';
+import type { UserSession } from '@/types/session';
 import { UserHeading } from './UserHeading';
 import { EditUser } from './EditUser';
 import { RequestError } from './RequestError';

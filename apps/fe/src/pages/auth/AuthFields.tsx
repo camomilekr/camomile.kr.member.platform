@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { CamoInput } from '@/components/camo/input';
 import { CamoLabel } from '@/components/camo/label';
@@ -7,11 +7,13 @@ export function Field({
   label,
   id,
   hint,
+  error,
   children,
 }: {
   label: string;
   id: string;
   hint?: string;
+  error?: string;
   children: ReactNode;
 }) {
   return (
@@ -23,6 +25,11 @@ export function Field({
           {hint}
         </p>
       )}
+      {error && (
+        <p className="form-error" id={`${id}-error`} role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -30,10 +37,14 @@ export function PasswordField({
   id = 'password',
   label = '비밀번호',
   fresh = false,
+  inputProps,
+  error,
 }: {
   id?: string;
   label?: string;
   fresh?: boolean;
+  inputProps?: ComponentProps<typeof CamoInput>;
+  error?: string;
 }) {
   const [visible, setVisible] = useState(false);
   return (
@@ -41,6 +52,7 @@ export function PasswordField({
       label={label}
       id={id}
       hint={fresh ? '공백을 포함하여 15~128자로 입력해 주세요.' : undefined}
+      error={error}
     >
       <div className="password-input">
         <CamoInput
@@ -56,7 +68,13 @@ export function PasswordField({
             fresh ? '15자 이상의 비밀번호' : '비밀번호를 입력해 주세요'
           }
           required
-          aria-describedby={fresh ? `${id}-hint` : undefined}
+          {...inputProps}
+          aria-invalid={!!error}
+          aria-describedby={
+            [fresh && `${id}-hint`, error && `${id}-error`]
+              .filter(Boolean)
+              .join(' ') || undefined
+          }
         />
         <button
           type="button"

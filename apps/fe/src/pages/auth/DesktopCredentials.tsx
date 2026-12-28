@@ -1,6 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
+import { useFormContext } from 'react-hook-form';
+
+export type DesktopCredentialsValues = {
+  email: string;
+  password: string;
+  'remember-credentials': boolean;
+  'desktop-credentials-ready': string;
+};
 
 export function DesktopCredentials() {
+  const { register, setValue } = useFormContext<DesktopCredentialsValues>();
   const bridge = window.desktopCredentials;
   const container = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -8,6 +17,11 @@ export function DesktopCredentials() {
   const [remember, setRemember] = useState(false);
   const [saved, setSaved] = useState(false);
   const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    setValue('desktop-credentials-ready', ready ? 'ready' : 'loading');
+    setValue('remember-credentials', remember);
+  }, [ready, remember, setValue]);
 
   useEffect(() => {
     if (!bridge) return;
@@ -37,8 +51,8 @@ export function DesktopCredentials() {
             form?.querySelector<HTMLInputElement>('[name="password"]');
           // 비동기 조회 전에 직접 입력했거나 브라우저가 채운 값은 보존합니다.
           if (email && password && !email.value && !password.value) {
-            email.value = result.credentials.loginId;
-            password.value = result.credentials.password;
+            setValue('email', result.credentials.loginId);
+            setValue('password', result.credentials.password);
           }
         }
       })
@@ -55,7 +69,7 @@ export function DesktopCredentials() {
       active = false;
       form?.removeEventListener('input', onInput);
     };
-  }, [bridge]);
+  }, [bridge, setValue]);
 
   if (!bridge) return null;
   const remove = async () => {
@@ -75,15 +89,13 @@ export function DesktopCredentials() {
   };
   return (
     <div className="desktop-credentials" ref={container}>
-      <input
-        type="hidden"
-        name="desktop-credentials-ready"
-        value={ready ? 'ready' : 'loading'}
-      />
+      <input type="hidden" {...register('desktop-credentials-ready')} />
       <label className="desktop-credentials-option">
         <input
           type="checkbox"
-          name="remember-credentials"
+          {...register('remember-credentials', {
+            disabled: !ready || !available,
+          })}
           checked={remember}
           disabled={!ready || !available}
           onChange={(event) => {
